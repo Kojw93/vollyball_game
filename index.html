@@ -20,9 +20,22 @@
     </div>
 
     <div id="controls">
+      <div id="servePick" class="pick-row"></div>
+      <div id="powerPick" class="pick-row"></div>
+      <p id="serveInfo"></p>
       <p id="hint">상대 코트를 눌러 서브할 곳을 정하세요</p>
       <button id="actionBtn" disabled>서브 토스</button>
     </div>
+
+    <details id="skillTree" open>
+      <summary>서브 스킬 트리</summary>
+      <p id="treeHead"></p>
+      <div id="treeGrid"></div>
+      <div id="treeDetail"></div>
+      <p class="note">스킬 레벨이 오를 때마다 스킬 포인트 1을 얻어요. 포인트로 다음 서브를 배우고, 경기 전에 메인·서브 슬롯에 넣어 두세요.</p>
+      <button id="spPlus" class="small">테스트용: 스킬 포인트 +1</button>
+      <button id="staminaReset" class="small">체력 회복</button>
+    </details>
 
     <section id="stats">
       <h2>서브 기록</h2>
@@ -38,13 +51,16 @@
       <table id="ourTable"></table>
       <h3>상대 팀 (리시버)</h3>
       <table id="oppTable"></table>
+      <div id="oppKnows"></div>
       <button id="resetPlayers" class="small">기본값으로 되돌리기</button>
     </details>
 
     <details id="help">
       <summary>하는 방법</summary>
       <ol>
-        <li>위쪽(상대) 코트를 눌러 서브할 곳을 정해요. 서브 정확도가 높은 선수일수록 원이 작아요.</li>
+        <li>서브 종류를 골라요: <b>메인</b>, <b>서브</b>, 또는 <b>기타</b>에서 배운 서브 중 하나.</li>
+        <li>강약 조절이 되는 서브면 <b>강하게</b>(빠르고 회전↑, 원이 커지고 링이 빨라짐, 체력 많이 씀) 또는 <b>안정적으로</b>(느리지만 정확, 네트에 덜 걸림)를 골라요.</li>
+        <li>위쪽(상대) 코트를 눌러 서브할 곳을 정해요. 정확도가 높을수록 원이 작아요. 네트 바로 앞 어두운 곳은 그 서브로는 못 떨어뜨려요.</li>
         <li><b>서브 토스</b> 버튼(또는 스페이스바)을 누르면 바깥 링이 줄어들기 시작해요.</li>
         <li>링이 원과 딱 겹칠 때 <b>때리기!</b>를 누르세요. 성공하면 원 안 어딘가에, 실패하면 훨씬 넓은 곳에 공이 떨어져요.</li>
         <li>가장 가까운 상대 선수가 리시브하고, 결과가 배구 기록 방식으로 나와요.</li>
@@ -56,6 +72,7 @@
   </main>
 
   <script src="js/rules.js"></script>
+  <script src="js/serves.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

@@ -91,7 +91,7 @@ button.small {
   cursor: pointer;
 }
 
-#stats, #settings, #help {
+#stats, #settings, #help, #skillTree {
   background: var(--panel);
   border-radius: 12px;
   padding: 12px 14px;
@@ -119,3 +119,45 @@ td input[type=number] { width: 58px; }
 .note { font-size: 12px; color: var(--muted); }
 .legend { font-size: 13px; color: var(--muted); }
 ol { padding-left: 20px; font-size: 14px; line-height: 1.5; }
+
+/* 서브 종류 / 세기 고르기 */
+.pick-row { display: flex; gap: 6px; margin-bottom: 6px; }
+.pick {
+  flex: 1; min-width: 0;
+  font: inherit; font-size: 13px; line-height: 1.25;
+  padding: 6px 4px; border-radius: 10px;
+  border: 1px solid #2d4262; background: var(--panel); color: var(--text);
+  cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.pick small { font-size: 10px; color: var(--muted); }
+.pick .st { font-size: 10px; color: var(--accent); }
+.pick.on { border-color: var(--accent); background: #2a3a18; }
+.pick:disabled { opacity: 0.55; cursor: default; }
+.pick.other select { width: 100%; font-size: 12px; padding: 2px; }
+.pick.power { font-weight: 700; padding: 8px 4px; }
+#serveInfo { margin: 0 0 4px; font-size: 11px; color: var(--muted); min-height: 1.3em; }
+
+/* 스킬 트리 */
+#treeHead { font-size: 13px; color: var(--muted); margin: 8px 0; }
+#treeGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.node {
+  position: relative; font: inherit; font-size: 12px; padding: 8px 2px 6px;
+  border-radius: 8px; border: 1px solid #2d4262; background: #0f1b2d; color: var(--muted);
+  cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.node .nm { font-weight: 700; }
+.node .st { font-size: 10px; }
+.node.own { color: var(--text); border-color: #3c5a85; }
+.node.own .st { color: var(--accent); }
+.node.can { color: var(--good); border-style: dashed; border-color: var(--good); }
+.node.lock { opacity: 0.6; }
+.node.sel { outline: 2px solid var(--accent); }
+.node .tag { position: absolute; top: -7px; right: 2px; font-size: 9px; background: var(--accent); color: #1b1300; border-radius: 4px; padding: 0 3px; }
+#treeDetail { background: #0f1b2d; border-radius: 8px; padding: 8px 10px; margin-top: 10px; font-size: 13px; }
+#treeDetail h4 { margin: 0 0 4px; }
+#treeDetail p { margin: 4px 0; }
+
+/* 선수 표가 넓어지면 옆으로 스크롤 */
+#settings { overflow-x: auto; }
+td.reach { font-size: 11px; color: var(--muted); white-space: nowrap; }
+#oppKnows { font-size: 13px; margin: 8px 0; display: grid; gap: 4px; }
