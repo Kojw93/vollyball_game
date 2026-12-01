@@ -420,10 +420,6 @@ function draw() {
     const g = game.profile.minGap;
     ctx.fillStyle = 'rgba(20,30,50,0.35)';
     ctx.fillRect(sx(0), sy(RULES.NET_Y - g), 9 * scale, g * scale);
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.font = `${Math.max(9, scale * 0.38)}px sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('이 서브로는 못 떨어뜨리는 곳', sx(4.5), sy(RULES.NET_Y - g / 2));
   }
 
   // 목표 원
