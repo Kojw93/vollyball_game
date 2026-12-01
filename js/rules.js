@@ -46,9 +46,33 @@ const RULES = {
     return randomInCircle(center, wide, rand);
   },
 
-  // 공이 날아가는 시간(초): 파워가 셀수록 빨리 도착
-  flightTime(power) {
-    return 1.6 - power * 0.006;
+  // 공이 날아가는 시간(초): 속도가 빠를수록 빨리 도착 (extra = 하이볼처럼 높이 띄우는 서브의 추가 시간)
+  flightTime(power, extra = 0) {
+    return 1.9 - power * 0.012 + extra;
+  },
+
+  // ---------- 네트 관련 ----------
+  // 조준 가능한 가장 네트 가까운 곳: 네트에서 minGap(m) 만큼 떨어진 곳까지만
+  //  → "너무 네트 앞에 떨어지는 비현실적인 서브"를 막아요
+  clampTarget(t, minGap) {
+    return { x: t.x, y: Math.min(t.y, this.NET_Y - minGap) };
+  },
+
+  // 이번 서브가 네트에 걸릴 확률
+  //  기본(서브 종류 + 타점 + 강약) + 강하게 칠 때 네트 가까이 노리면 더 올라감
+  netChance(profile, target) {
+    let p = profile.netChance;
+    const d = this.NET_Y - target.y; // 네트에서 목표까지 거리(m)
+    if (profile.mode === 'strong' && d < 4) p += (4 - d) * 0.04;
+    return Math.min(0.6, p);
+  },
+
+  // 떨어지는 지점이 네트 바로 앞이면: 아주 가까우면 네트, 아니면 갈 수 있는 가장 가까운 곳으로
+  fixLanding(landing, minGap) {
+    const limit = this.NET_Y - minGap;
+    if (landing.y <= limit) return { landing, net: false };
+    if (landing.y > this.NET_Y - minGap * 0.4) return { landing: { x: landing.x, y: this.NET_Y + 0.15 }, net: true };
+    return { landing: { x: landing.x, y: limit }, net: false };
   },
 
   // 리시버가 움직이는 속도(m/초)와 반응 시간
@@ -70,10 +94,12 @@ const RULES = {
   },
 
   // 리시브 판정
-  //  receivers: [{x, y, receive}], ball: {x, y}, server: {power}, timing
+  //  receivers: [{x, y, receive}], ball: {x, y}, power(서브 속도), timing
+  //  opts: { move: 볼 변화, spin: 회전, extraFlight: 추가 비행시간,
+  //          penalty: 모든 리시버 감점, receiverPenalty(i): 그 리시버만 감점 }
   //  결과: { grade, receiverIndex, moveDist, gap, quality, touched }
-  judgeReception(receivers, ball, power, timing, rand = Math.random) {
-    const T = this.flightTime(power);
+  judgeReception(receivers, ball, power, timing, rand = Math.random, opts = {}) {
+    const T = this.flightTime(power, opts.extraFlight || 0);
 
     // 공에서 가까운 순서대로 정렬
     const order = receivers
@@ -101,6 +127,10 @@ const RULES = {
     q -= gap * 45;              // 몸을 날려야 하면 훨씬 어려움
     if (second && second.d - main.d < 0.8) q -= 8; // 두 선수 사이(심)에 떨어지면 서로 미룸
     if (timing === 'perfect') q -= 6;  // 퍼펙트 타이밍은 더 날카로운 서브
+    q -= (opts.move || 0) * 0.2;       // 볼 변화(흔들리는 공)가 클수록 어려움
+    q -= (opts.spin || 0) * 0.1;       // 회전이 강할수록 어려움
+    q -= opts.penalty || 0;            // 당황, 하이브리드 콤보 같은 특수 효과
+    if (opts.receiverPenalty) q -= opts.receiverPenalty(main.i);
     q += gaussian(rand) * 14;   // 운
 
     let grade;

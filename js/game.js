@@ -5,15 +5,25 @@
 // =====================================================================
 
 // ---------- 기본 선수 데이터 (능력치는 0~100) ----------
-// acc = 서브 정확도(원 크기), pow = 서브 파워(공 속도, 리시브 난이도)
+// acc = 서브 정확도, pow = 서브 파워
+// height = 키(cm), wingspan = 윙스팬(cm), jump = 점프력(cm) → 타점 계산에 쓰여요
+// skills = 배운 서브와 레벨, sp = 남은 스킬 포인트, main/sub = 메인·서브 서브 슬롯, stamina = 체력
+const L = (lv) => ({ lv, att: 0, suc: 0, perf: 0, ace: 0 });
 const DEFAULT_OUR = [
-  { num: 7,  name: '강서브', acc: 55, pow: 88 },
-  { num: 3,  name: '정확해', acc: 88, pow: 55 },
-  { num: 10, name: '박균형', acc: 72, pow: 72 },
-  { num: 1,  name: '최세터', acc: 70, pow: 50 },
-  { num: 12, name: '이미들', acc: 50, pow: 65 },
-  { num: 15, name: '한신인', acc: 40, pow: 40 },
+  { num: 7,  name: '강서브', acc: 55, pow: 88, height: 195, wingspan: 200, jump: 65,
+    skills: { under: L(5), side: L(5), float: L(3), topspin: L(5), jumpSpike: L(3) }, sp: 1, main: 'jumpSpike', sub: 'topspin' },
+  { num: 3,  name: '정확해', acc: 88, pow: 55, height: 188, wingspan: 192, jump: 60,
+    skills: { under: L(5), side: L(4), float: L(5), jumpFloat: L(3) }, sp: 2, main: 'jumpFloat', sub: 'float' },
+  { num: 10, name: '박균형', acc: 72, pow: 72, height: 191, wingspan: 196, jump: 62,
+    skills: { under: L(5), side: L(5), float: L(4), topspin: L(4), jumpFloat: L(2), jumpSpike: L(2), hybrid: L(1) }, sp: 0, main: 'hybrid', sub: 'topspin' },
+  { num: 1,  name: '최세터', acc: 70, pow: 50, height: 185, wingspan: 188, jump: 58,
+    skills: { under: L(3), side: L(3), float: L(2), banana: L(2) }, sp: 1, main: 'float', sub: 'banana' },
+  { num: 12, name: '이미들', acc: 50, pow: 65, height: 200, wingspan: 205, jump: 55,
+    skills: { under: L(4), side: L(2), float: L(1), highBall: L(3) }, sp: 0, main: 'float', sub: 'highBall' },
+  { num: 15, name: '한신인', acc: 40, pow: 40, height: 178, wingspan: 180, jump: 50,
+    skills: { under: L(1) }, sp: 1, main: 'under', sub: null },
 ];
+DEFAULT_OUR.forEach((p) => { p.stamina = 100; });
 // receive = 리시브 능력, x/y = 서 있는 위치(m)
 const DEFAULT_OPP = [
   { num: 4,  name: '레프트1', receive: 72, x: 1.6, y: 3.2 },
@@ -54,8 +64,16 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 
 // ---------- 게임 상태 ----------
 const game = {
-  our: load('vb_our_v1', clone(DEFAULT_OUR)),
+  our: fixPlayers(load('vb_our_v2', clone(DEFAULT_OUR))),
   opp: load('vb_opp_v1', clone(DEFAULT_OPP)),
+  // 상대 팀에 하이볼/바나나 서브를 하는 선수가 있는지 (없으면 그 서브에 더 약해요)
+  oppKnows: load('vb_oppknows_v1', { highBall: false, banana: true }),
+  mode: load('vb_mode_v1', 'stable'), // 강하게(strong) / 안정적으로(stable)
+  serveId: null,        // 이번에 쓸 서브 종류
+  profile: null,        // 이번 서브의 최종 능력 (serves.js 의 serveProfile)
+  mem: {},              // 서버별 최근 서브 기록 (하이브리드 콤보, 갑작스러운 서브 계산용)
+  panic: {},            // '당황' 상태인 상대 선수 { 상대번호(index): 원인 서브 id }
+  ringTime: RULES.RING_TIME,
   serverIdx: load('vb_server_v1', 0),
   stats: load('vb_stats_v1', {}),
   history: [],          // 최근 서브 낙하 지점 기록
@@ -68,6 +86,20 @@ const game = {
 };
 if (game.serverIdx >= game.our.length) game.serverIdx = 0;
 
+// 예전에 저장된 선수 데이터에 새 항목(키, 스킬 등)이 없으면 채워 넣기
+function fixPlayers(list) {
+  return list.map((p, i) => {
+    const d = DEFAULT_OUR[i] || DEFAULT_OUR[DEFAULT_OUR.length - 1];
+    const out = { ...p };
+    for (const k of ['height', 'wingspan', 'jump', 'sp', 'stamina']) if (out[k] == null) out[k] = d[k];
+    if (!out.skills || !out.skills.under) out.skills = { under: L(1), ...(out.skills || {}) };
+    if (!out.skills[out.main]) out.main = 'under';
+    if (out.sub && !out.skills[out.sub]) out.sub = null;
+    return out;
+  });
+}
+function savePlayers() { save('vb_our_v2', game.our); }
+
 const canvas = document.getElementById('court');
 const ctx = canvas.getContext('2d');
 const btn = document.getElementById('actionBtn');
@@ -75,6 +107,17 @@ const hint = document.getElementById('hint');
 let scale = 20, dpr = 1;
 
 const server = () => game.our[game.serverIdx];
+const serverMem = () => (game.mem[game.serverIdx] ||= { last: null, since: {} });
+
+// 지금 고른 서브 + 강약으로 최종 능력 다시 계산 (원 크기, 조준 가능한 곳 등)
+function refreshProfile() {
+  const p = server();
+  if (!game.serveId || !p.skills[game.serveId]) game.serveId = p.main;
+  game.profile = serveProfile(p, game.serveId, game.mode);
+  game.radius = RULES.circleRadius(game.profile.acc);
+  if (game.target) game.target = RULES.clampTarget(game.target, game.profile.minGap);
+  renderServePick();
+}
 const now = () => performance.now() / 1000;
 
 // ---------- 화면 크기 맞추기 ----------
@@ -103,8 +146,7 @@ canvas.addEventListener('pointerdown', (ev) => {
   if (game.phase === 'aim' || game.phase === 'result') {
     if (y < RULES.NET_Y - 0.3) {
       if (game.phase === 'result') resetRally();
-      game.target = { x, y };
-      game.radius = RULES.circleRadius(server().acc);
+      game.target = RULES.clampTarget({ x, y }, game.profile.minGap);
       setButton('서브 토스', false);
       setHint('좋아요! 이제 서브 토스를 누르세요 (다시 눌러서 위치 바꾸기 가능)');
     } else if (game.phase === 'result') {
@@ -141,6 +183,8 @@ function setHint(text) { hint.textContent = text; }
 function startToss() {
   game.phase = 'toss';
   game.phaseStart = now();
+  game.ringTime = RULES.RING_TIME * game.profile.ringTime; // 강하게 치면 링이 더 빨리 줄어요
+  renderServePick();
   setButton('때리기!', false, 'hit');
   setHint('바깥 링이 노란 원과 겹칠 때 누르세요!');
 }
@@ -149,22 +193,72 @@ function hit() {
   const r = game.radius;
   const e = (game.ring - r) / r;          // +면 빠름, -면 늦음
   const timing = RULES.judgeTiming(e);
-  const s = server();
-  const landing = RULES.landingPoint(game.target, r, timing, e);
+  const prof = game.profile;
+  const def = SERVES[prof.id];
+  let landing = RULES.landingPoint(game.target, r, timing, e);
 
+  // 네트 / 아웃 판정
   let outcome = null; // 'out' | 'net' | null(인)
-  if (landing.y > RULES.NET_Y) { outcome = 'net'; landing.y = RULES.NET_Y + 0.15; }
-  else if (!RULES.isIn(landing)) outcome = 'out';
+  if (Math.random() < RULES.netChance(prof, game.target)) {
+    outcome = 'net'; landing = { x: landing.x, y: RULES.NET_Y + 0.15 };
+  } else {
+    const fx = RULES.fixLanding(landing, prof.minGap);
+    landing = fx.landing;
+    if (fx.net) outcome = 'net';
+    else if (!RULES.isIn(landing)) outcome = 'out';
+  }
+
+  // 특수 효과 (하이볼·바나나 당황, 하이브리드 콤보)
+  const effects = [];
+  let penalty = 0;
+  const mem = serverMem();
+  if (def.surprise) {
+    if ((mem.since[prof.id] || 0) >= SPECIAL.SURPRISE_AFTER) {
+      penalty += SPECIAL.SURPRISE_PENALTY;
+      effects.push(`갑작스러운 ${def.name} 서브! 상대가 당황했어요`);
+    }
+    if (!game.oppKnows[prof.id]) {
+      penalty += SPECIAL.NO_HOLDER_PENALTY;
+      effects.push(`상대 팀에 ${def.name} 서브를 하는 선수가 없어 낯설어함`);
+    }
+  }
+  if (def.lostChance && Math.random() < def.lostChance) {
+    penalty += def.lostPenalty;
+    effects.push('공이 너무 높아서 리시버가 공을 놓쳤어요!');
+  }
+  if (def.recvPenalty) penalty += def.recvPenalty;
+  const last = mem.last;
+  const H = SERVES.hybrid;
+  if (last && ((prof.id === 'hybrid' && last.id === 'topspin') || (prof.id === 'topspin' && last.id === 'hybrid'))) {
+    penalty += last.ace ? H.comboAcePenalty : H.comboPenalty;
+    effects.push(last.ace ? '에이스 직후 하이브리드↔탑스핀 콤보! 리시브 매우 어려움' : '하이브리드↔탑스핀 콤보! 리시브 어려움');
+  }
+  const receiverPenalty = (i) => {
+    if (!game.panic[i]) return 0;
+    return game.panic[i] === prof.id ? SPECIAL.PANIC_REPEAT_PENALTY : SPECIAL.PANIC_PENALTY;
+  };
 
   let rec = null;
   if (!outcome) {
-    rec = RULES.judgeReception(game.opp, landing, s.pow, timing);
+    rec = RULES.judgeReception(game.opp, landing, prof.speed, timing, Math.random, {
+      move: prof.move, spin: prof.spin, extraFlight: def.extraFlight || 0, penalty, receiverPenalty,
+    });
+    const pi = rec.receiverIndex;
+    if (game.panic[pi]) {
+      effects.push(game.panic[pi] === prof.id
+        ? `당황한 리시버에게 또 ${def.name}! 리시브 매우 어려움`
+        : '당황한 리시버라 리시브가 흔들려요');
+    }
   }
 
   game.shot = {
-    timing, e, landing, outcome, rec,
+    timing, e, landing, outcome, rec, effects,
+    serveId: prof.id, mode: prof.mode, speed: prof.speed, move: prof.move, spin: prof.spin,
+    contact: FLIGHT[prof.id].contact || (prof.reach ? prof.reach / 100 : 2.5),
+    curveDir: Math.random() < 0.5 ? -1 : 1,                 // 바나나가 어느 쪽으로 휘는지
+    seed: [Math.random(), Math.random(), Math.random()],    // 흔들림 모양 (서브마다 다름)
     from: { x: SERVER_SPOT.x, y: SERVER_SPOT.y },
-    flight: outcome === 'net' ? 0.7 : RULES.flightTime(s.pow),
+    flight: outcome === 'net' ? 0.7 : RULES.flightTime(prof.speed, def.extraFlight || 0),
   };
   game.phase = 'flight';
   game.phaseStart = now();
@@ -212,17 +306,46 @@ function finish() {
   game.history.push({ ...shot.landing, key });
   if (game.history.length > 40) game.history.shift();
   renderStats();
+
+  // 스킬 기록 & 레벨업, 체력, 콤보·당황 상태
+  const p = server();
+  const ace = !shot.outcome && shot.rec.grade === '=';
+  const newLv = recordServe(p, shot.serveId, { inCourt: !shot.outcome, perfect: shot.timing === 'perfect', ace });
+  shot.levelUp = newLv;
+  p.stamina = Math.max(0, p.stamina - game.profile.stamina);
+  const mem = serverMem();
+  mem.last = { id: shot.serveId, ace };
+  for (const id of SERVE_ORDER) {
+    if (!SERVES[id].surprise) continue;
+    mem.since[id] = id === shot.serveId ? 0 : (mem.since[id] || 0) + 1;
+  }
+  if (shot.rec) {
+    const ri = shot.rec.receiverIndex;
+    delete game.panic[ri]; // 당황은 한 번 받고 나면 풀려요
+    if (ace && SERVES[shot.serveId].surprise) {
+      game.panic[ri] = shot.serveId;
+      shot.effects.push(`${game.opp[ri].name} 선수가 '당황' 상태가 됐어요!`);
+    }
+  }
+  savePlayers();
+  refreshProfile();
+  renderTree();
+
   setButton('다음 서브', false);
-  setHint('다음 서브: 버튼을 누르거나 상대 코트를 바로 눌러 조준하세요');
+  setHint(newLv
+    ? `🎉 ${SERVES[shot.serveId].name} 서브 LV${newLv} 달성! 스킬 포인트 +1`
+    : '다음 서브: 버튼을 누르거나 상대 코트를 바로 눌러 조준하세요');
 }
 
 function resetRally() {
   game.shot = null;
   game.phase = 'aim';
+  renderServePick();
 }
 
 function nextServe() {
   resetRally();
+  renderServePick();
   game.target = null;
   setButton('서브 토스', true);
   setHint('상대 코트를 눌러 서브할 곳을 정하세요');
@@ -238,7 +361,7 @@ function extend(a, b, len) {
 function update() {
   const t = now() - game.phaseStart;
   if (game.phase === 'toss') {
-    const p = t / RULES.RING_TIME;
+    const p = t / game.ringTime;
     game.ring = game.radius * RULES.RING_START * (1 - p);
     if (game.ring <= 0) { game.ring = 0; hit(); }
   } else if (game.phase === 'flight') {
@@ -292,6 +415,13 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
+  // 네트 바로 앞: 이 서브로는 떨어뜨릴 수 없는 곳
+  if (game.phase === 'aim' && game.profile) {
+    const g = game.profile.minGap;
+    ctx.fillStyle = 'rgba(20,30,50,0.35)';
+    ctx.fillRect(sx(0), sy(RULES.NET_Y - g), 9 * scale, g * scale);
+  }
+
   // 목표 원
   if (game.target && game.phase !== 'result') drawTarget();
   if (game.phase === 'result' && game.target) {
@@ -308,6 +438,12 @@ function draw() {
     const p = receiverPos(i);
     const active = game.shot && game.shot.rec && game.shot.rec.receiverIndex === i;
     drawPlayer(p, p, '#d8344a', active);
+    if (game.panic[i]) {
+      ctx.fillStyle = '#ffd23f';
+      ctx.font = `700 ${Math.max(9, scale * 0.36)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('😵 당황', sx(p.x), sy(p.y - 0.75));
+    }
   });
 
   // 네트 (위에서 본 모습)
@@ -384,9 +520,10 @@ function drawPlayer(pos, p, color, highlight) {
 }
 
 // 공: 바닥 그림자 + 높이만큼 위로 그린 공
-function drawBallAt(x, y, h) {
+function drawBallAt(x, y, h, rot = null, alpha = 1) {
+  ctx.globalAlpha = alpha;
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  circle(x, y, 0.18, true);
+  if (alpha === 1) circle(x, y, 0.18, true);
   const by = y - h * 0.45;
   const r = 0.2 + h * 0.02;
   ctx.fillStyle = '#fff6c7';
@@ -394,6 +531,57 @@ function drawBallAt(x, y, h) {
   ctx.strokeStyle = '#2459c4';
   ctx.lineWidth = 1.5;
   circle(x, by, r, false);
+  if (rot !== null && alpha === 1) {
+    // 공의 줄무늬: 돌아가는 속도로 회전이 보여요 (플로터는 거의 안 돌아요)
+    const cx = sx(x), cy = sy(by), rr = r * scale * 0.9;
+    ctx.beginPath();
+    ctx.moveTo(cx - Math.cos(rot) * rr, cy - Math.sin(rot) * rr);
+    ctx.lineTo(cx + Math.cos(rot) * rr, cy + Math.sin(rot) * rr);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// 서브 종류별 궤적: p(0~1, 얼마나 날아갔는지) → 공의 위치와 높이
+function ballPath(s, p) {
+  const f = FLIGHT[s.serveId];
+  const dx = s.landing.x - s.from.x, dy = s.landing.y - s.from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len; // 날아가는 방향의 옆쪽
+  let x = s.from.x + dx * p;
+  let y = s.from.y + dy * p;
+  const endH = s.outcome === 'net' ? 1.6 : 0;
+  const arc = f.arc[s.mode] ?? f.arc.none ?? 1.5;
+  let h = s.contact * (1 - p) + endH * p;
+  const bell = Math.sin(Math.PI * p); // 처음과 끝은 0 → 목표 지점에 정확히 도착
+
+  if (f.style === 'topspin') {
+    // 높이 올라갔다가 회전 때문에 뒤에서 뚝 떨어져요
+    h += arc * 6.75 * p * (1 - p) * (1 - p);
+  } else {
+    h += arc * 4 * p * (1 - p);
+  }
+  if (f.style === 'float') {
+    // 무회전이라 좌우·위아래로 흔들려요 (볼 변화가 클수록, 뒤로 갈수록 크게)
+    const A = 0.15 + (s.move / 100) * 0.6;
+    const [a, b, c] = s.seed;
+    const wob = A * bell * p;
+    const side = Math.sin(p * Math.PI * 2 * (2.5 + a * 2) + c * 6) * wob;
+    x += nx * side; y += ny * side;
+    h += Math.sin(p * Math.PI * 2 * (2 + b * 2) + a * 6) * wob * 0.7;
+  } else if (f.style === 'banana') {
+    // 옆으로 크게 휘었다가 들어와요 (회전이 강할수록 크게)
+    const B = (1.0 + (s.spin / 100) * 1.8) * s.curveDir;
+    const side = B * Math.sin(Math.PI * Math.pow(p, 0.75));
+    x += nx * side; y += ny * side;
+  }
+  return { x, y, h };
+}
+
+function ballRotation(s, t) {
+  const f = FLIGHT[s.serveId].style;
+  if (f === 'float') return 0.3 * Math.sin(t * 7);       // 거의 안 돌고 살짝 떨림
+  return t * (4 + s.spin * 0.35) * (f === 'banana' ? -1 : 1);
 }
 
 function drawBall() {
@@ -401,16 +589,18 @@ function drawBall() {
   if (game.phase === 'aim') {
     drawBallAt(SERVER_SPOT.x - 0.3, SERVER_SPOT.y - 0.3, 1.2);
   } else if (game.phase === 'toss') {
-    const p = Math.min(1, t / RULES.RING_TIME);
+    const p = Math.min(1, t / game.ringTime);
     drawBallAt(SERVER_SPOT.x - 0.3, SERVER_SPOT.y - 0.3, 1.2 + Math.sin(p * Math.PI * 0.85) * 3);
   } else if (game.phase === 'flight') {
     const s = game.shot;
     const p = Math.min(1, t / s.flight);
-    const x = s.from.x + (s.landing.x - s.from.x) * p;
-    const y = s.from.y + (s.landing.y - s.from.y) * p;
-    const endH = s.outcome === 'net' ? 1.6 : 0;
-    const h = 3 * (1 - p) + endH * p + (2.2 - server().pow * 0.012) * 4 * p * (1 - p);
-    drawBallAt(x, y, h);
+    // 지나온 길(잔상)을 그려서 휘거나 흔들리는 게 보이게
+    for (let q = 0.02; q < p - 0.01; q += 0.02) {
+      const b = ballPath(s, q);
+      drawBallAt(b.x, b.y, b.h, null, 0.06 + (q / p) * 0.3);
+    }
+    const b = ballPath(s, p);
+    drawBallAt(b.x, b.y, b.h, ballRotation(s, t));
   } else if (game.phase === 'receive' || game.phase === 'result') {
     const s = game.shot;
     if (!s) return;
@@ -440,9 +630,17 @@ function drawResult() {
   }
   const color = GRADE_COLOR[s.outcome ? 'E' : s.rec.grade];
   const rcv = s.rec ? game.opp[s.rec.receiverIndex] : null;
+  const extra = [];
+  const sv = SERVES[s.serveId];
+  extra.push(`${sv.name} ${stars(server().skills[s.serveId].lv)}` + (s.mode !== 'none' ? ` · ${POWER_MODES[s.mode].label}` : ''));
+  s.effects.forEach((t) => extra.push('⚡ ' + t));
+  if (s.levelUp) extra.push(`🎉 ${sv.name} LV${s.levelUp} 달성! 스킬 포인트 +1`);
 
   const W = canvas.width / dpr;
-  const bx = W * 0.06, bw = W * 0.88, by = sy(12.6), bh = scale * 5.4;
+  const lh = scale * 0.55;
+  ctx.font = `${scale * 0.5}px sans-serif`;
+  const descLines = wrapText(desc, 0, -9999, W * 0.88 - 20, 0); // 줄 수만 세기 (화면 밖)
+  const bx = W * 0.06, bw = W * 0.88, by = sy(11.6), bh = scale * 5.4 + extra.length * lh + (descLines - 1) * scale * 0.62;
   ctx.fillStyle = 'rgba(10,18,32,0.88)';
   roundRect(bx, by, bw, bh, 14); ctx.fill();
   ctx.strokeStyle = color; ctx.lineWidth = 3;
@@ -452,18 +650,23 @@ function drawResult() {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = color;
   ctx.font = `800 ${scale * 2}px sans-serif`;
-  ctx.fillText(sym, W / 2, by + bh * 0.26);
+  ctx.fillText(sym, W / 2, by + scale * 5.4 * 0.26);
   ctx.fillStyle = '#fff';
   ctx.font = `700 ${scale * 0.75}px sans-serif`;
-  ctx.fillText(title, W / 2, by + bh * 0.53);
+  ctx.fillText(title, W / 2, by + scale * 5.4 * 0.53);
   ctx.fillStyle = '#c9d5e6';
   ctx.font = `${scale * 0.5}px sans-serif`;
-  wrapText(desc, W / 2, by + bh * 0.7, bw - 20, scale * 0.62);
+  const more = (wrapText(desc, W / 2, by + scale * 5.4 * 0.7, bw - 20, scale * 0.62) - 1) * scale * 0.62;
   if (rcv) {
     ctx.fillStyle = '#9fb0c8';
     ctx.font = `${scale * 0.45}px sans-serif`;
-    ctx.fillText(`리시버: ${rcv.num}번 ${rcv.name} (리시브 ${rcv.receive})`, W / 2, by + bh * 0.9);
+    ctx.fillText(`리시버: ${rcv.num}번 ${rcv.name} (리시브 ${rcv.receive})`, W / 2, by + scale * 4.9 + more);
   }
+  ctx.font = `${scale * 0.4}px sans-serif`;
+  extra.forEach((t, i) => {
+    ctx.fillStyle = i === 0 ? '#ffd23f' : '#eef3fa';
+    ctx.fillText(t, W / 2, by + scale * 5.5 + more + i * lh);
+  });
 }
 
 function roundRect(x, y, w, h, r) {
@@ -486,6 +689,7 @@ function wrapText(text, x, y, maxW, lh) {
   }
   lines.push(lineStr);
   lines.forEach((l, i) => ctx.fillText(l, x, y + i * lh));
+  return lines.length;
 }
 
 function loop() {
@@ -526,13 +730,18 @@ function renderSettings() {
     `<option value="${i}" ${i === game.serverIdx ? 'selected' : ''}>${p.num}번 ${escapeHtml(p.name)}</option>`).join('');
 
   const ourT = document.getElementById('ourTable');
-  ourT.innerHTML = '<tr><th>번호</th><th>이름</th><th>정확도</th><th>파워</th></tr>' +
-    game.our.map((p, i) => `<tr>
-      <td><input type="number" data-t="our" data-i="${i}" data-k="num" value="${p.num}" min="0" max="99"></td>
+  const num = (i, k, v, max) => `<td><input type="number" data-t="our" data-i="${i}" data-k="${k}" value="${v}" min="0" max="${max}"></td>`;
+  ourT.innerHTML = '<tr><th>번호</th><th>이름</th><th>정확도</th><th>파워</th><th>키</th><th>윙스팬</th><th>점프력</th><th>타점 (스탠딩/제자리/러닝)</th></tr>' +
+    game.our.map((p, i) => {
+      const r = reachOf(p);
+      return `<tr>
+      ${num(i, 'num', p.num, 99)}
       <td><input data-t="our" data-i="${i}" data-k="name" value="${escapeHtml(p.name)}"></td>
-      <td><input type="number" data-t="our" data-i="${i}" data-k="acc" value="${p.acc}" min="0" max="100"></td>
-      <td><input type="number" data-t="our" data-i="${i}" data-k="pow" value="${p.pow}" min="0" max="100"></td>
-    </tr>`).join('');
+      ${num(i, 'acc', p.acc, 100)}${num(i, 'pow', p.pow, 100)}
+      ${num(i, 'height', p.height, 230)}${num(i, 'wingspan', p.wingspan, 250)}${num(i, 'jump', p.jump, 120)}
+      <td class="reach">${r.standing} / ${r.standJump} / ${r.running}</td>
+    </tr>`;
+    }).join('');
 
   const oppT = document.getElementById('oppTable');
   oppT.innerHTML = '<tr><th>번호</th><th>이름</th><th>리시브</th></tr>' +
@@ -541,6 +750,10 @@ function renderSettings() {
       <td><input data-t="opp" data-i="${i}" data-k="name" value="${escapeHtml(p.name)}"></td>
       <td><input type="number" data-t="opp" data-i="${i}" data-k="receive" value="${p.receive}" min="0" max="100"></td>
     </tr>`).join('');
+
+  document.getElementById('oppKnows').innerHTML = ['highBall', 'banana'].map((id) => `
+    <label><input type="checkbox" data-know="${id}" ${game.oppKnows[id] ? 'checked' : ''}>
+    상대 팀에 ${SERVES[id].name} 서브를 하는 선수가 있음</label>`).join('');
 }
 
 function escapeHtml(s) {
@@ -549,6 +762,11 @@ function escapeHtml(s) {
 
 document.getElementById('settings').addEventListener('change', (ev) => {
   const el = ev.target;
+  if (el.dataset.know) {
+    game.oppKnows[el.dataset.know] = el.checked;
+    save('vb_oppknows_v1', game.oppKnows);
+    return;
+  }
   if (!el.dataset.t) return;
   const list = el.dataset.t === 'our' ? game.our : game.opp;
   const k = el.dataset.k;
@@ -556,21 +774,25 @@ document.getElementById('settings').addEventListener('change', (ev) => {
   if (k !== 'name') {
     v = Math.round(Number(v));
     if (!isFinite(v)) v = 0;
-    v = Math.max(0, Math.min(k === 'num' ? 99 : 100, v));
+    const max = { num: 99, height: 230, wingspan: 250, jump: 120 }[k] || 100;
+    v = Math.max(0, Math.min(max, v));
     el.value = v;
   }
   list[+el.dataset.i][k] = v;
-  save('vb_our_v1', game.our);
   save('vb_opp_v1', game.opp);
-  if (game.target) game.radius = RULES.circleRadius(server().acc);
+  savePlayers();
+  refreshProfile();
   renderSettings();
+  renderTree();
 });
 
 document.getElementById('serverSelect').addEventListener('change', (ev) => {
   game.serverIdx = +ev.target.value;
   save('vb_server_v1', game.serverIdx);
   if (game.phase === 'result') nextServe();
-  if (game.target) game.radius = RULES.circleRadius(server().acc);
+  game.serveId = null; // 서버가 바뀌면 그 선수의 메인 서브부터
+  refreshProfile();
+  renderTree();
   ev.target.blur();
 });
 
@@ -578,12 +800,136 @@ document.getElementById('resetPlayers').addEventListener('click', () => {
   game.our = clone(DEFAULT_OUR);
   game.opp = clone(DEFAULT_OPP);
   game.serverIdx = 0;
-  save('vb_our_v1', game.our); save('vb_opp_v1', game.opp); save('vb_server_v1', 0);
+  game.serveId = null; game.mem = {}; game.panic = {};
+  savePlayers(); save('vb_opp_v1', game.opp); save('vb_server_v1', 0);
+  refreshProfile();
   renderSettings();
+  renderTree();
+});
+
+// ---------- 서브 종류 / 세기 고르기 ----------
+const servePickEl = document.getElementById('servePick');
+const powerPickEl = document.getElementById('powerPick');
+const canChoose = () => game.phase === 'aim' || game.phase === 'result';
+
+function renderServePick() {
+  if (!game.profile) return;
+  const p = server();
+  const lock = canChoose() ? '' : 'disabled';
+  const slotBtn = (slot, label) => {
+    const id = p[slot];
+    if (!id) return `<button class="pick" disabled><small>${label}</small>비어 있음</button>`;
+    const on = game.serveId === id ? ' on' : '';
+    return `<button class="pick${on}" data-serve="${id}" ${lock}><small>${label}</small>${SERVES[id].name} <span class="st">${stars(p.skills[id].lv)}</span></button>`;
+  };
+  const others = SERVE_ORDER.filter((id) => p.skills[id] && id !== p.main && id !== p.sub);
+  const otherOn = others.includes(game.serveId);
+  servePickEl.innerHTML = slotBtn('main', '메인') + slotBtn('sub', '서브') +
+    `<label class="pick other${otherOn ? ' on' : ''}"><small>기타</small>
+      <select id="otherSel" ${lock} ${others.length ? '' : 'disabled'}>
+        <option value="">${others.length ? '골라요 ▾' : '없음'}</option>
+        ${others.map((id) => `<option value="${id}" ${game.serveId === id ? 'selected' : ''}>${SERVES[id].name} ${stars(p.skills[id].lv)}</option>`).join('')}
+      </select></label>`;
+
+  const def = SERVES[game.serveId];
+  powerPickEl.innerHTML = def.canPower
+    ? ['strong', 'stable'].map((m) => `<button class="pick power${game.mode === m ? ' on' : ''}" data-mode="${m}" ${lock}>${POWER_MODES[m].label}</button>`).join('')
+    : '<span class="note">이 서브는 강약 조절이 안 돼요</span>';
+
+  const pr = game.profile;
+  const r = pr.reachType ? ` · ${REACH_LABEL[pr.reachType]} 타점 ${pr.reach}cm` : '';
+  document.getElementById('serveInfo').textContent =
+    `체력 ${p.stamina} · 속도 ${Math.round(pr.speed)} · 정확도 ${Math.round(pr.acc)}` +
+    (pr.move ? ` · 볼 변화 ${Math.round(pr.move)}` : '') + (pr.spin ? ` · 회전 ${Math.round(pr.spin)}` : '') + r +
+    ` · 네트 ${Math.round(pr.netChance * 100)}%`;
+}
+
+servePickEl.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-serve]');
+  if (!b || !canChoose()) return;
+  if (game.phase === 'result') nextServe();
+  game.serveId = b.dataset.serve;
+  refreshProfile();
+});
+servePickEl.addEventListener('change', (ev) => {
+  if (ev.target.id !== 'otherSel' || !ev.target.value || !canChoose()) return;
+  if (game.phase === 'result') nextServe();
+  game.serveId = ev.target.value;
+  refreshProfile();
+});
+powerPickEl.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-mode]');
+  if (!b || !canChoose()) return;
+  if (game.phase === 'result') nextServe();
+  game.mode = b.dataset.mode;
+  save('vb_mode_v1', game.mode);
+  refreshProfile();
+});
+
+// ---------- 서브 스킬 트리 ----------
+// 화면에 놓는 자리 [줄, 칸] (메모의 트리 모양)
+const TREE_POS = {
+  under: [1, 1], side: [1, 2], float: [1, 3], jumpFloat: [1, 4],
+  highBall: [2, 1], banana: [2, 2], topspin: [2, 3], jumpSpike: [2, 4],
+  hybrid: [3, 4],
+};
+let treeSel = 'under';
+
+function renderTree() {
+  const p = server();
+  document.getElementById('treeHead').textContent = `${p.num}번 ${p.name} · 스킬 포인트 ${p.sp || 0}`;
+  document.getElementById('treeGrid').innerHTML = SERVE_ORDER.map((id) => {
+    const sk = p.skills[id];
+    const [r, c] = TREE_POS[id];
+    const can = !sk && canLearn(p, id).ok;
+    const cls = sk ? 'own' : can ? 'can' : 'lock';
+    const slot = p.main === id ? '<b class="tag">메인</b>' : p.sub === id ? '<b class="tag">서브</b>' : '';
+    return `<button class="node ${cls}${treeSel === id ? ' sel' : ''}" data-node="${id}" style="grid-row:${r};grid-column:${c}">
+      ${slot}<span class="nm">${SERVES[id].name}</span>
+      <span class="st">${sk ? stars(sk.lv) : (can ? '배울 수 있음' : '🔒 ' + SERVES[id].cost + 'P')}</span></button>`;
+  }).join('');
+
+  const id = treeSel, s = SERVES[id], sk = p.skills[id];
+  const chk = canLearn(p, id);
+  let html = `<h4>${s.name} 서브 ${sk ? stars(sk.lv) : ''}</h4><p>${s.desc}</p>
+    <p class="note">필요 스킬 포인트 ${s.cost} · 선행 스킬: ${s.prereq.length ? s.prereq.map((q) => SERVES[q].name).join(' + ') : '없음'}
+    · 강약 조절 ${s.canPower ? '가능' : '불가'}</p>`;
+  if (sk) {
+    html += `<p>다음 레벨까지: <b>${levelText(sk, id)}</b></p>
+      <button class="small" data-slot="main" ${p.main === id ? 'disabled' : ''}>메인 서브로</button>
+      <button class="small" data-slot="sub" ${p.sub === id ? 'disabled' : ''}>서브 서브로</button>`;
+  } else {
+    html += `<button class="small" data-learn="${id}" ${chk.ok ? '' : 'disabled'}>배우기 (${s.cost}P)</button>
+      ${chk.ok ? '' : `<span class="note">${chk.why}</span>`}`;
+  }
+  document.getElementById('treeDetail').innerHTML = html;
+}
+
+document.getElementById('skillTree').addEventListener('click', (ev) => {
+  const p = server();
+  const node = ev.target.closest('[data-node]');
+  if (node) { treeSel = node.dataset.node; renderTree(); return; }
+  const lb = ev.target.closest('[data-learn]');
+  if (lb) { learn(p, lb.dataset.learn); }
+  const sb = ev.target.closest('[data-slot]');
+  if (sb) {
+    const other = sb.dataset.slot === 'main' ? 'sub' : 'main';
+    if (p[other] === treeSel) p[other] = p[sb.dataset.slot]; // 자리 맞바꾸기
+    p[sb.dataset.slot] = treeSel;
+  }
+  if (ev.target.id === 'spPlus') p.sp = (p.sp || 0) + 1;
+  if (ev.target.id === 'staminaReset') p.stamina = 100;
+  if (lb || sb || ev.target.id === 'spPlus' || ev.target.id === 'staminaReset') {
+    savePlayers();
+    if (canChoose()) refreshProfile();
+    renderTree();
+  }
 });
 
 // ---------- 시작 ----------
 resize();
+refreshProfile();
+renderTree();
 renderSettings();
 renderStats();
 loop();
