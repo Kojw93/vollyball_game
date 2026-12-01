@@ -48,7 +48,7 @@ const RULES = {
 
   // 공이 날아가는 시간(초): 속도가 빠를수록 빨리 도착 (extra = 하이볼처럼 높이 띄우는 서브의 추가 시간)
   flightTime(power, extra = 0) {
-    return 1.6 - power * 0.006 + extra;
+    return 1.9 - power * 0.012 + extra;
   },
 
   // ---------- 네트 관련 ----------

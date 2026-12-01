@@ -253,8 +253,10 @@ function hit() {
 
   game.shot = {
     timing, e, landing, outcome, rec, effects,
-    serveId: prof.id, mode: prof.mode, speed: prof.speed,
-    high: def.extraFlight ? 2.5 : 1,
+    serveId: prof.id, mode: prof.mode, speed: prof.speed, move: prof.move, spin: prof.spin,
+    contact: FLIGHT[prof.id].contact || (prof.reach ? prof.reach / 100 : 2.5),
+    curveDir: Math.random() < 0.5 ? -1 : 1,                 // 바나나가 어느 쪽으로 휘는지
+    seed: [Math.random(), Math.random(), Math.random()],    // 흔들림 모양 (서브마다 다름)
     from: { x: SERVER_SPOT.x, y: SERVER_SPOT.y },
     flight: outcome === 'net' ? 0.7 : RULES.flightTime(prof.speed, def.extraFlight || 0),
   };
@@ -522,9 +524,10 @@ function drawPlayer(pos, p, color, highlight) {
 }
 
 // 공: 바닥 그림자 + 높이만큼 위로 그린 공
-function drawBallAt(x, y, h) {
+function drawBallAt(x, y, h, rot = null, alpha = 1) {
+  ctx.globalAlpha = alpha;
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  circle(x, y, 0.18, true);
+  if (alpha === 1) circle(x, y, 0.18, true);
   const by = y - h * 0.45;
   const r = 0.2 + h * 0.02;
   ctx.fillStyle = '#fff6c7';
@@ -532,6 +535,57 @@ function drawBallAt(x, y, h) {
   ctx.strokeStyle = '#2459c4';
   ctx.lineWidth = 1.5;
   circle(x, by, r, false);
+  if (rot !== null && alpha === 1) {
+    // 공의 줄무늬: 돌아가는 속도로 회전이 보여요 (플로터는 거의 안 돌아요)
+    const cx = sx(x), cy = sy(by), rr = r * scale * 0.9;
+    ctx.beginPath();
+    ctx.moveTo(cx - Math.cos(rot) * rr, cy - Math.sin(rot) * rr);
+    ctx.lineTo(cx + Math.cos(rot) * rr, cy + Math.sin(rot) * rr);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// 서브 종류별 궤적: p(0~1, 얼마나 날아갔는지) → 공의 위치와 높이
+function ballPath(s, p) {
+  const f = FLIGHT[s.serveId];
+  const dx = s.landing.x - s.from.x, dy = s.landing.y - s.from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len; // 날아가는 방향의 옆쪽
+  let x = s.from.x + dx * p;
+  let y = s.from.y + dy * p;
+  const endH = s.outcome === 'net' ? 1.6 : 0;
+  const arc = f.arc[s.mode] ?? f.arc.none ?? 1.5;
+  let h = s.contact * (1 - p) + endH * p;
+  const bell = Math.sin(Math.PI * p); // 처음과 끝은 0 → 목표 지점에 정확히 도착
+
+  if (f.style === 'topspin') {
+    // 높이 올라갔다가 회전 때문에 뒤에서 뚝 떨어져요
+    h += arc * 6.75 * p * (1 - p) * (1 - p);
+  } else {
+    h += arc * 4 * p * (1 - p);
+  }
+  if (f.style === 'float') {
+    // 무회전이라 좌우·위아래로 흔들려요 (볼 변화가 클수록, 뒤로 갈수록 크게)
+    const A = 0.15 + (s.move / 100) * 0.6;
+    const [a, b, c] = s.seed;
+    const wob = A * bell * p;
+    const side = Math.sin(p * Math.PI * 2 * (2.5 + a * 2) + c * 6) * wob;
+    x += nx * side; y += ny * side;
+    h += Math.sin(p * Math.PI * 2 * (2 + b * 2) + a * 6) * wob * 0.7;
+  } else if (f.style === 'banana') {
+    // 옆으로 크게 휘었다가 들어와요 (회전이 강할수록 크게)
+    const B = (1.0 + (s.spin / 100) * 1.8) * s.curveDir;
+    const side = B * Math.sin(Math.PI * Math.pow(p, 0.75));
+    x += nx * side; y += ny * side;
+  }
+  return { x, y, h };
+}
+
+function ballRotation(s, t) {
+  const f = FLIGHT[s.serveId].style;
+  if (f === 'float') return 0.3 * Math.sin(t * 7);       // 거의 안 돌고 살짝 떨림
+  return t * (4 + s.spin * 0.35) * (f === 'banana' ? -1 : 1);
 }
 
 function drawBall() {
@@ -544,11 +598,13 @@ function drawBall() {
   } else if (game.phase === 'flight') {
     const s = game.shot;
     const p = Math.min(1, t / s.flight);
-    const x = s.from.x + (s.landing.x - s.from.x) * p;
-    const y = s.from.y + (s.landing.y - s.from.y) * p;
-    const endH = s.outcome === 'net' ? 1.6 : 0;
-    const h = 3 * (1 - p) + endH * p + (2.2 - s.speed * 0.012) * s.high * 4 * p * (1 - p);
-    drawBallAt(x, y, h);
+    // 지나온 길(잔상)을 그려서 휘거나 흔들리는 게 보이게
+    for (let q = 0.02; q < p - 0.01; q += 0.02) {
+      const b = ballPath(s, q);
+      drawBallAt(b.x, b.y, b.h, null, 0.06 + (q / p) * 0.3);
+    }
+    const b = ballPath(s, p);
+    drawBallAt(b.x, b.y, b.h, ballRotation(s, t));
   } else if (game.phase === 'receive' || game.phase === 'result') {
     const s = game.shot;
     if (!s) return;

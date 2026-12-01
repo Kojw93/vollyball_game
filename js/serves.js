@@ -103,6 +103,23 @@ const SERVES = {
     desc: '옆으로 휘어 들어가는 서브. 갑자기 쓰면 상대가 당황해요.',
   },
 };
+// ---------- 공이 날아가는 모양 (화면에 그리는 궤적) ----------
+//  style: plain(보통 포물선), float(무회전으로 흔들림), topspin(높이 올라갔다 뚝 떨어짐),
+//         banana(옆으로 휘어 들어감), lob(아주 높이 떴다가 떨어짐)
+//  contact = 공을 치는 높이(m). null 이면 선수 타점을 씀
+//  arc = 포물선이 얼마나 높이 뜨는지(m). 강하게 치면 낮게, 안정적으로 치면 높게
+const FLIGHT = {
+  under:     { style: 'plain',   contact: 1.0,  arc: { none: 2.6 } },
+  side:      { style: 'plain',   contact: 1.5,  arc: { none: 1.9 } },
+  float:     { style: 'float',   contact: null, arc: { strong: 0.5, stable: 1.4 } },
+  jumpFloat: { style: 'float',   contact: null, arc: { strong: 0.4, stable: 1.1 } },
+  hybrid:    { style: 'float',   contact: null, arc: { strong: 0.5, stable: 1.1 } },
+  topspin:   { style: 'topspin', contact: null, arc: { strong: 1.5, stable: 2.1 } },
+  jumpSpike: { style: 'topspin', contact: null, arc: { strong: 1.1, stable: 1.7 } },
+  highBall:  { style: 'lob',     contact: 1.0,  arc: { none: 9.0 } },
+  banana:    { style: 'banana',  contact: 1.5,  arc: { none: 1.8 } },
+};
+
 const SERVE_ORDER = ['under', 'side', 'float', 'topspin', 'jumpFloat', 'jumpSpike', 'hybrid', 'highBall', 'banana'];
 
 // ---------- 강하게 / 안정적으로 ----------
@@ -243,5 +260,5 @@ function serveProfile(p, id, modeKey) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { SPECIAL, SERVES, SERVE_ORDER, POWER_MODES, LEVELUP, reachOf, canLearn, learn, recordServe, nextLevelInfo, levelText, serveProfile, newSkill, stars };
+  module.exports = { FLIGHT, SPECIAL, SERVES, SERVE_ORDER, POWER_MODES, LEVELUP, reachOf, canLearn, learn, recordServe, nextLevelInfo, levelText, serveProfile, newSkill, stars };
 }
