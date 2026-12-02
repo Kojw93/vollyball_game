@@ -161,3 +161,13 @@ ol { padding-left: 20px; font-size: 14px; line-height: 1.5; }
 #settings { overflow-x: auto; }
 td.reach { font-size: 11px; color: var(--muted); white-space: nowrap; }
 #oppKnows { font-size: 13px; margin: 8px 0; display: grid; gap: 4px; }
+
+/* 리시브 원 보기 & 색 설명 */
+#recvLegend { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: center; font-size: 12px; color: var(--muted); margin-top: 6px; }
+#recvLegend label { color: var(--text); }
+.lg { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 4px; }
+.lg.pre { border-color: #7fd3ff; border-top-style: dashed; }
+.lg.post { border-color: #c59bff; }
+.lg.rng { border-color: #ffffff; }
+.lg.dive { border-color: #ffffff; border-top-style: dashed; }
+.scroll { overflow-x: auto; }

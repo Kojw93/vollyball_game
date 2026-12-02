@@ -24,15 +24,21 @@ const DEFAULT_OUR = [
     skills: { under: L(1) }, sp: 1, main: 'under', sub: null },
 ];
 DEFAULT_OUR.forEach((p) => { p.stamina = 100; });
-// receive = 리시브 능력, x/y = 서 있는 위치(m)
+// 상대(CPU 리시버) 능력치는 1~10: skill 리시브 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측
+// height 키, wingspan 윙스팬, jump 점프력(cm), x/y = 서 있는 위치(m)
+const R = (skill, step, reflex, agility, predict, height, wingspan, jump) => ({ skill, step, reflex, agility, predict, height, wingspan, jump });
 const DEFAULT_OPP = [
-  { num: 4,  name: '레프트1', receive: 72, x: 1.6, y: 3.2 },
-  { num: 9,  name: '리베로',  receive: 88, x: 4.5, y: 3.6 },
-  { num: 11, name: '레프트2', receive: 66, x: 7.4, y: 3.2 },
-  { num: 8,  name: '미들1',   receive: 35, x: 1.8, y: 7.0 },
-  { num: 2,  name: '세터',    receive: 45, x: 4.5, y: 7.6 },
-  { num: 17, name: '아포짓',  receive: 50, x: 7.2, y: 7.0 },
+  { num: 4,  name: '레프트1', ...R(7, 7, 6, 6, 6, 192, 196, 60), x: 1.6, y: 3.2 },
+  { num: 9,  name: '리베로',  ...R(9, 9, 8, 9, 9, 178, 182, 50), x: 4.5, y: 3.6 },
+  { num: 11, name: '레프트2', ...R(6, 6, 6, 7, 5, 194, 198, 62), x: 7.4, y: 3.2 },
+  { num: 8,  name: '미들1',   ...R(3, 4, 5, 4, 3, 203, 208, 55), x: 1.8, y: 7.0 },
+  { num: 2,  name: '세터',    ...R(4, 5, 6, 6, 5, 186, 190, 55), x: 4.5, y: 7.6 },
+  { num: 17, name: '아포짓',  ...R(4, 5, 5, 5, 4, 198, 202, 60), x: 7.2, y: 7.0 },
 ];
+const OPP_STATS = [
+  ['skill', '리시브 기술'], ['step', '스텝'], ['reflex', '반사신경'], ['agility', '민첩성'], ['predict', '궤적 예측'],
+];
+const FLOATY = ['float', 'jumpFloat', 'hybrid']; // 반사신경이 더 잘 받는 서브 (플로터 계열·하이브리드)
 // 우리 팀 서버를 뺀 5명이 서는 자리
 const OUR_SPOTS = [
   { x: 1.5, y: 11.5 }, { x: 4.5, y: 11.3 }, { x: 7.5, y: 11.5 },
@@ -65,7 +71,9 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 // ---------- 게임 상태 ----------
 const game = {
   our: fixPlayers(load('vb_our_v2', clone(DEFAULT_OUR))),
-  opp: load('vb_opp_v1', clone(DEFAULT_OPP)),
+  opp: load('vb_opp_v2', clone(DEFAULT_OPP)),
+  pres: null,           // 서브 전 예측 범위 (상대 선수별 원)
+  showRecv: load('vb_showrecv_v1', true), // 리시브 원들을 화면에 보여줄지
   // 상대 팀에 하이볼/바나나 서브를 하는 선수가 있는지 (없으면 그 서브에 더 약해요)
   oppKnows: load('vb_oppknows_v1', { highBall: false, banana: true }),
   mode: load('vb_mode_v1', 'stable'), // 강하게(strong) / 안정적으로(stable)
@@ -184,6 +192,8 @@ function startToss() {
   game.phase = 'toss';
   game.phaseStart = now();
   game.ringTime = RULES.RING_TIME * game.profile.ringTime; // 강하게 치면 링이 더 빨리 줄어요
+  // 서버가 정한 서브 범위를 보고 상대 선수들이 각자 "여기 오겠다" 예측 (서브 전 예측 범위)
+  game.pres = game.opp.map((r) => RULES.preServePrediction(r, game.target, game.radius));
   renderServePick();
   setButton('때리기!', false, 'hit');
   setHint('바깥 링이 노란 원과 겹칠 때 누르세요!');
@@ -233,22 +243,32 @@ function hit() {
     penalty += last.ace ? H.comboAcePenalty : H.comboPenalty;
     effects.push(last.ace ? '에이스 직후 하이브리드↔탑스핀 콤보! 리시브 매우 어려움' : '하이브리드↔탑스핀 콤보! 리시브 어려움');
   }
+  // 당황: 민첩성이 높으면 빨리 회복해서 감점이 줄어요
   const receiverPenalty = (i) => {
     if (!game.panic[i]) return 0;
-    return game.panic[i] === prof.id ? SPECIAL.PANIC_REPEAT_PENALTY : SPECIAL.PANIC_PENALTY;
+    const base = game.panic[i] === prof.id ? SPECIAL.PANIC_REPEAT_PENALTY : SPECIAL.PANIC_PENALTY;
+    return base * RULES.panicScale(game.opp[i]);
   };
 
+  // CPU 리시브: 아웃 공도 리시버가 인으로 잘못 보면 받아 버릴 수 있어서 네트만 빼고 계산해요
+  const flight = outcome === 'net' ? 0.7 : RULES.flightTime(prof.speed, def.extraFlight || 0);
   let rec = null;
-  if (!outcome) {
-    rec = RULES.judgeReception(game.opp, landing, prof.speed, timing, Math.random, {
-      move: prof.move, spin: prof.spin, extraFlight: def.extraFlight || 0, penalty, receiverPenalty,
+  if (outcome !== 'net') {
+    const plan = RULES.planReceive(game.opp, landing, game.pres, {
+      flight, power: prof.speed, timing, move: prof.move, spin: prof.spin,
+      floaty: FLOATY.includes(prof.id), penalty, receiverPenalty,
     });
-    const pi = rec.receiverIndex;
-    if (game.panic[pi]) {
-      effects.push(game.panic[pi] === prof.id
-        ? `당황한 리시버에게 또 ${def.name}! 리시브 매우 어려움`
-        : '당황한 리시버라 리시브가 흔들려요');
+    if (outcome === 'out' && plan.touched) outcome = null; // 아웃 공을 받아 버림 → 랠리 계속
+    rec = { grade: plan.grade, receiverIndex: plan.idx, touched: plan.touched, plan };
+    if (!outcome) {
+      const pi = plan.idx;
+      if (game.panic[pi] && plan.touched) {
+        effects.push(game.panic[pi] === prof.id
+          ? `당황한 리시버에게 또 ${def.name}! 리시브 매우 어려움`
+          : '당황한 리시버라 리시브가 흔들려요');
+      }
     }
+    plan.notes.forEach((t) => effects.push(t));
   }
 
   game.shot = {
@@ -258,7 +278,7 @@ function hit() {
     curveDir: Math.random() < 0.5 ? -1 : 1,                 // 바나나가 어느 쪽으로 휘는지
     seed: [Math.random(), Math.random(), Math.random()],    // 흔들림 모양 (서브마다 다름)
     from: { x: SERVER_SPOT.x, y: SERVER_SPOT.y },
-    flight: outcome === 'net' ? 0.7 : RULES.flightTime(prof.speed, def.extraFlight || 0),
+    flight,
   };
   game.phase = 'flight';
   game.phaseStart = now();
@@ -319,7 +339,7 @@ function finish() {
     if (!SERVES[id].surprise) continue;
     mem.since[id] = id === shot.serveId ? 0 : (mem.since[id] || 0) + 1;
   }
-  if (shot.rec) {
+  if (shot.rec && !shot.outcome) {
     const ri = shot.rec.receiverIndex;
     delete game.panic[ri]; // 당황은 한 번 받고 나면 풀려요
     if (ace && SERVES[shot.serveId].surprise) {
@@ -371,21 +391,33 @@ function update() {
   }
 }
 
-// 리시버 위치 (서브가 날아오는 동안 공 쪽으로 움직임)
+// 리시버 위치 (서브가 날아오는 동안 미리 계산해 둔 움직임을 그대로 보여줌)
 function receiverPos(i) {
   const base = game.opp[i];
   const shot = game.shot;
-  if (!shot || !shot.rec || shot.rec.receiverIndex !== i) return base;
-  let moved;
+  const plan = shot && shot.rec && shot.rec.plan;
+  if (!plan || plan.idx !== i) return base;
+  const tr = plan.track;
   if (game.phase === 'flight') {
-    const t = now() - game.phaseStart - RULES.REACTION;
-    moved = Math.max(0, Math.min(shot.rec.moveDist, t * RULES.moveSpeed(base.receive)));
-  } else {
-    moved = shot.rec.moveDist;
+    const k = Math.min(tr.length - 1, Math.floor((now() - game.phaseStart) / plan.dt));
+    return { ...base, ...tr[k] };
   }
-  const dx = shot.landing.x - base.x, dy = shot.landing.y - base.y;
-  const d = Math.hypot(dx, dy) || 1;
-  return { ...base, x: base.x + (dx / d) * moved, y: base.y + (dy / d) * moved };
+  const end = tr[tr.length - 1];
+  // 리시브 범위·다이빙 범위로 받으면 공 쪽으로 몸을 뻗는 모습
+  if (plan.touched && plan.zone !== 'body') {
+    const p = game.phase === 'result' ? 1 : Math.min(1, (now() - game.phaseStart) / 0.25);
+    const d = dist(end, shot.landing) || 1;
+    const k = ((d - plan.ranges.body * 0.6) / d) * p;
+    return { ...base, x: end.x + (shot.landing.x - end.x) * k, y: end.y + (shot.landing.y - end.y) * k };
+  }
+  return { ...base, ...end };
+}
+
+// 서브 비행 진행도 0~1 (비행 중이 아니면 1)
+function flightProgress() {
+  if (!game.shot) return 0;
+  if (game.phase !== 'flight') return 1;
+  return Math.min(1, (now() - game.phaseStart) / game.shot.flight);
 }
 
 // ---------- 그리기 ----------
@@ -428,6 +460,9 @@ function draw() {
     ctx.globalAlpha = 0.35; drawTarget(); ctx.globalAlpha = 1;
   }
 
+  // 궤적 예측 원들 (서브 전 예측 범위, 서브 후 낙하 예상 범위)
+  if (game.showRecv) drawPredictions();
+
   // 우리 선수
   const others = game.our.filter((_, i) => i !== game.serverIdx);
   others.slice(0, 5).forEach((p, i) => drawPlayer(OUR_SPOTS[i], p, '#2f7cf6', false));
@@ -437,12 +472,18 @@ function draw() {
   game.opp.forEach((_, i) => {
     const p = receiverPos(i);
     const active = game.shot && game.shot.rec && game.shot.rec.receiverIndex === i;
+    if (game.showRecv) drawRanges(p, game.opp[i], active);
     drawPlayer(p, p, '#d8344a', active);
-    if (game.panic[i]) {
+    drawFacing(p, i);
+    const tags = [];
+    if (game.panic[i]) tags.push('😵 당황');
+    const st = active ? receiverStatus() : null;
+    if (st) tags.push(st);
+    if (tags.length) {
       ctx.fillStyle = '#ffd23f';
       ctx.font = `700 ${Math.max(9, scale * 0.36)}px sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText('😵 당황', sx(p.x), sy(p.y - 0.75));
+      ctx.fillText(tags.join(' '), sx(p.x), sy(p.y - 0.75));
     }
   });
 
@@ -454,6 +495,116 @@ function draw() {
 
   // 결과
   if (game.phase === 'result') drawResult();
+}
+
+// ---------- 리시브 원 그리기 ----------
+const PRE_COLOR = '#7fd3ff';   // 서브 전 예측 범위
+const POST_COLOR = '#c59bff';  // 서브 후 낙하 예상 범위
+
+function dashed(on) { ctx.setLineDash(on ? [scale * 0.18, scale * 0.14] : []); }
+
+// 세 겹 원: 몸쪽(안) / 리시브 범위(가운데) / 다이빙 범위(바깥, 점선)
+function drawRanges(pos, r, active) {
+  const rg = RULES.receiveRanges(r);
+  ctx.globalAlpha = active ? 0.9 : 0.4;
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  circle(pos.x, pos.y, rg.recv, true);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.2;
+  circle(pos.x, pos.y, rg.recv, false);
+  dashed(true);
+  circle(pos.x, pos.y, rg.dive, false);
+  dashed(false);
+  ctx.globalAlpha = 1;
+}
+
+// 선수 시야 방향 (공 또는 서버 쪽을 봄)
+function drawFacing(pos, i) {
+  let look = SERVER_SPOT;
+  if (game.shot && game.phase === 'flight') look = ballPath(game.shot, flightProgress());
+  const dx = look.x - pos.x, dy = look.y - pos.y, d = Math.hypot(dx, dy) || 1;
+  ctx.strokeStyle = '#ffd23f';
+  ctx.lineWidth = 2;
+  line(pos.x + (dx / d) * 0.42, pos.y + (dy / d) * 0.42, pos.x + (dx / d) * 0.7, pos.y + (dy / d) * 0.7);
+}
+
+// 지금 리시버 상태 글자 (역동작 / 넘어짐)
+function receiverStatus() {
+  const plan = game.shot && game.shot.rec && game.shot.rec.plan;
+  if (!plan || !plan.wrongFoot) return null;
+  if (plan.wrongFoot.fell) return game.phase === 'flight' && now() - game.phaseStart < RULES.REACTION ? null : '💥 넘어짐';
+  if (game.phase !== 'flight') return null;
+  const t = now() - game.phaseStart;
+  return t >= RULES.REACTION && t < RULES.REACTION + plan.wrongFoot.stop ? '↩ 역동작' : null;
+}
+
+function drawX(x, y, k, color, width = 2) {
+  ctx.strokeStyle = color; ctx.lineWidth = width;
+  const X = sx(x), Y = sy(y), K = k * scale;
+  ctx.beginPath(); ctx.moveTo(X - K, Y - K); ctx.lineTo(X + K, Y + K);
+  ctx.moveTo(X + K, Y - K); ctx.lineTo(X - K, Y + K); ctx.stroke();
+}
+
+function label(text, x, y, color) {
+  ctx.fillStyle = color;
+  ctx.font = `700 ${Math.max(9, scale * 0.32)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, sx(x), sy(y));
+}
+
+function drawPredictions() {
+  // 토스 중: 상대 선수 모두의 서브 전 예측 범위 (번호 = 그 선수)
+  if (game.phase === 'toss' && game.pres) {
+    game.pres.forEach((pr, i) => {
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = PRE_COLOR; ctx.lineWidth = 1.5;
+      dashed(true); circle(pr.x, pr.y, pr.r, false); dashed(false);
+      drawX(pr.x, pr.y, 0.12, PRE_COLOR, 1.5);
+      label(game.opp[i].num, pr.x + 0.3, pr.y - 0.3, PRE_COLOR);
+      ctx.globalAlpha = 1;
+    });
+    return;
+  }
+  const plan = game.shot && game.shot.rec && game.shot.rec.plan;
+  if (!plan) return;
+  const pre = plan.pre;
+
+  // 서브 친 뒤: 받는 선수의 서브 전 예측 범위
+  if (pre) {
+    ctx.strokeStyle = PRE_COLOR; ctx.lineWidth = 2;
+    dashed(true); circle(pre.x, pre.y, pre.r, false); dashed(false);
+    drawX(pre.x, pre.y, 0.15, PRE_COLOR);
+    label('서브 전 예측', pre.x, pre.y + pre.r + 0.3, PRE_COLOR);
+
+    // 역동작 판정선: 리시버 → 서브 전 예측 중심, 좌우 45°
+    const st = plan.start;
+    const a = Math.atan2(pre.y - st.y, pre.x - st.x);
+    const L = 3.2;
+    ctx.globalAlpha = 0.6;
+    ctx.strokeStyle = plan.wrongFoot ? '#ffd23f' : '#ffffff';
+    ctx.lineWidth = 1.2;
+    dashed(true);
+    for (const s of [-1, 1]) {
+      const b = a + s * RULES.WRONG_FOOT_ANGLE * Math.PI / 180;
+      line(st.x, st.y, st.x + Math.cos(b) * L, st.y + Math.sin(b) * L);
+    }
+    dashed(false);
+    ctx.globalAlpha = 1;
+  }
+
+  // 서브 후 낙하 예상 범위: 공이 떨어질 때가 가까울수록 작아짐
+  const p = flightProgress();
+  const c = RULES.predAt(plan.post, p);
+  ctx.fillStyle = 'rgba(197,155,255,0.15)';
+  circle(c.x, c.y, c.r, true);
+  ctx.strokeStyle = POST_COLOR; ctx.lineWidth = 2;
+  circle(c.x, c.y, c.r, false);
+  drawX(c.x, c.y, 0.15, POST_COLOR);
+  // 최초 낙하 예상 중심 (역동작 판정에 쓰인 점)
+  ctx.fillStyle = POST_COLOR;
+  circle(plan.post.c0.x, plan.post.c0.y, 0.09, true);
+  if (game.phase !== 'flight') label(plan.thinksIn ? '낙하 예측 (인)' : '낙하 예측 (아웃)', c.x, c.y + c.r + 0.3, POST_COLOR);
 }
 
 function line(x1, y1, x2, y2) {
@@ -660,7 +811,7 @@ function drawResult() {
   if (rcv) {
     ctx.fillStyle = '#9fb0c8';
     ctx.font = `${scale * 0.45}px sans-serif`;
-    ctx.fillText(`리시버: ${rcv.num}번 ${rcv.name} (리시브 ${rcv.receive})`, W / 2, by + scale * 4.9 + more);
+    ctx.fillText(`리시버: ${rcv.num}번 ${rcv.name} (리시브 기술 ${rcv.skill} · 궤적 예측 ${rcv.predict})`, W / 2, by + scale * 4.9 + more);
   }
   ctx.font = `${scale * 0.4}px sans-serif`;
   extra.forEach((t, i) => {
@@ -744,12 +895,19 @@ function renderSettings() {
     }).join('');
 
   const oppT = document.getElementById('oppTable');
-  oppT.innerHTML = '<tr><th>번호</th><th>이름</th><th>리시브</th></tr>' +
-    game.opp.map((p, i) => `<tr>
-      <td><input type="number" data-t="opp" data-i="${i}" data-k="num" value="${p.num}" min="0" max="99"></td>
+  const onum = (i, k, v, min, max) => `<td><input type="number" data-t="opp" data-i="${i}" data-k="${k}" value="${v}" min="${min}" max="${max}"></td>`;
+  oppT.innerHTML = '<tr><th>번호</th><th>이름</th>' + OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') +
+    '<th>키</th><th>윙스팬</th><th>점프력</th><th>범위 (리시브/다이빙)</th></tr>' +
+    game.opp.map((p, i) => {
+      const rg = RULES.receiveRanges(p);
+      return `<tr>
+      ${onum(i, 'num', p.num, 0, 99)}
       <td><input data-t="opp" data-i="${i}" data-k="name" value="${escapeHtml(p.name)}"></td>
-      <td><input type="number" data-t="opp" data-i="${i}" data-k="receive" value="${p.receive}" min="0" max="100"></td>
-    </tr>`).join('');
+      ${OPP_STATS.map(([k]) => onum(i, k, p[k], 1, 10)).join('')}
+      ${onum(i, 'height', p.height, 0, 230)}${onum(i, 'wingspan', p.wingspan, 0, 250)}${onum(i, 'jump', p.jump, 0, 120)}
+      <td class="reach">${rg.recv.toFixed(2)}m / ${rg.dive.toFixed(2)}m</td>
+    </tr>`;
+    }).join('');
 
   document.getElementById('oppKnows').innerHTML = ['highBall', 'banana'].map((id) => `
     <label><input type="checkbox" data-know="${id}" ${game.oppKnows[id] ? 'checked' : ''}>
@@ -774,12 +932,13 @@ document.getElementById('settings').addEventListener('change', (ev) => {
   if (k !== 'name') {
     v = Math.round(Number(v));
     if (!isFinite(v)) v = 0;
-    const max = { num: 99, height: 230, wingspan: 250, jump: 120 }[k] || 100;
-    v = Math.max(0, Math.min(max, v));
+    const ten = OPP_STATS.some(([s]) => s === k);
+    const max = ten ? 10 : { num: 99, height: 230, wingspan: 250, jump: 120 }[k] || 100;
+    v = Math.max(ten ? 1 : 0, Math.min(max, v));
     el.value = v;
   }
   list[+el.dataset.i][k] = v;
-  save('vb_opp_v1', game.opp);
+  save('vb_opp_v2', game.opp);
   savePlayers();
   refreshProfile();
   renderSettings();
@@ -801,7 +960,7 @@ document.getElementById('resetPlayers').addEventListener('click', () => {
   game.opp = clone(DEFAULT_OPP);
   game.serverIdx = 0;
   game.serveId = null; game.mem = {}; game.panic = {};
-  savePlayers(); save('vb_opp_v1', game.opp); save('vb_server_v1', 0);
+  savePlayers(); save('vb_opp_v2', game.opp); save('vb_server_v1', 0);
   refreshProfile();
   renderSettings();
   renderTree();
@@ -924,6 +1083,14 @@ document.getElementById('skillTree').addEventListener('click', (ev) => {
     if (canChoose()) refreshProfile();
     renderTree();
   }
+});
+
+// ---------- 리시브 원 보기 켜기/끄기 ----------
+const showRecvEl = document.getElementById('showRecv');
+showRecvEl.checked = game.showRecv;
+showRecvEl.addEventListener('change', () => {
+  game.showRecv = showRecvEl.checked;
+  save('vb_showrecv_v1', game.showRecv);
 });
 
 // ---------- 시작 ----------
