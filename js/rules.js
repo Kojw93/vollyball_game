@@ -141,8 +141,8 @@ const RULES = {
     const a0 = rand() * Math.PI * 2;
     const c0 = { x: landing.x + Math.cos(a0) * e0, y: landing.y + Math.sin(a0) * e0 };
     let c1 = { x: landing.x, y: landing.y };
-    if (rand() < 0.6 - P * 0.05) {            // 예측 1 → 55%, 10 → 10% 확률로 마지막 예상이 틀림
-      const e1 = (0.15 + (10 - P) * 0.05) * (0.3 + 0.7 * rand());
+    if (rand() < 0.85 - P * 0.06) {           // 예측 1 → 79%, 5 → 55%, 10 → 25% 확률로 마지막 예상이 틀림
+      const e1 = (0.3 + (10 - P) * 0.09) * (0.4 + 0.6 * rand()); // 틀리는 거리: 예측 1 → 최대 1.1m, 10 → 최대 0.3m
       const a1 = rand() * Math.PI * 2;
       c1 = { x: landing.x + Math.cos(a1) * e1, y: landing.y + Math.sin(a1) * e1 };
     }

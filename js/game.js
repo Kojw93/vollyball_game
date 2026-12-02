@@ -554,9 +554,11 @@ function label(text, x, y, color) {
 }
 
 function drawPredictions() {
-  // 토스 중: 상대 선수 모두의 서브 전 예측 범위 (번호 = 그 선수)
+  // 토스 중: 받을 것 같은 선수(목표 중심에서 가장 가까운 선수)의 서브 전 예측 범위만
   if (game.phase === 'toss' && game.pres) {
+    const near = game.opp.map((r, i) => ({ i, d: dist(r, game.target) })).sort((a, b) => a.d - b.d)[0].i;
     game.pres.forEach((pr, i) => {
+      if (i !== near) return;
       ctx.globalAlpha = 0.55;
       ctx.strokeStyle = PRE_COLOR; ctx.lineWidth = 1.5;
       dashed(true); circle(pr.x, pr.y, pr.r, false); dashed(false);
