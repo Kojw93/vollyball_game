@@ -51,6 +51,19 @@ const RULES = {
     return 1.9 - power * 0.012 + extra;
   },
 
+  // ---------- 타이밍 실패 ----------
+  //  타이밍을 못 맞춘 서브는 제대로 못 때린 공이라 파괴력이 크게 줄어요 (곱하는 값)
+  MISS_POWER: { speed: 0.6, spin: 0.4, move: 0.4 },
+
+  // ---------- 네트 맞고 넘어가는 공 ----------
+  //  네트에 걸린 서브 중 이 확률로 네트 위를 맞고 상대 코트로 툭 떨어져요 (서브 성공, 랠리 계속)
+  NET_CORD_CHANCE: 0.3,
+  NET_CORD_DROP: 0.55,   // 네트에서 떨어지는 데 걸리는 시간(초)
+  NET_CORD_PENALTY: 12,  // 갑자기 앞에 떨어져서 리시브 어려움
+  netCordLanding(x, rand = Math.random) {
+    return { x: Math.max(0.2, Math.min(this.COURT_W - 0.2, x + (rand() - 0.5) * 1.2)), y: this.NET_Y - (0.3 + rand() * 1.2) };
+  },
+
   // ---------- 네트 관련 ----------
   // 조준 가능한 가장 네트 가까운 곳: 네트에서 minGap(m) 만큼 떨어진 곳까지만
   //  → "너무 네트 앞에 떨어지는 비현실적인 서브"를 막아요
@@ -209,11 +222,12 @@ const RULES = {
   //  서브를 치는 순간 새로 보이는 원. 공이 떨어질 때가 가까워질수록 작아짐
   //  c0 = 처음 예상 중심, c1 = 마지막 예상 중심 (실제 낙하 지점과 조금 다를 수 있음)
   //  예측이 높을수록 처음부터 실제 낙하 지점에 가깝고, 마지막에 틀릴 확률도 낮음
-  postPrediction(r, landing, rand = Math.random) {
+  //  first = 처음 예상의 기준점 (보통은 실제 낙하 지점, 네트 맞고 넘어온 공은 원래 가려던 곳)
+  postPrediction(r, landing, rand = Math.random, first = landing) {
     const P = r.predict;
     const e0 = (0.4 + (10 - P) * 0.18) * Math.sqrt(rand());
     const a0 = rand() * Math.PI * 2;
-    const c0 = { x: landing.x + Math.cos(a0) * e0, y: landing.y + Math.sin(a0) * e0 };
+    const c0 = { x: first.x + Math.cos(a0) * e0, y: first.y + Math.sin(a0) * e0 };
     let c1 = { x: landing.x, y: landing.y };
     if (rand() < 0.85 - P * 0.06) {           // 예측 1 → 79%, 5 → 55%, 10 → 25% 확률로 마지막 예상이 틀림
       const e1 = (0.3 + (10 - P) * 0.09) * (0.4 + 0.6 * rand()); // 틀리는 거리: 예측 1 → 최대 1.1m, 10 → 최대 0.3m
@@ -261,8 +275,8 @@ const RULES = {
 
   // ---------- 한 선수의 움직임 미리 계산 ----------
   //  낙하 예상 중심을 몸 앞에 두려고 따라감. 역동작이면 잠깐 멈추고, 넘어지면 못 움직임
-  simulateMover(i, r, landing, pre, T, rand) {
-    const post = this.postPrediction(r, landing, rand);
+  simulateMover(i, r, landing, pre, T, rand, first) {
+    const post = this.postPrediction(r, landing, rand, first || landing);
     const ranges = this.receiveRanges(r);
     const start = { x: r.x, y: r.y };
     const wf = this.checkWrongFoot(start, pre, post.c0, r, rand);
@@ -334,7 +348,7 @@ const RULES = {
     if (!involved.length) {
       involved = [receivers.map((r, i) => ({ i, d: dist(r, landing) })).sort((a, b) => a.d - b.d)[0].i];
     }
-    const movers = involved.map((i) => this.simulateMover(i, receivers[i], landing, pres ? pres[i] : null, T, rand));
+    const movers = involved.map((i) => this.simulateMover(i, receivers[i], landing, pres ? pres[i] : null, T, rand, opts.firstGuess));
     const tracks = {}, wfs = {};
     movers.forEach((m) => { tracks[m.i] = m.track; wfs[m.i] = m.wf; });
 

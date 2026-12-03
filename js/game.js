@@ -214,8 +214,14 @@ function hit() {
   const r = game.radius;
   const e = (game.ring - r) / r;          // +면 빠름, -면 늦음
   const timing = RULES.judgeTiming(e);
-  const prof = game.profile;
-  const def = SERVES[prof.id];
+  const def = SERVES[game.profile.id];
+  // 타이밍을 못 맞추면 속도·회전·볼 변화가 크게 줄어요 (정확도는 넓은 원으로 이미 나빠짐)
+  const prof = { ...game.profile };
+  if (timing === 'miss') {
+    prof.speed *= RULES.MISS_POWER.speed;
+    prof.spin *= RULES.MISS_POWER.spin;
+    prof.move *= RULES.MISS_POWER.move;
+  }
   let landing = RULES.landingPoint(game.target, r, timing, e);
 
   // 네트 / 아웃 판정
@@ -227,6 +233,14 @@ function hit() {
     landing = fx.landing;
     if (fx.net) outcome = 'net';
     else if (!RULES.isIn(landing)) outcome = 'out';
+  }
+  // 네트를 맞고 상대 코트로 넘어가는 공
+  let netCord = null;
+  if (outcome === 'net' && Math.random() < RULES.NET_CORD_CHANCE) {
+    const first = RULES.landingPoint(game.target, r, timing, e); // 원래 가려던 곳 (리시버는 처음에 여기로 예상)
+    netCord = { netPt: { x: landing.x, y: RULES.NET_Y }, first };
+    landing = RULES.netCordLanding(landing.x);
+    outcome = null;
   }
 
   // 특수 효과 (하이볼·바나나 당황, 하이브리드 콤보)
@@ -262,7 +276,10 @@ function hit() {
   };
 
   // 공이 날아가는 모양 (리시버가 머리 위 공을 오버핸드로 받을 수 있는지 계산할 때도 써요)
-  const flight = outcome === 'net' ? 0.7 : RULES.flightTime(prof.speed, def.extraFlight || 0);
+  const toNet = RULES.flightTime(prof.speed, def.extraFlight || 0) * 0.55; // 네트까지 걸리는 시간 (대략)
+  const flight = outcome === 'net' ? 0.7
+    : netCord ? toNet + RULES.NET_CORD_DROP
+    : RULES.flightTime(prof.speed, def.extraFlight || 0);
   const base = {
     timing, e, landing, outcome,
     serveId: prof.id, mode: prof.mode, speed: prof.speed, move: prof.move, spin: prof.spin,
@@ -270,16 +287,22 @@ function hit() {
     curveDir: Math.random() < 0.5 ? -1 : 1,                 // 바나나가 어느 쪽으로 휘는지
     seed: [Math.random(), Math.random(), Math.random()],    // 흔들림 모양 (서브마다 다름)
     from: { x: SERVER_SPOT.x, y: SERVER_SPOT.y },
-    flight, flightEnd: 1, hitPoint: null,
+    flight, flightEnd: 1, hitPoint: null, netCord,
+    netSplit: netCord ? toNet / flight : 1, // 비행 중 네트에 닿는 시점 (0~1)
   };
+  if (netCord) {
+    penalty += RULES.NET_CORD_PENALTY;
+    effects.push('네트를 맞고 상대 코트로 툭 떨어졌어요! 리시브 어려움');
+  }
 
   // CPU 리시브: 아웃 공도 리시버가 인으로 잘못 보면 받아 버릴 수 있어서 네트만 빼고 계산해요
   let rec = null;
   if (outcome !== 'net') {
     const plan = RULES.planReceive(game.opp, landing, game.pres, {
-      flight, power: prof.speed, timing, move: prof.move, spin: prof.spin,
+      flight, power: netCord ? prof.speed * 0.3 : prof.speed, timing, move: prof.move, spin: prof.spin,
       floaty: FLOATY.includes(prof.id), penalty, receiverPenalty,
-      ballAt: (q) => ballPath(base, q),
+      ballAt: netCord ? null : (q) => ballPath(base, q),
+      firstGuess: netCord ? netCord.first : null,
       descent: descentOf(prof.id, prof.mode),
     });
     if (plan.touched && plan.contact) { // 머리 위에서 받으면 공이 땅에 닿기 전에 멈춰요
@@ -747,13 +770,24 @@ function drawBallAt(x, y, h, rot = null, alpha = 1) {
 
 // 서브 종류별 궤적: p(0~1, 얼마나 날아갔는지) → 공의 위치와 높이
 function ballPath(s, p) {
+  if (s.netCord) {
+    // 네트 위(높이 2.4m)까지 날아가서 맞고, 상대 코트로 툭 떨어짐
+    const k = s.netSplit;
+    if (p <= k) {
+      const b = ballPath({ ...s, netCord: null, landing: s.netCord.netPt, outcome: 'cord' }, p / k);
+      return b;
+    }
+    const q = (p - k) / (1 - k);
+    const a = s.netCord.netPt, L = s.landing;
+    return { x: a.x + (L.x - a.x) * q, y: a.y + (L.y - a.y) * q, h: 2.4 * (1 - q) + 0.8 * 4 * q * (1 - q) };
+  }
   const f = FLIGHT[s.serveId];
   const dx = s.landing.x - s.from.x, dy = s.landing.y - s.from.y;
   const len = Math.hypot(dx, dy) || 1;
   const nx = -dy / len, ny = dx / len; // 날아가는 방향의 옆쪽
   let x = s.from.x + dx * p;
   let y = s.from.y + dy * p;
-  const endH = s.outcome === 'net' ? 1.6 : 0;
+  const endH = s.outcome === 'net' ? 1.6 : s.outcome === 'cord' ? 2.4 : 0;
   const arc = f.arc[s.mode] ?? f.arc.none ?? 1.5;
   let h = s.contact * (1 - p) + endH * p;
   const bell = Math.sin(Math.PI * p); // 처음과 끝은 0 → 목표 지점에 정확히 도착
