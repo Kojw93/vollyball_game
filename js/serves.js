@@ -120,6 +120,11 @@ const FLIGHT = {
   banana:    { style: 'banana',  contact: 1.5,  arc: { none: 1.8 } },
 };
 
+// 공이 낙하 지점으로 떨어지는 기울기 (남은 거리 1m당 높이 m). 리시버가 머리 위에서 오버핸드로 받을 수 있는지 계산에 써요
+//  강하게 치면 더 낮고 빠르게 들어와서 기울기 × 0.8
+const DESCENT = { plain: 0.6, float: 0.5, topspin: 0.75, banana: 0.6, lob: 2.5 };
+const descentOf = (id, mode) => DESCENT[FLIGHT[id].style] * (mode === 'strong' ? 0.8 : 1);
+
 const SERVE_ORDER = ['under', 'side', 'float', 'topspin', 'jumpFloat', 'jumpSpike', 'hybrid', 'highBall', 'banana'];
 
 // ---------- 강하게 / 안정적으로 ----------
@@ -260,5 +265,5 @@ function serveProfile(p, id, modeKey) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { FLIGHT, SPECIAL, SERVES, SERVE_ORDER, POWER_MODES, LEVELUP, reachOf, canLearn, learn, recordServe, nextLevelInfo, levelText, serveProfile, newSkill, stars };
+  module.exports = { FLIGHT, DESCENT, descentOf, SPECIAL, SERVES, SERVE_ORDER, POWER_MODES, LEVELUP, reachOf, canLearn, learn, recordServe, nextLevelInfo, levelText, serveProfile, newSkill, stars };
 }
