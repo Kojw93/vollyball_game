@@ -51,6 +51,19 @@ const RULES = {
     return 1.9 - power * 0.012 + extra;
   },
 
+  // ---------- 타이밍 실패 ----------
+  //  타이밍을 못 맞춘 서브는 제대로 못 때린 공이라 파괴력이 크게 줄어요 (곱하는 값)
+  MISS_POWER: { speed: 0.6, spin: 0.4, move: 0.4 },
+
+  // ---------- 네트 맞고 넘어가는 공 ----------
+  //  네트에 걸린 서브 중 이 확률로 네트 위를 맞고 상대 코트로 툭 떨어져요 (서브 성공, 랠리 계속)
+  NET_CORD_CHANCE: 0.3,
+  NET_CORD_DROP: 0.55,   // 네트에서 떨어지는 데 걸리는 시간(초)
+  NET_CORD_PENALTY: 12,  // 갑자기 앞에 떨어져서 리시브 어려움
+  netCordLanding(x, rand = Math.random) {
+    return { x: Math.max(0.2, Math.min(this.COURT_W - 0.2, x + (rand() - 0.5) * 1.2)), y: this.NET_Y - (0.3 + rand() * 1.2) };
+  },
+
   // ---------- 네트 관련 ----------
   // 조준 가능한 가장 네트 가까운 곳: 네트에서 minGap(m) 만큼 떨어진 곳까지만
   //  → "너무 네트 앞에 떨어지는 비현실적인 서브"를 막아요
@@ -75,13 +88,7 @@ const RULES = {
     return { landing: { x: landing.x, y: limit }, net: false };
   },
 
-  // 리시버가 움직이는 속도(m/초)와 반응 시간
-  moveSpeed(receive) {
-    return 1.8 + receive * 0.015;
-  },
-  REACTION: 0.25,  // 서브를 보고 움직이기 시작하기까지 걸리는 시간
-  ARM_REACH: 0.6,  // 이 거리 안이면 제자리에서 받을 수 있음
-  DIVE_REACH: 1.3, // 이 거리까지는 몸을 날려 겨우 닿을 수 있음
+  REACTION: 0.25,  // 서브를 보고 움직이기 시작하기까지 걸리는 시간(초)
 
   // 서브 결과 등급 (배구 기록 방식)
   GRADES: {
@@ -93,45 +100,371 @@ const RULES = {
     '=': { label: '범실', desc: '리시브 실패! 서브 에이스!' },
   },
 
-  // 리시브 판정
-  //  receivers: [{x, y, receive}], ball: {x, y}, power(서브 속도), timing
-  //  opts: { move: 볼 변화, spin: 회전, extraFlight: 추가 비행시간,
-  //          penalty: 모든 리시버 감점, receiverPenalty(i): 그 리시버만 감점 }
-  //  결과: { grade, receiverIndex, moveDist, gap, quality, touched }
-  judgeReception(receivers, ball, power, timing, rand = Math.random, opts = {}) {
-    const T = this.flightTime(power, opts.extraFlight || 0);
+  // =================================================================
+  //  CPU 리시브 시스템 (메모 3장)
+  //  리시버 능력치(1~10):
+  //    skill 리시브 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측
+  //  신체(cm): height 키, wingspan 윙스팬, jump 점프력
+  // =================================================================
 
-    // 공에서 가까운 순서대로 정렬
-    const order = receivers
-      .map((r, i) => ({ i, d: dist(r, ball) }))
-      .sort((a, b) => a.d - b.d);
-    const main = order[0];
-    const second = order[1];
-    const rcv = receivers[main.i];
+  // ---------- 세 겹 원: 몸쪽 / 리시브 범위 / 다이빙 범위 (반지름, m) ----------
+  //  몸쪽: 기본 리시브, 확률 높음
+  //  리시브 범위: 사이드 리시브·니드롭 (키·윙스팬, 반사신경·민첩성이 넓혀 줌)
+  //  다이빙 범위: 다이빙·롤링·한손 리시브 (키·윙스팬·점프력이 넓혀 줌)
+  receiveRanges(r) {
+    const body = 0.45;
+    const recv = 0.9 + (r.wingspan - 185) * 0.006 + (r.height - 185) * 0.004
+      + r.reflex * 0.02 + r.agility * 0.02;
+    const dive = recv + 0.5 + (r.wingspan - 185) * 0.006 + (r.height - 185) * 0.004 + (r.jump - 50) * 0.012;
+    const R = Math.max(body + 0.2, recv);
+    const D = Math.max(R + 0.3, dive);
+    // 수비 인지 범위: "내 공"이라고 알아채고 움직이는 범위. 궤적 예측이 높을수록 넓음
+    const aware = D + 0.3 + r.predict * 0.12;
+    return { body, recv: R, dive: D, aware };
+  },
 
-    // 리시버가 공 떨어지기 전까지 움직일 수 있는 거리
-    const canMove = Math.max(0, T - this.REACTION) * this.moveSpeed(rcv.receive);
-    const needMove = Math.max(0, main.d - this.ARM_REACH);
-    const moveDist = Math.min(needMove, canMove);
-    const gap = needMove - moveDist; // 그래도 남은 거리 (0이면 제때 도착)
+  // 오버핸드로 닿는 높이(m): 키+윙스팬 → 스탠딩 리치, 여기에 점프력을 더하면 점프 리치
+  overReach(r) {
+    const stand = (r.height * 1.32 + (r.wingspan - r.height) / 2) / 100;
+    return { stand, jump: stand + r.jump / 100 };
+  },
 
-    // 아예 닿지 못하면 서브 에이스
-    if (gap > this.DIVE_REACH - this.ARM_REACH) {
-      return { grade: '=', receiverIndex: main.i, moveDist, gap, quality: -99, touched: false };
+  // 움직이는 속도(m/초): 스텝이 좋을수록 빨라서 받을 수 있는 곳이 넓어짐
+  moveSpeed(r) {
+    return 1.2 + r.step * 0.12;
+  },
+
+  // 리시브 구역별 리시브 점수 감소
+  ZONE: {
+    body: { label: '몸쪽', how: '기본 리시브', penalty: 0 },
+    recv: { label: '리시브 범위', how: '사이드 리시브·니드롭', penalty: 10 },
+    dive: { label: '다이빙 범위', how: '다이빙·롤링·한손 리시브', penalty: 24 },
+    over: { label: '머리 위', how: '오버핸드 리시브', penalty: 10 },        // 키+윙스팬 높이 안 = 리시브 범위와 같음
+    overJump: { label: '머리 위 높이', how: '점프해서 한 손 오버핸드', penalty: 24 }, // 점프해야 닿음 = 한손 리시브처럼
+  },
+  ZONE_ORDER: ['body', 'recv', 'dive'],
+  OVER_MIN_H: 1.2, // 공이 이 높이(m)보다 낮으면 오버핸드 대신 보통 리시브
+
+  // ---------- 미스커뮤니케이션 ----------
+  //  공이 여러 선수의 수비 인지 범위가 겹친 곳에 떨어지면 범실 확률이 생김
+  //  커뮤니케이션 평균이 낮을수록 ↑, 선수들 커뮤니케이션 숫자가 딱 같으면 ↑
+  miscommChance(list) {
+    const avg = list.reduce((a, r) => a + r.comm, 0) / list.length;
+    let p = 0.05 + (10 - avg) * 0.03;           // 평균 1 → 32%, 10 → 5%
+    if (list.every((r) => r.comm === list[0].comm)) p += 0.15;
+    return Math.min(0.6, p);
+  },
+  MISCOMM_TYPES: { collide: 0.15, barely: 0.15 }, // 충돌, 간신히 받기 (드물게). 나머지는 "서로 미루다 실패"
+  COLLIDE_PENALTY: 30,
+  BARELY_PENALTY: 6,
+  BARELY_REFLEX: 7, // 이 반사신경 이상인 선수가 있어야 "간신히 받기"가 생김
+
+  // ---------- 자동 위치 잡기 ----------
+  //  선수들의 수비 인지 범위로 코트 전체를 최대한 덮도록 서는 자리를 정함
+  //  순서는 지킴: 0·1·2 = 뒷줄 왼쪽·가운데·오른쪽, 3·4·5 = 앞줄 왼쪽·가운데·오른쪽
+  //  (같은 줄 안에서 왼쪽→오른쪽 순서, 같은 칸에서 앞줄이 뒷줄보다 네트 쪽)
+  autoPosition(receivers) {
+    const aw = receivers.map((r) => this.receiveRanges(r).aware);
+    const pts = [];
+    for (let x = 0.25; x < this.COURT_W; x += 0.5) for (let y = 0.25; y < this.NET_Y; y += 0.5) pts.push([x, y]);
+    const score = (pos) => {
+      let sc = 0;
+      for (const [x, y] of pts) {
+        let n = 0, near = 99;
+        for (let i = 0; i < pos.length; i++) {
+          const d = Math.hypot(x - pos[i].x, y - pos[i].y);
+          if (d <= aw[i]) n++;
+          near = Math.min(near, d);
+        }
+        if (n >= 1) sc += 1;
+        if (n >= 2) sc -= 0.05 * (n - 1); // 겹치는 곳은 미스커뮤니케이션 위험이 있어서 조금 줄임
+        sc -= near * 0.06;               // 같은 조건이면 맡은 곳 한가운데에 서도록
+      }
+      return sc;
+    };
+    const ok = (p) => p.every((q) => q.x >= 0.3 && q.x <= 8.7 && q.y >= 0.5 && q.y <= 8.3)
+      && p[0].x < p[1].x && p[1].x < p[2].x && p[3].x < p[4].x && p[4].x < p[5].x
+      && p[0].y < p[3].y && p[1].y < p[4].y && p[2].y < p[5].y;
+    // 코트를 6칸으로 나눈 한가운데에서 시작해서 조금씩 옮겨 가며 더 좋은 자리를 찾음
+    let pos = [[1.5, 2.25], [4.5, 2.25], [7.5, 2.25], [1.5, 6.75], [4.5, 6.75], [7.5, 6.75]].map(([x, y]) => ({ x, y }));
+    let best = score(pos);
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]];
+    for (let step = 1.0; step >= 0.1; step /= 2) {
+      let improved = true;
+      while (improved) {
+        improved = false;
+        for (let i = 0; i < pos.length; i++) {
+          for (const [dx, dy] of dirs) {
+            const tryPos = pos.map((q, j) => (j === i ? { x: q.x + dx * step, y: q.y + dy * step } : q));
+            if (!ok(tryPos)) continue;
+            const sc = score(tryPos);
+            if (sc > best + 1e-9) { best = sc; pos = tryPos; improved = true; }
+          }
+        }
+      }
+    }
+    return pos.map((q) => ({ x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10 }));
+  },
+
+  // ---------- 궤적 예측 1: 서브 전 예측 범위 ----------
+  //  서버가 정한 서브 범위(목표 원)를 보고 리시버가 "여기 오겠다" 예측하는 원
+  //  예측이 높을수록: 원이 크고, 원 중심이 서버의 목표 중심과 가까울 가능성이 높음
+  preServePrediction(r, target, serverRadius, rand = Math.random) {
+    const P = r.predict;
+    const radius = serverRadius * (0.8 + P * 0.08);
+    const maxOff = 0.3 + (10 - P) * 0.35;
+    const off = maxOff * rand();
+    const ang = rand() * Math.PI * 2;
+    return { x: target.x + Math.cos(ang) * off, y: target.y + Math.sin(ang) * off, r: radius };
+  },
+
+  // ---------- 궤적 예측 2: 서브 후 낙하 예상 범위 ----------
+  //  서브를 치는 순간 새로 보이는 원. 공이 떨어질 때가 가까워질수록 작아짐
+  //  c0 = 처음 예상 중심, c1 = 마지막 예상 중심 (실제 낙하 지점과 조금 다를 수 있음)
+  //  예측이 높을수록 처음부터 실제 낙하 지점에 가깝고, 마지막에 틀릴 확률도 낮음
+  //  first = 처음 예상의 기준점 (보통은 실제 낙하 지점, 네트 맞고 넘어온 공은 원래 가려던 곳)
+  postPrediction(r, landing, rand = Math.random, first = landing) {
+    const P = r.predict;
+    const e0 = (0.4 + (10 - P) * 0.18) * Math.sqrt(rand());
+    const a0 = rand() * Math.PI * 2;
+    const c0 = { x: first.x + Math.cos(a0) * e0, y: first.y + Math.sin(a0) * e0 };
+    let c1 = { x: landing.x, y: landing.y };
+    if (rand() < 0.85 - P * 0.06) {           // 예측 1 → 79%, 5 → 55%, 10 → 25% 확률로 마지막 예상이 틀림
+      const e1 = (0.3 + (10 - P) * 0.09) * (0.4 + 0.6 * rand()); // 틀리는 거리: 예측 1 → 최대 1.1m, 10 → 최대 0.3m
+      const a1 = rand() * Math.PI * 2;
+      c1 = { x: landing.x + Math.cos(a1) * e1, y: landing.y + Math.sin(a1) * e1 };
+    }
+    return { c0, c1, r0: 1.4 + (10 - P) * 0.12, r1: 0.25 + (10 - P) * 0.03 };
+  },
+
+  // 비행 진행도 p(0~1)일 때의 낙하 예상 원
+  predAt(post, p) {
+    const k = Math.min(1, Math.max(0, p));
+    const e = k * k * (3 - 2 * k); // 처음엔 천천히, 중간에 빠르게 바뀜
+    return {
+      x: post.c0.x + (post.c1.x - post.c0.x) * e,
+      y: post.c0.y + (post.c1.y - post.c0.y) * e,
+      r: post.r0 + (post.r1 - post.r0) * k,
+    };
+  },
+
+  // ---------- 역동작 ----------
+  //  조건1: (리시버 → 서브 전 예측 중심) 선에서 좌우 45°를 벗어난 곳에 낙하 예상 지점의 "최초" 중심이 생기면 역동작
+  //  조건1을 충족해도 그 중심이 서브 전 예측 범위 안이면 역동작 확률이 줄어듦
+  //  역동작이면 민첩성에 따라 잠깐 멈추고, 민첩성이 낮으면 넘어질 수도 있음 (넘어지면 못 받음)
+  WRONG_FOOT_ANGLE: 45,
+  WRONG_FOOT_INSIDE_CHANCE: 0.4, // 서브 전 예측 범위 안이면 이 확률로만 역동작
+  WRONG_FOOT_PENALTY: 8,         // 역동작이면 리시브 점수 감소
+  checkWrongFoot(pos, pre, c0, r, rand = Math.random) {
+    if (!pre || dist(pos, pre) < 0.3) return null; // 예측 중심 바로 위에 서 있으면 방향을 정할 수 없음
+    const a1 = Math.atan2(pre.y - pos.y, pre.x - pos.x);
+    const a2 = Math.atan2(c0.y - pos.y, c0.x - pos.x);
+    let diff = Math.abs(a2 - a1) * 180 / Math.PI;
+    if (diff > 180) diff = 360 - diff;
+    if (diff <= this.WRONG_FOOT_ANGLE) return null;
+    const insidePre = dist(c0, pre) <= pre.r;
+    if (insidePre && rand() >= this.WRONG_FOOT_INSIDE_CHANCE) return null;
+    const fall = rand() < Math.max(0, 6 - r.agility) * 0.08; // 민첩성 1 → 40%, 5 → 8%, 6 이상 → 0%
+    return { angle: diff, insidePre, stop: 0.55 - r.agility * 0.035, fell: fall };
+  },
+
+  // 민첩성: 상태이상(당황) 회복이 빨라서 당황 감점이 줄어듦 (민첩성 1 → 104%, 10 → 50%)
+  panicScale(r) {
+    return 1.1 - r.agility * 0.06;
+  },
+
+  // ---------- 한 선수의 움직임 미리 계산 ----------
+  //  낙하 예상 중심을 몸 앞에 두려고 따라감. 역동작이면 잠깐 멈추고, 넘어지면 못 움직임
+  simulateMover(i, r, landing, pre, T, rand, first) {
+    const post = this.postPrediction(r, landing, rand, first || landing);
+    const ranges = this.receiveRanges(r);
+    const start = { x: r.x, y: r.y };
+    const wf = this.checkWrongFoot(start, pre, post.c0, r, rand);
+    const go = this.REACTION + (wf ? wf.stop : 0);
+    const speed = this.moveSpeed(r);
+    const DT = 1 / 30;
+    const pos = { ...start };
+    const track = [{ ...pos }];
+    let moved = 0;
+    for (let t = DT; t <= T + 1e-9; t += DT) {
+      if (!(wf && wf.fell) && t > go) {
+        const c = this.predAt(post, t / T);
+        if (!this.isFarOut(c)) { // 확실히 아웃으로 보이는 공은 더 따라가지 않음
+          const dx = c.x - pos.x, dy = c.y - pos.y, d = Math.hypot(dx, dy);
+          if (d > ranges.body * 0.5) {
+            const step = Math.min(speed * DT, d - ranges.body * 0.5);
+            pos.x += (dx / d) * step; pos.y += (dy / d) * step; moved += step;
+          }
+        }
+      }
+      track.push({ ...pos });
+    }
+    return { i, r, pre, post, ranges, start, wf, track, dt: DT, moved, end: { ...pos } };
+  },
+
+  // 땅에 떨어지는 공: 몸쪽 / 리시브 범위 / 다이빙 범위 중 어디인지
+  groundZone(m, landing) {
+    const d = dist(m.end, landing);
+    return d <= m.ranges.body ? 'body' : d <= m.ranges.recv ? 'recv' : d <= m.ranges.dive ? 'dive' : null;
+  },
+
+  // 머리 위로 지나가는 공: 키+윙스팬 높이 안이면 오버핸드, 점프해야 닿으면 점프 한 손 오버핸드
+  //  ballAt(p) = 비행 진행도 p일 때 공의 바닥 위치 {x, y}
+  //  공 높이 = 낙하 지점까지 남은 거리 × descent(떨어지는 기울기). 예: 0.55면 2m 앞에서 1.1m 높이
+  overZone(m, ballAt, T, landing, descent) {
+    if (!ballAt) return null;
+    const reach = this.overReach(m.r);
+    let jumpHit = null;
+    for (let p = 0.5; p <= 1.0001; p += 0.01) {
+      const g = ballAt(p);
+      const b = { x: g.x, y: g.y, h: dist(g, landing) * descent };
+      if (b.h < this.OVER_MIN_H) continue;
+      const pos = m.track[Math.min(m.track.length - 1, Math.round((p * T) / m.dt))];
+      if (Math.hypot(b.x - pos.x, b.y - pos.y) > m.ranges.recv) continue; // 몸 옆 리시브 범위 안으로 지나가야 함
+      if (b.h <= reach.stand) return { zone: 'over', p, point: b, pos };
+      if (b.h <= reach.jump && !jumpHit) jumpHit = { zone: 'overJump', p, point: b, pos };
+    }
+    return jumpHit;
+  },
+
+  // 한 선수가 받을 수 있는 가장 좋은 방법 { zone, contact(오버핸드면 공을 맞힌 곳) }
+  bestZone(m, landing, ballAt, T, descent = 0.55) {
+    const g = this.groundZone(m, landing);
+    const o = this.overZone(m, ballAt, T, landing, descent);
+    const pen = (z) => (z ? this.ZONE[z].penalty : 999);
+    if (o && pen(o.zone) < pen(g)) return { zone: o.zone, contact: o };
+    return { zone: g, contact: null };
+  },
+
+  // ---------- 리시브 한 번 전체 계산 ----------
+  //  서브를 치는 순간 공이 떨어질 때까지 선수들의 움직임을 미리 계산해 둡니다. (화면은 이걸 다시 보여줌)
+  //  receivers: 상대 선수들, landing: 실제 낙하 지점, pres: 선수별 서브 전 예측 원
+  //  opts: { flight(초), power, timing, move, spin, floaty(플로터 계열), penalty, receiverPenalty(i),
+  //          ballAt(p) 공의 바닥 위치, descent 공이 떨어지는 기울기 }
+  planReceive(receivers, landing, pres, opts, rand = Math.random) {
+    const T = opts.flight;
+    // 수비 인지 범위에 공이 들어오는 선수는 모두 움직임 (아무도 없으면 가장 가까운 선수)
+    let involved = receivers.map((r, i) => i).filter((i) => dist(receivers[i], landing) <= this.receiveRanges(receivers[i]).aware);
+    if (!involved.length) {
+      involved = [receivers.map((r, i) => ({ i, d: dist(r, landing) })).sort((a, b) => a.d - b.d)[0].i];
+    }
+    const movers = involved.map((i) => this.simulateMover(i, receivers[i], landing, pres ? pres[i] : null, T, rand, opts.firstGuess));
+    const tracks = {}, wfs = {};
+    movers.forEach((m) => { tracks[m.i] = m.track; wfs[m.i] = m.wf; });
+
+    // 받는 선수 = 공에 가장 가까이 간 선수 (넘어진 선수는 빼고)
+    const up = movers.filter((m) => !(m.wf && m.wf.fell));
+    const pool = up.length ? up : movers;
+    let main = pool.slice().sort((a, b) => dist(a.end, landing) - dist(b.end, landing))[0];
+
+    const plan = {
+      idx: main.i, pre: main.pre, post: main.post, ranges: main.ranges, start: main.start,
+      track: main.track, tracks, wfs, dt: main.track.length > 1 ? 1 / 30 : 1 / 30,
+      wrongFoot: main.wf, moveDist: main.moved, involved,
+      thinksIn: this.isIn(main.post.c1), actualIn: this.isIn(landing),
+      zone: null, contact: null, touched: false, miscomm: null, notes: [],
+    };
+    const setMain = (m) => {
+      main = m;
+      Object.assign(plan, { idx: m.i, pre: m.pre, post: m.post, ranges: m.ranges, start: m.start, track: m.track,
+        wrongFoot: m.wf, moveDist: m.moved });
+    };
+
+    movers.forEach((m) => {
+      if (!m.wf) return;
+      const who = movers.length > 1 ? `${m.r.name}: ` : '';
+      plan.notes.push(who + (m.wf.fell ? '역동작에 걸려 넘어졌어요! 공을 못 받아요'
+        : `역동작! ${m.wf.stop.toFixed(2)}초 멈칫${m.wf.insidePre ? ' (예측 범위 안이라 확률↓였는데 걸림)' : ''}`));
+    });
+    if (main.wf && main.wf.fell) { plan.grade = '='; return plan; }
+
+    if (!plan.thinksIn) {
+      if (plan.actualIn) plan.notes.push('아웃으로 판단하고 안 받았는데 라인에 걸려 인!');
+      else plan.notes.push('아웃으로 보고 공을 보냄 (판단 정확)');
+      plan.grade = '=';
+      return plan;
     }
 
-    // 리시브 품질 점수: 높을수록 좋은 리시브
-    let q = 34 + rcv.receive * 0.7;
-    q -= power * 0.5;           // 서브가 셀수록 어려움
-    q -= moveDist * moveDist * 6;   // 많이 움직일수록 (특히 멀리) 어려움
-    q -= gap * 45;              // 몸을 날려야 하면 훨씬 어려움
-    if (second && second.d - main.d < 0.8) q -= 8; // 두 선수 사이(심)에 떨어지면 서로 미룸
-    if (timing === 'perfect') q -= 6;  // 퍼펙트 타이밍은 더 날카로운 서브
-    q -= (opts.move || 0) * 0.2;       // 볼 변화(흔들리는 공)가 클수록 어려움
-    q -= (opts.spin || 0) * 0.1;       // 회전이 강할수록 어려움
-    q -= opts.penalty || 0;            // 당황, 하이브리드 콤보 같은 특수 효과
-    if (opts.receiverPenalty) q -= opts.receiverPenalty(main.i);
-    q += gaussian(rand) * 14;   // 운
+    let best = this.bestZone(main, landing, opts.ballAt, T, opts.descent);
+
+    // 미스커뮤니케이션: 공이 두 명 이상의 수비 인지 범위가 겹친 곳에 떨어졌을 때
+    if (involved.length >= 2 && best.zone) {
+      const list = involved.map((i) => receivers[i]);
+      const chance = this.miscommChance(list);
+      if (rand() < chance) {
+        const names = list.map((r) => r.name).join('·');
+        const canBarely = list.some((r) => r.reflex >= this.BARELY_REFLEX);
+        const roll = rand();
+        let type = 'push';
+        if (roll < this.MISCOMM_TYPES.collide) type = 'collide';
+        else if (roll < this.MISCOMM_TYPES.collide + this.MISCOMM_TYPES.barely && canBarely) type = 'barely';
+        plan.miscomm = { type, chance, names };
+        if (type === 'push') {
+          plan.notes.push(`미스커뮤니케이션! ${names} 서로 미루다 리시브 실패`);
+          plan.grade = '=';
+          return plan;
+        }
+        if (type === 'collide') {
+          plan.notes.push(`미스커뮤니케이션! ${names} 동시에 달려들다 충돌 (부상 위험)`);
+        } else {
+          // 서로 미루다 수비 스텝이 좋은 선수가 늦게 간신히 받음 → 한 단계 나쁜 방법으로 처리
+          const taker = movers.filter((m) => !(m.wf && m.wf.fell)).sort((a, b) => b.r.step - a.r.step)[0];
+          if (taker && taker !== main) setMain(taker);
+          best = this.bestZone(main, landing, opts.ballAt, T, opts.descent);
+          if (best.zone) {
+            const k = this.ZONE_ORDER.indexOf(best.zone);
+            if (k >= 0) best.zone = this.ZONE_ORDER[Math.min(2, k + 1)];
+            else if (best.zone === 'over') best.zone = 'overJump';
+          }
+          plan.notes.push(`미스커뮤니케이션! 서로 미루다 ${main.r.name} 선수가 간신히 받음`);
+        }
+      }
+    }
+
+    plan.zone = best.zone;
+    plan.contact = best.contact;
+    if (!plan.zone) {
+      plan.notes.push('다이빙 범위 밖이라 닿지 못함');
+      plan.grade = '=';
+      return plan;
+    }
+    if (!plan.actualIn && !plan.contact) plan.notes.push('아웃 공을 인으로 잘못 보고 받아 버렸어요!');
+    else if (!plan.actualIn) plan.notes.push('아웃될 공을 머리 위에서 받아 버렸어요!');
+    const z = this.ZONE[plan.zone];
+    plan.notes.push(`${z.label}에서 ${z.how}`);
+    const outsidePre = main.pre && dist(landing, main.pre) > main.pre.r;
+    if (outsidePre) plan.notes.push('서브 전 예측 범위 밖으로 와서 리시브 ↓');
+
+    let extra = opts.receiverPenalty ? opts.receiverPenalty(main.i) : 0;
+    if (plan.miscomm && plan.miscomm.type === 'collide') extra += this.COLLIDE_PENALTY;
+    if (plan.miscomm && plan.miscomm.type === 'barely') extra += this.BARELY_PENALTY;
+    const res = this.judgeReception(main.r, {
+      ...opts, zone: plan.zone, moveDist: main.moved, wrongFoot: !!main.wf, outsidePre, extra,
+    }, rand);
+    plan.touched = true;
+    plan.grade = res.grade;
+    plan.quality = res.quality;
+    return plan;
+  },
+
+  // 리시브 판정 (공에 닿았을 때 등급 정하기)
+  //  r: 리시버, o: { zone, moveDist, wrongFoot, outsidePre, power, timing, move, spin, floaty, penalty, extra }
+  judgeReception(r, o, rand = Math.random) {
+    let q = 34 + r.skill * 6.5;        // 리시브 기술
+    q += r.step * 0.8;                 // 스텝: 리시브 확률 소폭 ↑
+    q += r.reflex * 0.5;               // 반사신경: 모든 서브 조금 ↑
+    if (o.floaty) q += r.reflex * 1.0; //   플로터·하이브리드는 더 ↑
+    q -= o.power * 0.5;                // 서브가 셀수록 어려움
+    q -= o.moveDist * o.moveDist * 3;  // 많이 움직일수록 어려움
+    q -= this.ZONE[o.zone].penalty;    // 몸쪽 > 리시브 범위 > 다이빙 범위
+    if (o.wrongFoot) q -= this.WRONG_FOOT_PENALTY;
+    if (o.outsidePre) q -= 5;          // 예측 못 한 곳으로 옴
+    if (o.timing === 'perfect') q -= 6; // 퍼펙트 타이밍은 더 날카로운 서브
+    q -= (o.move || 0) * 0.2;          // 볼 변화(흔들리는 공)
+    q -= (o.spin || 0) * 0.1;          // 회전
+    q -= o.penalty || 0;               // 하이브리드 콤보, 갑작스러운 서브 같은 특수 효과
+    q -= o.extra || 0;                 // 이 리시버만의 감점 (당황)
+    q += gaussian(rand) * 14;          // 운
 
     let grade;
     if (q >= 50) grade = '#';
@@ -140,8 +473,13 @@ const RULES = {
     else if (q >= 6) grade = '-';
     else if (q >= -3) grade = '/';
     else grade = '=';
+    return { grade, quality: q };
+  },
 
-    return { grade, receiverIndex: main.i, moveDist, gap, quality: q, touched: true };
+  // 코트 밖으로 0.8m 넘게 벗어나 보이면 "확실히 아웃"
+  isFarOut(p) {
+    const M = 0.8;
+    return p.x < -M || p.x > this.COURT_W + M || p.y < -M || p.y > this.NET_Y + 1;
   },
 
   // 공이 코트 안에 떨어졌는지 (라인에 걸치면 인)
