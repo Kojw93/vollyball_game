@@ -30,17 +30,17 @@ DEFAULT_OUR.forEach((p) => { p.stamina = 100; });
 // 순서: 0·1·2 = 뒷줄 왼쪽·가운데·오른쪽, 3·4·5 = 앞줄 왼쪽·가운데·오른쪽
 const R = (skill, step, reflex, agility, predict, comm, height, wingspan, jump) => ({ skill, step, reflex, agility, predict, comm, height, wingspan, jump });
 const DEFAULT_OPP = [
-  { num: 4,  name: '레프트1', ...R(7, 7, 6, 6, 6, 6, 192, 196, 60), x: 1.6, y: 3.2 },
-  { num: 9,  name: '리베로',  ...R(9, 9, 8, 9, 9, 8, 178, 182, 50), x: 4.5, y: 3.6 },
-  { num: 11, name: '레프트2', ...R(6, 6, 6, 7, 5, 6, 194, 198, 62), x: 7.4, y: 3.2 },
-  { num: 8,  name: '미들1',   ...R(3, 4, 5, 4, 3, 4, 203, 208, 55), x: 1.8, y: 7.0 },
-  { num: 2,  name: '세터',    ...R(4, 5, 6, 6, 5, 7, 186, 190, 55), x: 4.5, y: 7.6, setter: true, toss: 8,
+  { num: 4,  name: '레프트1', ...R(7, 7, 6, 6, 6, 6, 192, 196, 60), x: 1.6, y: 3.2, spike: 7 },
+  { num: 9,  name: '리베로',  ...R(9, 9, 8, 9, 9, 8, 178, 182, 50), x: 4.5, y: 3.6, spike: 2 },
+  { num: 11, name: '레프트2', ...R(6, 6, 6, 7, 5, 6, 194, 198, 62), x: 7.4, y: 3.2, spike: 6 },
+  { num: 8,  name: '미들1',   ...R(3, 4, 5, 4, 3, 4, 203, 208, 55), x: 1.8, y: 7.0, spike: 6 },
+  { num: 2,  name: '세터',    ...R(4, 5, 6, 6, 5, 7, 186, 190, 55), x: 4.5, y: 7.6, setter: true, toss: 8, spike: 4,
     tosses: { under: 3, front: 4, jumpFront: 3, back: 3, jumpBack: 2, side: 2, oneHand: 1 } },
-  { num: 17, name: '아포짓',  ...R(4, 5, 5, 5, 4, 5, 198, 202, 60), x: 7.2, y: 7.0 },
+  { num: 17, name: '아포짓',  ...R(4, 5, 5, 5, 4, 5, 198, 202, 60), x: 7.2, y: 7.0, spike: 8 },
 ];
 const OPP_STATS = [
   ['skill', '리시브 기술'], ['step', '스텝'], ['reflex', '반사신경'], ['agility', '민첩성'], ['predict', '궤적 예측'],
-  ['comm', '커뮤니케이션'], ['toss', '토스'],
+  ['comm', '커뮤니케이션'], ['toss', '토스'], ['spike', '공격'],
 ];
 // 토스 능력 기본값 (세터 말고는 언더핸드 토스만 가지고 있어요). 토스 스킬은 js/tosses.js
 const DEFAULT_TOSS = 4;
@@ -81,7 +81,7 @@ const game = {
   pres: null,           // 서브 전 예측 범위 (상대 선수별 원)
   showRecv: load('vb_showrecv_v1', true), // 리시브 원들을 화면에 보여줄지 (전체 켜기/끄기)
   // 범위별로 보여줄지: 서브 전 예측, 낙하 예상, 리시브 범위, 다이빙 범위, 수비 인지 범위, 겹친 곳, 토스 공격 자리
-  layers: { pre: true, post: true, rng: true, dive: true, aware: true, mc: true, toss: true, ...load('vb_layers_v1', {}) },
+  layers: { pre: true, post: true, rng: true, dive: true, aware: true, mc: true, toss: true, atk: true, ...load('vb_layers_v1', {}) },
   // 상대 팀에 하이볼/바나나 서브를 하는 선수가 있는지 (없으면 그 서브에 더 약해요)
   oppKnows: load('vb_oppknows_v1', { highBall: false, banana: true }),
   mode: load('vb_mode_v1', 'stable'), // 강하게(strong) / 안정적으로(stable)
@@ -93,7 +93,7 @@ const game = {
   serverIdx: load('vb_server_v1', 0),
   stats: load('vb_stats_v1', {}),
   history: [],          // 최근 서브 낙하 지점 기록
-  phase: 'aim',         // aim → toss → flight → receive → result
+  phase: 'aim',         // aim → toss → flight → receive → set(토스) → attack(공격) → result
   target: null,         // 조준한 지점
   radius: 1,            // 목표 원 반지름
   phaseStart: 0,        // 현재 단계 시작 시각
@@ -114,6 +114,7 @@ function fixTossers(list) {
   list.forEach((r, i) => {
     const d = DEFAULT_OPP[i] || {};
     if (r.toss == null) r.toss = d.toss || DEFAULT_TOSS;
+    if (r.spike == null) r.spike = d.spike || 5; // 공격 능력 (js/attacks.js)
     if (!r.tosses) r.tosses = d.tosses ? clone(d.tosses) : { under: 1 };
   });
   if (!list.some((r) => r.setter)) {
@@ -450,7 +451,37 @@ function landed() {
         shot.setNote = `${why} 다른 선수가 대신 가 봤지만 아무도 공에 못 닿았어요`;
       }
     }
+    if (shot.set.reached) planAttack(shot);
   }
+}
+
+// 공격 계획: 토스가 가는 공격수 자리에 가장 가까운 선수(토스한 선수 빼고)가 공격수
+function planAttack(shot) {
+  const set = shot.set;
+  const spot = TOSS_RULES.SPOTS[set.side];
+  const cand = game.opp.map((r, i) => ({ i, d: dist(receiverEnd(i), spot) }))
+    .filter((o) => o.i !== set.index).sort((a, b) => a.d - b.d);
+  if (!cand.length) return;
+  const i = cand[0].i;
+  const a = ATTACK_RULES.plan(game.opp[i], receiverEnd(i), set);
+  a.index = i;
+  shot.atk = a;
+}
+
+// 공격수 위치: 토스가 올라가는 동안 공 쪽으로 달려감
+function attackerPos(i) {
+  const a = game.shot.atk;
+  const base = game.opp[i];
+  let k = 0;
+  if (game.phase === 'set') k = Math.min(1, (now() - game.phaseStart) / game.shot.set.flight);
+  else if (game.phase === 'attack' || game.phase === 'result') k = 1;
+  return { ...base, x: a.from.x + (a.hit.x - a.from.x) * k, y: a.from.y + (a.hit.y - a.from.y) * k };
+}
+
+// 공격 시작
+function startAttack() {
+  game.phase = 'attack';
+  game.phaseStart = now();
 }
 
 // 리시브가 끝났을 때 선수가 서 있는 곳 (리시브하러 움직인 경우 그 끝)
@@ -556,7 +587,12 @@ function update() {
       else finish();
     }
   } else if (game.phase === 'set') {
-    if (t >= game.shot.set.flight) finish();
+    if (t >= game.shot.set.flight) {
+      if (game.shot.atk && !game.shot.atk.none) startAttack();
+      else finish();
+    }
+  } else if (game.phase === 'attack') {
+    if (t >= game.shot.atk.flight + 0.6) finish(); // 떨어진 곳을 잠깐 보여준 뒤 결과
   }
 }
 
@@ -566,6 +602,7 @@ function receiverPos(i) {
   const shot = game.shot;
   const plan = shot && shot.rec && shot.rec.plan;
   const tr = plan && plan.tracks[i];
+  if (shot && shot.atk && shot.atk.index === i && game.phase !== 'flight') return attackerPos(i);
   if (shot && shot.set && shot.set.index === i && game.phase !== 'flight') return setterPos(i);
   if (shot && shot.setChase && shot.setChase.index === i && game.phase !== 'flight') return setterPos(i, shot.setChase);
   if (!tr) return base;
@@ -663,6 +700,7 @@ function draw() {
   // 네트 (위에서 본 모습)
   drawNet();
   drawSetOverlay();
+  drawAttackOverlay();
 
   // 공
   drawBall();
@@ -688,7 +726,7 @@ function drawSetBall(p) {
 // 공격수 자리, 토스 도착 지점, 세터 몸 방향 글자
 function drawSetOverlay() {
   const s = game.shot;
-  if (!s || !s.set || !['receive', 'set', 'result'].includes(game.phase)) return;
+  if (!s || !s.set || !['receive', 'set', 'attack', 'result'].includes(game.phase)) return;
   const st = s.set;
   // 양쪽 공격수 자리
   for (const side of (game.layers.toss ? ['left', 'right'] : [])) {
@@ -719,6 +757,56 @@ function drawSetOverlay() {
     ctx.strokeStyle = g.color; ctx.lineWidth = 2;
     line(st.target.x, st.target.y, st.land.x, st.land.y);
     drawX(st.land.x, st.land.y, 0.2, st.fail ? '#ff5d5d' : g.color, 3);
+  }
+}
+
+// ---------- 공격 그리기 ----------
+const ATK_COLOR = '#ff6b4a';
+const ATK_RESULT = {
+  good: { label: '성공 (목표 원 안)', color: '#ff5d5d' },
+  wide: { label: '빗나감 (원 밖, 코트 안)', color: '#ffb35a' },
+  out:  { label: '아웃', color: '#7be07b' },
+};
+
+// 공격수 → 우리 코트로 날아가는 공
+function drawAttackBall(p) {
+  const a = game.shot.atk;
+  const hAt = (q) => ATTACK_RULES.HIT_H * (1 - q) + a.arc * 4 * q * (1 - q);
+  for (let q = 0.05; q < p - 0.02; q += 0.05) {
+    drawBallAt(a.hit.x + (a.land.x - a.hit.x) * q, a.hit.y + (a.land.y - a.hit.y) * q, hAt(q), null, 0.12 + q * 0.25);
+  }
+  drawBallAt(a.hit.x + (a.land.x - a.hit.x) * p, a.hit.y + (a.land.y - a.hit.y) * p, hAt(p));
+}
+
+// 공격 목표 원, 떨어진 곳, 공격 종류 글자
+function drawAttackOverlay() {
+  const s = game.shot;
+  const a = s && s.atk;
+  if (!a || !['set', 'attack', 'result'].includes(game.phase)) return;
+  const pos = receiverPos(a.index);
+  if (a.none) {
+    if (game.phase === 'result') label('공격 못 함', pos.x, pos.y - 1.35, '#ff7a7a');
+    return;
+  }
+  if (game.phase === 'set') return;
+  if (game.layers.atk) {
+    ctx.strokeStyle = ATK_COLOR; ctx.lineWidth = 2;
+    ctx.fillStyle = 'rgba(255,107,74,0.15)';
+    circle(a.target.x, a.target.y, a.radius, true);
+    circle(a.target.x, a.target.y, a.radius, false);
+    dashed(true); line(a.hit.x, a.hit.y, a.target.x, a.target.y); dashed(false);
+  }
+  const word = `${ATTACKS[a.id].name} 공격!`;
+  ctx.fillStyle = 'rgba(10,18,32,0.75)';
+  ctx.font = `700 ${Math.max(9, scale * 0.34)}px sans-serif`;
+  const w = ctx.measureText(word).width + 10;
+  roundRect(sx(pos.x) - w / 2, sy(pos.y - 1.35) - scale * 0.25, w, scale * 0.5, 6); ctx.fill();
+  label(word, pos.x, pos.y - 1.35, ATK_COLOR);
+  const landed = game.phase === 'result' || now() - game.phaseStart >= a.flight;
+  if (landed) {
+    const r = ATK_RESULT[a.result];
+    drawX(a.land.x, a.land.y, 0.25, r.color, 3);
+    if (game.phase === 'attack') label(r.label, a.land.x, a.land.y + 0.6, r.color);
   }
 }
 
@@ -1036,6 +1124,8 @@ function drawBall() {
     }
     const b = ballPath(s, p);
     drawBallAt(b.x, b.y, b.h, ballRotation(s, t));
+  } else if (game.shot && game.shot.atk && !game.shot.atk.none && (game.phase === 'attack' || game.phase === 'result')) {
+    drawAttackBall(game.phase === 'result' ? 1 : Math.min(1, t / game.shot.atk.flight));
   } else if (game.shot && game.shot.set && game.shot.set.reached && (game.phase === 'set' || game.phase === 'result')) {
     drawSetBall(game.phase === 'result' ? 1 : Math.min(1, t / game.shot.set.flight));
   } else if (game.phase === 'receive' || game.phase === 'result') {
@@ -1080,13 +1170,21 @@ function drawResult() {
     extra.push(`🏐 토스: ${TOSS_QUAD[st.quad].label}에서 ${TOSSES[st.toss].name}${st.hard ? '(어려운 토스)' : ''} → ${TOSS_RULES.SPOTS[st.side].label}` +
       (st.fail ? ' · 토스 실패!' : ` · 정확도 ${st.acc} · 오차 ${st.err.toFixed(1)}m (${g.label})`));
   } else if (s.setNote) extra.push('🏐 ' + s.setNote);
+  const a = s.atk;
+  if (a) {
+    const ap = game.opp[a.index];
+    extra.push(a.none
+      ? `💥 ${ap.num}번 ${ap.name}: 토스가 너무 벗어나서 공격 못 함`
+      : `💥 공격: ${ap.num}번 ${ap.name}(공격 ${ap.spike})의 ${ATTACKS[a.id].name}`);
+    if (!a.none) extra.push(`💥 성공 확률 ${Math.round(a.chance * 100)}% → ${ATK_RESULT[a.result].label}`);
+  }
   if (s.levelUp) extra.push(`🎉 ${sv.name} LV${s.levelUp} 달성! 스킬 포인트 +1`);
 
   const W = canvas.width / dpr;
   const lh = scale * 0.55;
   ctx.font = `${scale * 0.5}px sans-serif`;
   const descLines = wrapText(desc, 0, -9999, W * 0.88 - 20, 0); // 줄 수만 세기 (화면 밖)
-  const bx = W * 0.06, bw = W * 0.88, by = sy(11.6), bh = scale * 5.4 + extra.length * lh + (descLines - 1) * scale * 0.62;
+  const bx = W * 0.06, bw = W * 0.88, by = s.atk && !s.atk.none ? sy(-2.6) : sy(11.6) /* 공격이 있으면 우리 코트가 보이게 위쪽에 */, bh = scale * 5.4 + extra.length * lh + (descLines - 1) * scale * 0.62;
   ctx.fillStyle = 'rgba(10,18,32,0.88)';
   roundRect(bx, by, bw, bh, 14); ctx.fill();
   ctx.strokeStyle = color; ctx.lineWidth = 3;
@@ -1108,8 +1206,11 @@ function drawResult() {
     ctx.font = `${scale * 0.45}px sans-serif`;
     ctx.fillText(`리시버: ${rcv.num}번 ${rcv.name} (리시브 기술 ${rcv.skill} · 궤적 예측 ${rcv.predict})`, W / 2, by + scale * 4.9 + more);
   }
-  ctx.font = `${scale * 0.4}px sans-serif`;
   extra.forEach((t, i) => {
+    // 글자가 길면 상자 안에 들어가도록 글자 크기를 줄여요
+    ctx.font = `${scale * 0.4}px sans-serif`;
+    const w = ctx.measureText(t).width;
+    if (w > bw - 16) ctx.font = `${scale * 0.4 * (bw - 16) / w}px sans-serif`;
     ctx.fillStyle = i === 0 ? '#ffd23f' : '#eef3fa';
     ctx.fillText(t, W / 2, by + scale * 5.5 + more + i * lh);
   });

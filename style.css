@@ -174,6 +174,7 @@ td.reach { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .lg.aware { border-color: #ffffff; border-top-style: dotted; }
 .lg.mc { height: 8px; border: none; background: rgba(70,230,110,0.5); }
 .lg.toss { border-color: #ffd23f; border-top-style: dashed; }
+.lg.atk { border-color: #ff6b4a; }
 #recvLegend label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
 
 /* 감독 모드 */
