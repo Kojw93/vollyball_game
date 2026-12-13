@@ -79,7 +79,9 @@ const game = {
   our: fixPlayers(load('vb_our_v2', clone(DEFAULT_OUR))),
   opp: load('vb_opp_v2', clone(DEFAULT_OPP)),
   pres: null,           // 서브 전 예측 범위 (상대 선수별 원)
-  showRecv: load('vb_showrecv_v1', true), // 리시브 원들을 화면에 보여줄지
+  showRecv: load('vb_showrecv_v1', true), // 리시브 원들을 화면에 보여줄지 (전체 켜기/끄기)
+  // 범위별로 보여줄지: 서브 전 예측, 낙하 예상, 리시브 범위, 다이빙 범위, 수비 인지 범위, 겹친 곳, 토스 공격 자리
+  layers: { pre: true, post: true, rng: true, dive: true, aware: true, mc: true, toss: true, ...load('vb_layers_v1', {}) },
   // 상대 팀에 하이볼/바나나 서브를 하는 선수가 있는지 (없으면 그 서브에 더 약해요)
   oppKnows: load('vb_oppknows_v1', { highBall: false, banana: true }),
   mode: load('vb_mode_v1', 'stable'), // 강하게(strong) / 안정적으로(stable)
@@ -632,7 +634,7 @@ function draw() {
   }
 
   // 수비 인지 범위 겹친 곳, 궤적 예측 원들 (서브 전 예측 범위, 서브 후 낙하 예상 범위)
-  if (game.showRecv) { drawOverlap(); drawPredictions(); }
+  if (game.showRecv) { if (game.layers.mc) drawOverlap(); drawPredictions(); }
 
   // 우리 선수
   const others = game.our.filter((_, i) => i !== game.serverIdx);
@@ -689,7 +691,7 @@ function drawSetOverlay() {
   if (!s || !s.set || !['receive', 'set', 'result'].includes(game.phase)) return;
   const st = s.set;
   // 양쪽 공격수 자리
-  for (const side of ['left', 'right']) {
+  for (const side of (game.layers.toss ? ['left', 'right'] : [])) {
     const sp = TOSS_RULES.SPOTS[side];
     const on = st.side === side && game.phase !== 'receive';
     ctx.strokeStyle = on ? '#ffd23f' : 'rgba(255,255,255,0.45)';
@@ -729,20 +731,27 @@ function dashed(on) { ctx.setLineDash(on ? [scale * 0.18, scale * 0.14] : []); }
 // 세 겹 원: 몸쪽(안) / 리시브 범위(가운데) / 다이빙 범위(바깥, 점선)
 function drawRanges(pos, r, active) {
   const rg = RULES.receiveRanges(r);
+  const L = game.layers;
   ctx.globalAlpha = active ? 0.9 : 0.4;
-  ctx.fillStyle = 'rgba(255,255,255,0.12)';
-  circle(pos.x, pos.y, rg.recv, true);
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 1.2;
-  circle(pos.x, pos.y, rg.recv, false);
-  dashed(true);
-  circle(pos.x, pos.y, rg.dive, false);
-  dashed(false);
+  if (L.rng) {
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    circle(pos.x, pos.y, rg.recv, true);
+    circle(pos.x, pos.y, rg.recv, false);
+  }
+  if (L.dive) {
+    dashed(true);
+    circle(pos.x, pos.y, rg.dive, false);
+    dashed(false);
+  }
   // 수비 인지 범위 (가장 바깥, 점점이)
-  ctx.globalAlpha = active ? 0.7 : 0.3;
-  ctx.setLineDash([2, scale * 0.2]);
-  circle(pos.x, pos.y, rg.aware, false);
-  dashed(false);
+  if (L.aware) {
+    ctx.globalAlpha = active ? 0.7 : 0.3;
+    ctx.setLineDash([2, scale * 0.2]);
+    circle(pos.x, pos.y, rg.aware, false);
+    dashed(false);
+  }
   ctx.globalAlpha = 1;
 }
 
@@ -816,6 +825,7 @@ function label(text, x, y, color) {
 function drawPredictions() {
   // 토스 중: 받을 것 같은 선수(목표 중심에서 가장 가까운 선수)의 서브 전 예측 범위만
   if (game.phase === 'toss' && game.pres) {
+    if (!game.layers.pre) return;
     const near = game.opp.map((r, i) => ({ i, d: dist(r, game.target) })).sort((a, b) => a.d - b.d)[0].i;
     game.pres.forEach((pr, i) => {
       if (i !== near) return;
@@ -833,7 +843,7 @@ function drawPredictions() {
   const pre = plan.pre;
 
   // 서브 친 뒤: 받는 선수의 서브 전 예측 범위
-  if (pre) {
+  if (pre && game.layers.pre) {
     ctx.strokeStyle = PRE_COLOR; ctx.lineWidth = 2;
     dashed(true); circle(pre.x, pre.y, pre.r, false); dashed(false);
     drawX(pre.x, pre.y, 0.15, PRE_COLOR);
@@ -856,6 +866,7 @@ function drawPredictions() {
   }
 
   // 서브 후 낙하 예상 범위: 공이 떨어질 때가 가까울수록 작아짐
+  if (!game.layers.post) return;
   const p = flightProgress();
   const c = RULES.predAt(plan.post, p);
   ctx.fillStyle = 'rgba(197,155,255,0.15)';
@@ -1382,6 +1393,15 @@ document.getElementById('skillTree').addEventListener('click', (ev) => {
 });
 
 // ---------- 리시브 원 보기 켜기/끄기 ----------
+// 범위별 체크박스
+document.querySelectorAll('#recvLegend input[data-layer]').forEach((el) => {
+  el.checked = game.layers[el.dataset.layer];
+  el.addEventListener('change', () => {
+    game.layers[el.dataset.layer] = el.checked;
+    save('vb_layers_v1', game.layers);
+    el.blur();
+  });
+});
 const showRecvEl = document.getElementById('showRecv');
 showRecvEl.checked = game.showRecv;
 showRecvEl.addEventListener('change', () => {
