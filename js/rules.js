@@ -33,6 +33,24 @@ const RULES = {
     return 'miss';
   },
 
+  // ---------- 감독 모드: 타이밍은 선수가 알아서 (서브 능력 = 이번 서브의 정확도) ----------
+  //  miss 확률 = 기본 5% + (100 - 정확도) × 0.3%  → 정확도 90 이면 8%, 50 이면 20%, 20 이면 29%
+  //  퍼펙트 확률 = 정확도 × 0.3%                    → 정확도 90 이면 27%, 50 이면 15%
+  //  나머지는 굿. e 는 선수 모드와 같은 뜻 (+면 빨리 침, -면 늦게 침)
+  AUTO_MISS_BASE: 0.05,
+  AUTO_MISS_PER_ACC: 0.003,
+  AUTO_PERFECT_PER_ACC: 0.003,
+  autoTiming(acc, rand = Math.random) {
+    const miss = this.AUTO_MISS_BASE + (100 - acc) * this.AUTO_MISS_PER_ACC;
+    const perfect = acc * this.AUTO_PERFECT_PER_ACC;
+    const roll = rand();
+    const sign = rand() < 0.5 ? -1 : 1;
+    if (roll < miss) return { timing: 'miss', e: sign * (0.25 + rand() * 0.75) };
+    if (roll < miss + perfect) return { timing: 'perfect', e: sign * rand() * this.PERFECT_WINDOW * 0.9 };
+    const lo = this.PERFECT_WINDOW + 0.01, hi = this.GOOD_WINDOW - 0.01;
+    return { timing: 'good', e: sign * (lo + rand() * (hi - lo)) };
+  },
+
   // 공이 떨어지는 지점 정하기
   landingPoint(target, radius, timing, e, rand = Math.random) {
     if (timing !== 'miss') {

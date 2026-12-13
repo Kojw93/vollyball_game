@@ -9,9 +9,17 @@
 <body>
   <header>
     <h1>🏐 서브 &amp; 리시브</h1>
-    <label class="server-pick">서버
-      <select id="serverSelect"></select>
-    </label>
+    <div class="head-picks">
+      <label class="server-pick">모드
+        <select id="playSelect">
+          <option value="coach">감독 모드</option>
+          <option value="player">선수 모드</option>
+        </select>
+      </label>
+      <label class="server-pick">서버
+        <select id="serverSelect"></select>
+      </label>
+    </div>
   </header>
 
   <main>
@@ -29,6 +37,7 @@
     </div>
 
     <div id="controls">
+      <div id="coachPanel" hidden></div>
       <div id="servePick" class="pick-row"></div>
       <div id="powerPick" class="pick-row"></div>
       <p id="serveInfo"></p>
@@ -67,6 +76,14 @@
 
     <details id="help">
       <summary>하는 방법</summary>
+      <h3>감독 모드 (기본)</h3>
+      <ol>
+        <li>서브 전에 <b>선수 자율</b> 또는 <b>감독 지시</b>를 골라요.</li>
+        <li><b>선수 자율</b>: 선수가 서브 종류·강도·위치를 알아서 정해요 (가장 강한 서브 70%, 공격 70%). 고른 서브를 2초 동안 보여준 뒤 서브해요.</li>
+        <li><b>감독 지시</b>: 목적타(노릴 상대 선수) 또는 9구역 중 하나 → 세부 지시(사이드라인·뒷라인·네트 가까이·몸쪽, 안 골라도 됨) → 서브 종류·강도 → <b>서브 지시!</b></li>
+        <li>타이밍은 선수가 맞춰요. 서브 능력(정확도)이 낮을수록 <b>miss</b>가 자주 나고, miss면 공이 약해지고 넓게 퍼져요.</li>
+      </ol>
+      <h3>선수 모드 (직접 조작)</h3>
       <ol>
         <li>서브 종류를 골라요: <b>메인</b>, <b>서브</b>, 또는 <b>기타</b>에서 배운 서브 중 하나.</li>
         <li>강약 조절이 되는 서브면 <b>강하게</b>(빠르고 회전↑, 원이 커지고 링이 빨라짐, 체력 많이 씀) 또는 <b>안정적으로</b>(느리지만 정확, 네트에 덜 걸림)를 골라요.</li>
@@ -85,6 +102,7 @@
 
   <script src="js/rules.js"></script>
   <script src="js/serves.js"></script>
+  <script src="js/coach.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>
