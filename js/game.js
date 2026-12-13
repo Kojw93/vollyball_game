@@ -94,7 +94,12 @@ const game = {
   phaseStart: 0,        // 현재 단계 시작 시각
   ring: 0,              // 타이밍 링 크기
   shot: null,           // 이번 서브 정보
+  play: load('vb_play_v1', 'coach'), // 감독 모드(coach) / 선수 모드(player)
+  order: newOrder(),    // 감독 모드: 이번 서브 지시 (coach.js)
+  auto: null,           // 감독 모드: 선수가 알아서 친 타이밍 { timing, e }
+  announce: null,       // 선수 자율: 선수가 고른 서브 글자
 };
+const isCoach = () => game.play === 'coach';
 if (game.serverIdx >= game.our.length) game.serverIdx = 0;
 // 예전에 저장된 상대 데이터에 커뮤니케이션이 없으면 채우고, 자동으로 위치 잡기
 game.opp.forEach((r, i) => { if (r.comm == null) r.comm = (DEFAULT_OPP[i] || DEFAULT_OPP[0]).comm; });
@@ -162,6 +167,12 @@ canvas.addEventListener('pointerdown', (ev) => {
   const rect = canvas.getBoundingClientRect();
   const x = (ev.clientX - rect.left) / scale + VIEW.x0;
   const y = (ev.clientY - rect.top) / scale + VIEW.y0;
+  if (isCoach()) {
+    // 감독 모드: 코트를 눌러 ③(구역·목적타 선수)만 고를 수 있어요. 서브는 선수가 알아서 쳐요
+    if (game.phase === 'aim') coachTap(x, y);
+    else if (game.phase === 'result') nextServe();
+    return;
+  }
   if (game.phase === 'aim' || game.phase === 'result') {
     if (y < RULES.NET_Y - 0.3) {
       if (game.phase === 'result') resetRally();
@@ -186,6 +197,11 @@ document.addEventListener('keydown', (ev) => {
 });
 
 function onAction() {
+  if (isCoach()) {
+    if (game.phase === 'aim' && game.order.step === 5) beginCoachServe();
+    else if (game.phase === 'result') nextServe();
+    return;
+  }
   if (game.phase === 'aim' && game.target) startToss();
   else if (game.phase === 'toss') hit();
   else if (game.phase === 'result') nextServe();
@@ -206,6 +222,13 @@ function startToss() {
   // 서버가 정한 서브 범위를 보고 상대 선수들이 각자 "여기 오겠다" 예측 (서브 전 예측 범위)
   game.pres = game.opp.map((r) => RULES.preServePrediction(r, game.target, game.radius));
   renderServePick();
+  if (isCoach()) {
+    // 감독 모드: 타이밍은 선수의 서브 능력(정확도)에 따라 정해져요. 링이 그 자리까지 줄면 선수가 때려요
+    game.auto = RULES.autoTiming(game.profile.acc);
+    setButton('...', true);
+    setHint(`${server().num}번 ${server().name} 선수가 서브를 넣어요...`);
+    return;
+  }
   setButton('때리기!', false, 'hit');
   setHint('바깥 링이 노란 원과 겹칠 때 누르세요!');
 }
@@ -246,6 +269,20 @@ function hit() {
   // 특수 효과 (하이볼·바나나 당황, 하이브리드 콤보)
   const effects = [];
   let penalty = 0;
+  if (isCoach()) {
+    effects.push(orderText());
+    if (timing === 'miss') effects.push('선수가 타이밍을 못 맞췄어요 (miss) → 서브 파괴력·정확도 ↓');
+    // 선수 몸쪽 지시: 공이 대상 선수가 서 있던 곳 가까이 떨어지면 리시브 어려움
+    if (game.order.detail.body && !outcome) {
+      const bi = bodyTargetIndex();
+      if (dist(landing, game.opp[bi]) <= COACH.BODY_DIST) {
+        penalty += COACH.BODY_PENALTY;
+        effects.push(`${game.opp[bi].name} 선수 몸쪽으로 파고드는 서브! 리시브 어려움`);
+      } else {
+        effects.push('몸쪽을 노렸지만 빗나갔어요');
+      }
+    }
+  }
   const mem = serverMem();
   if (def.surprise) {
     if ((mem.since[prof.id] || 0) >= SPECIAL.SURPRISE_AFTER) {
@@ -327,7 +364,7 @@ function hit() {
   game.phaseStart = now();
   setButton('...', true);
   const words = { perfect: '퍼펙트 타이밍!', good: '좋은 타이밍!', miss: e > 0 ? '너무 빨랐어요' : '너무 늦었어요' };
-  setHint(words[timing]);
+  setHint(isCoach() ? (timing === 'miss' ? `miss! ${words.miss} (파괴력·정확도 ↓)` : words[timing]) : words[timing]);
 }
 
 function landed() {
@@ -395,8 +432,10 @@ function finish() {
   renderTree();
 
   setButton('다음 서브', false);
+  renderCoach();
   setHint(newLv
     ? `🎉 ${SERVES[shot.serveId].name} 서브 LV${newLv} 달성! 스킬 포인트 +1`
+    : isCoach() ? '다음 서브: 버튼이나 코트를 누르세요'
     : '다음 서브: 버튼을 누르거나 상대 코트를 바로 눌러 조준하세요');
 }
 
@@ -408,10 +447,12 @@ function resetRally() {
 
 function nextServe() {
   resetRally();
-  renderServePick();
   game.target = null;
+  game.order = newOrder();
+  game.announce = null;
   setButton('서브 토스', true);
   setHint('상대 코트를 눌러 서브할 곳을 정하세요');
+  renderServePick(); // 감독 모드면 이 안에서 ① 선택 화면을 다시 그려요
 }
 
 // a → b 방향으로 b 에서 len 만큼 더 간 점
@@ -423,10 +464,13 @@ function extend(a, b, len) {
 // ---------- 매 프레임 업데이트 ----------
 function update() {
   const t = now() - game.phaseStart;
-  if (game.phase === 'toss') {
+  if (game.phase === 'announce') {
+    if (t >= COACH.ANNOUNCE_TIME) startToss(); // 선수 자율: 2초 보여준 뒤 서브
+  } else if (game.phase === 'toss') {
     const p = t / game.ringTime;
     game.ring = game.radius * RULES.RING_START * (1 - p);
-    if (game.ring <= 0) { game.ring = 0; hit(); }
+    const stop = isCoach() && game.auto ? game.radius * (1 + game.auto.e) : 0; // 감독 모드: 선수가 때리는 순간
+    if (game.ring <= stop) { game.ring = Math.max(0, stop); hit(); }
   } else if (game.phase === 'flight') {
     if (t >= game.shot.flight * game.shot.flightEnd) landed();
   } else if (game.phase === 'receive') {
@@ -489,8 +533,11 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
-  // 네트 바로 앞: 이 서브로는 떨어뜨릴 수 없는 곳
-  if (game.phase === 'aim' && game.profile) {
+  // 감독 모드: 9구역, 목적타 대상 표시
+  if (isCoach()) drawCoachOverlay();
+
+  // 네트 바로 앞: 이 서브로는 떨어뜨릴 수 없는 곳 (감독 모드는 ⑤ 단계에서만)
+  if (game.phase === 'aim' && game.profile && (!isCoach() || game.order.step === 5)) {
     const g = game.profile.minGap;
     ctx.fillStyle = 'rgba(20,30,50,0.35)';
     ctx.fillRect(sx(0), sy(RULES.NET_Y - g), 9 * scale, g * scale);
@@ -537,6 +584,7 @@ function draw() {
 
   // 결과
   if (game.phase === 'result') drawResult();
+  drawAnnounce(); // 선수 자율: 고른 서브 글자
 }
 
 // ---------- 리시브 원 그리기 ----------
@@ -1090,6 +1138,7 @@ function renderServePick() {
     `체력 ${p.stamina} · 속도 ${Math.round(pr.speed)} · 정확도 ${Math.round(pr.acc)}` +
     (pr.move ? ` · 볼 변화 ${Math.round(pr.move)}` : '') + (pr.spin ? ` · 회전 ${Math.round(pr.spin)}` : '') + r +
     ` · 네트 ${Math.round(pr.netChance * 100)}%`;
+  renderCoach();
 }
 
 servePickEl.addEventListener('click', (ev) => {
@@ -1182,10 +1231,22 @@ showRecvEl.addEventListener('change', () => {
   save('vb_showrecv_v1', game.showRecv);
 });
 
+// ---------- 감독 모드 / 선수 모드 바꾸기 ----------
+const playSelectEl = document.getElementById('playSelect');
+playSelectEl.value = game.play;
+playSelectEl.addEventListener('change', () => {
+  if (!canChoose() && game.phase !== 'announce') { playSelectEl.value = game.play; return; } // 서브 중에는 못 바꿈
+  game.play = playSelectEl.value;
+  save('vb_play_v1', game.play);
+  nextServe();
+  playSelectEl.blur();
+});
+
 // ---------- 시작 ----------
 resize();
 refreshProfile();
 renderTree();
 renderSettings();
 renderStats();
+nextServe();
 loop();
