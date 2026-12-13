@@ -388,6 +388,7 @@ function landed() {
   const shot = game.shot;
   game.phase = 'receive';
   game.phaseStart = now();
+  shot.passT = 0.9; // 공이 굴러가거나 리시브된 공이 가는 시간 (세터 토스가 있으면 아래에서 바꿔요)
   if (shot.outcome) {
     shot.dest = shot.outcome === 'net'
       ? { x: shot.landing.x, y: RULES.NET_Y + 0.8 }
@@ -412,7 +413,6 @@ function landed() {
     d = extend(shot.from, p, 1.4); shot.arc = 0.4; // 아무도 못 닿음 → 굴러감
   }
   shot.dest = d;
-  shot.passT = 0.9;
   // 리시브가 우리 코트로 안 넘어오고 상대 코트에 살아 있으면(# + ! -) 세터가 공 쪽으로 가서 토스
   let si = setterIndex();
   if (['#', '+', '!', '-'].includes(g)) {
