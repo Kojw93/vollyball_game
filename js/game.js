@@ -414,17 +414,23 @@ function landed() {
   shot.dest = d;
   shot.passT = 0.9;
   // 리시브가 우리 코트로 안 넘어오고 상대 코트에 살아 있으면(# + ! -) 세터가 공 쪽으로 가서 토스
-  const si = setterIndex();
+  let si = setterIndex();
   if (['#', '+', '!', '-'].includes(g)) {
     if (si === shot.rec.receiverIndex) {
-      shot.setNote = '세터가 리시브해서 이번엔 토스 없음 (다른 선수 토스는 아직 없어요)';
-    } else if (si >= 0) {
+      // 세터가 리시브하면 리시브한 선수 말고 공에서 가장 가까운 선수가 대신 토스
+      si = game.opp.map((r, i) => ({ i, d: dist(receiverEnd(i), d) }))
+        .filter((o) => o.i !== shot.rec.receiverIndex).sort((a, b) => a.d - b.d)[0].i;
+      shot.subSetter = true;
+    }
+    if (si >= 0) {
       shot.passT = 0.6 + shot.arc * 0.3; // 리시브된 공이 세터 쪽으로 가는 시간
       const setter = game.opp[si];
       const start = receiverEnd(si);
       shot.set = TOSS_RULES.plan(setter, start, d, shot.passT);
       shot.set.index = si;
-      if (!shot.set.reached) shot.setNote = '세터가 공에 못 닿았어요';
+      const who = shot.subSetter ? `세터가 리시브해서 ${setter.num}번 ${setter.name} 선수가 대신 토스` : null;
+      if (!shot.set.reached) shot.setNote = (who ? who + ' → ' : '세터가 ') + '공에 못 닿았어요';
+      else if (who) shot.setWho = who;
     }
   }
 }
@@ -1043,6 +1049,7 @@ function drawResult() {
   const st = s.set;
   if (st && st.reached) {
     const g = TOSS_RULES.grade(st.err);
+    if (s.setWho) extra.push('🏐 ' + s.setWho);
     extra.push(`🏐 토스: ${TOSS_QUAD[st.quad].label}에서 ${TOSSES[st.toss].name}${st.hard ? '(어려운 토스)' : ''} → ${TOSS_RULES.SPOTS[st.side].label}` +
       (st.fail ? ' · 토스 실패!' : ` · 정확도 ${st.acc} · 오차 ${st.err.toFixed(1)}m (${g.label})`));
   } else if (s.setNote) extra.push('🏐 ' + s.setNote);

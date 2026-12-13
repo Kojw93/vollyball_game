@@ -30,7 +30,7 @@ const TOSS_ORDER = ['under', 'front', 'jumpFront', 'back', 'jumpBack', 'side', '
 
 // 몸 방향별로 칠 수 있는 토스 (메모 그대로). normal = 일반 토스, hard = 어려운 토스
 const TOSS_QUAD = {
-  front: { label: '정면',   normal: ['under', 'front', 'jumpFront'], hard: ['oneHand'] },
+  front: { label: '정면',   normal: ['under', 'front', 'jumpFront', 'back', 'jumpBack'], hard: ['oneHand'] }, // 백토스 허용 (12/13 사용자 결정)
   left:  { label: '좌측면', normal: [],                            hard: ['under', 'side', 'oneHand'] },
   right: { label: '우측면', normal: [],                            hard: ['under', 'side', 'oneHand'] },
   back:  { label: '후면',   normal: ['back', 'jumpBack'],            hard: ['oneHand', 'under'] },
