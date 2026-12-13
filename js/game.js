@@ -34,13 +34,16 @@ const DEFAULT_OPP = [
   { num: 9,  name: '리베로',  ...R(9, 9, 8, 9, 9, 8, 178, 182, 50), x: 4.5, y: 3.6 },
   { num: 11, name: '레프트2', ...R(6, 6, 6, 7, 5, 6, 194, 198, 62), x: 7.4, y: 3.2 },
   { num: 8,  name: '미들1',   ...R(3, 4, 5, 4, 3, 4, 203, 208, 55), x: 1.8, y: 7.0 },
-  { num: 2,  name: '세터',    ...R(4, 5, 6, 6, 5, 7, 186, 190, 55), x: 4.5, y: 7.6 },
+  { num: 2,  name: '세터',    ...R(4, 5, 6, 6, 5, 7, 186, 190, 55), x: 4.5, y: 7.6, setter: true, toss: 8,
+    tosses: { under: 3, front: 4, jumpFront: 3, back: 3, jumpBack: 2, side: 2, oneHand: 1 } },
   { num: 17, name: '아포짓',  ...R(4, 5, 5, 5, 4, 5, 198, 202, 60), x: 7.2, y: 7.0 },
 ];
 const OPP_STATS = [
   ['skill', '리시브 기술'], ['step', '스텝'], ['reflex', '반사신경'], ['agility', '민첩성'], ['predict', '궤적 예측'],
-  ['comm', '커뮤니케이션'],
+  ['comm', '커뮤니케이션'], ['toss', '토스'],
 ];
+// 토스 능력 기본값 (세터 말고는 언더핸드 토스만 가지고 있어요). 토스 스킬은 js/tosses.js
+const DEFAULT_TOSS = 4;
 const FLOATY = ['float', 'jumpFloat', 'hybrid']; // 반사신경이 더 잘 받는 서브 (플로터 계열·하이브리드)
 // 우리 팀 서버를 뺀 5명이 서는 자리
 const OUR_SPOTS = [
@@ -103,6 +106,20 @@ const isCoach = () => game.play === 'coach';
 if (game.serverIdx >= game.our.length) game.serverIdx = 0;
 // 예전에 저장된 상대 데이터에 커뮤니케이션이 없으면 채우고, 자동으로 위치 잡기
 game.opp.forEach((r, i) => { if (r.comm == null) r.comm = (DEFAULT_OPP[i] || DEFAULT_OPP[0]).comm; });
+fixTossers(game.opp);
+// 토스 능력·토스 스킬·세터 표시가 없으면 채우기 (세터가 없으면 이름이 '세터'인 선수, 그것도 없으면 5번째 선수)
+function fixTossers(list) {
+  list.forEach((r, i) => {
+    const d = DEFAULT_OPP[i] || {};
+    if (r.toss == null) r.toss = d.toss || DEFAULT_TOSS;
+    if (!r.tosses) r.tosses = d.tosses ? clone(d.tosses) : { under: 1 };
+  });
+  if (!list.some((r) => r.setter)) {
+    const si = list.findIndex((r) => r.name === '세터');
+    list[si >= 0 ? si : Math.min(4, list.length - 1)].setter = true;
+  }
+}
+const setterIndex = () => game.opp.findIndex((r) => r.setter);
 let overlapCache = null; // 수비 인지 범위가 겹치는 곳 (초록색으로 칠함)
 function placeOpp() {
   RULES.autoPosition(game.opp).forEach((q, i) => { game.opp[i].x = q.x; game.opp[i].y = q.y; });
@@ -395,6 +412,43 @@ function landed() {
     d = extend(shot.from, p, 1.4); shot.arc = 0.4; // 아무도 못 닿음 → 굴러감
   }
   shot.dest = d;
+  shot.passT = 0.9;
+  // 리시브가 우리 코트로 안 넘어오고 상대 코트에 살아 있으면(# + ! -) 세터가 공 쪽으로 가서 토스
+  const si = setterIndex();
+  if (['#', '+', '!', '-'].includes(g)) {
+    if (si === shot.rec.receiverIndex) {
+      shot.setNote = '세터가 리시브해서 이번엔 토스 없음 (다른 선수 토스는 아직 없어요)';
+    } else if (si >= 0) {
+      shot.passT = 0.6 + shot.arc * 0.3; // 리시브된 공이 세터 쪽으로 가는 시간
+      const setter = game.opp[si];
+      const start = receiverEnd(si);
+      shot.set = TOSS_RULES.plan(setter, start, d, shot.passT);
+      shot.set.index = si;
+      if (!shot.set.reached) shot.setNote = '세터가 공에 못 닿았어요';
+    }
+  }
+}
+
+// 리시브가 끝났을 때 선수가 서 있는 곳 (리시브하러 움직인 경우 그 끝)
+function receiverEnd(i) {
+  const plan = game.shot && game.shot.rec && game.shot.rec.plan;
+  const tr = plan && plan.tracks[i];
+  const base = game.opp[i];
+  return tr ? { x: tr[tr.length - 1].x, y: tr[tr.length - 1].y } : { x: base.x, y: base.y };
+}
+
+// 세터 위치 (리시브된 공을 보고 출발 → 공 쪽으로 이동)
+function setterPos(i) {
+  const s = game.shot.set;
+  const t = game.phase === 'receive' ? now() - game.phaseStart : 99;
+  const k = Math.max(0, Math.min(t, s.moveEnd) - s.go) * s.speed;
+  return { ...game.opp[i], x: s.start.x + s.dir.x * k, y: s.start.y + s.dir.y * k };
+}
+
+// 토스 시작
+function startSet() {
+  game.phase = 'set';
+  game.phaseStart = now();
 }
 
 function finish() {
@@ -474,7 +528,12 @@ function update() {
   } else if (game.phase === 'flight') {
     if (t >= game.shot.flight * game.shot.flightEnd) landed();
   } else if (game.phase === 'receive') {
-    if (t >= 0.9) finish();
+    if (t >= game.shot.passT) {
+      if (game.shot.set && game.shot.set.reached) startSet();
+      else finish();
+    }
+  } else if (game.phase === 'set') {
+    if (t >= game.shot.set.flight) finish();
   }
 }
 
@@ -484,6 +543,7 @@ function receiverPos(i) {
   const shot = game.shot;
   const plan = shot && shot.rec && shot.rec.plan;
   const tr = plan && plan.tracks[i];
+  if (shot && shot.set && shot.set.index === i && game.phase !== 'flight') return setterPos(i);
   if (!tr) return base;
   const k = Math.min(tr.length - 1, Math.floor((now() - game.phaseStart) / plan.dt));
   if (game.phase === 'flight') return { ...base, ...tr[k] };
@@ -578,6 +638,7 @@ function draw() {
 
   // 네트 (위에서 본 모습)
   drawNet();
+  drawSetOverlay();
 
   // 공
   drawBall();
@@ -585,6 +646,56 @@ function draw() {
   // 결과
   if (game.phase === 'result') drawResult();
   drawAnnounce(); // 선수 자율: 고른 서브 글자
+}
+
+// ---------- 토스 그리기 ----------
+// 세터 → 공격수 자리로 올라가는 공
+function drawSetBall(p) {
+  const st = game.shot.set;
+  const a = st.ball, b = st.land;
+  const h = TOSS_RULES.CONTACT_H * (1 - p) + TOSS_RULES.SET_H * p + 2.2 * 4 * p * (1 - p);
+  for (let q = 0.04; q < p - 0.02; q += 0.04) {
+    const hh = TOSS_RULES.CONTACT_H * (1 - q) + TOSS_RULES.SET_H * q + 2.2 * 4 * q * (1 - q);
+    drawBallAt(a.x + (b.x - a.x) * q, a.y + (b.y - a.y) * q, hh, null, 0.12 + q * 0.25);
+  }
+  drawBallAt(a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p, h);
+}
+
+// 공격수 자리, 토스 도착 지점, 세터 몸 방향 글자
+function drawSetOverlay() {
+  const s = game.shot;
+  if (!s || !s.set || !['receive', 'set', 'result'].includes(game.phase)) return;
+  const st = s.set;
+  // 양쪽 공격수 자리
+  for (const side of ['left', 'right']) {
+    const sp = TOSS_RULES.SPOTS[side];
+    const on = st.side === side && game.phase !== 'receive';
+    ctx.strokeStyle = on ? '#ffd23f' : 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = on ? 2.5 : 1.5;
+    dashed(true); circle(sp.x, sp.y, 0.5, false); dashed(false);
+    ctx.fillStyle = 'rgba(10,18,32,0.6)';
+    roundRect(sx(sp.x) - scale * 0.7, sy(sp.y - 0.85) - scale * 0.22, scale * 1.4, scale * 0.44, 5); ctx.fill();
+    label(sp.label + ' 자리', sp.x, sp.y - 0.85, on ? '#ffd23f' : 'rgba(255,255,255,0.8)');
+  }
+  const pos = receiverPos(st.index);
+  const tReady = game.phase !== 'receive' || now() - game.phaseStart >= s.passT - 0.25;
+  if (st.reached && tReady) {
+    const q = TOSS_QUAD[st.quad];
+    const word = `${q.label} · ${TOSSES[st.toss].name}${st.hard ? ' (어려움)' : ''}`;
+    ctx.fillStyle = 'rgba(10,18,32,0.75)';
+    ctx.font = `700 ${Math.max(9, scale * 0.34)}px sans-serif`;
+    const w = ctx.measureText(word).width + 10;
+    roundRect(sx(pos.x) - w / 2, sy(pos.y - 1.35) - scale * 0.25, w, scale * 0.5, 6); ctx.fill();
+    label(word, pos.x, pos.y - 1.35, st.hard ? '#ff9f5a' : '#ffd23f');
+  } else if (!st.reached && game.phase !== 'receive') {
+    label('못 닿음', pos.x, pos.y - 1.35, '#ff7a7a');
+  }
+  if (game.phase === 'result' && st.reached) {
+    const g = TOSS_RULES.grade(st.err);
+    ctx.strokeStyle = g.color; ctx.lineWidth = 2;
+    line(st.target.x, st.target.y, st.land.x, st.land.y);
+    drawX(st.land.x, st.land.y, 0.2, st.fail ? '#ff5d5d' : g.color, 3);
+  }
 }
 
 // ---------- 리시브 원 그리기 ----------
@@ -635,6 +746,12 @@ function drawOverlap() {
 function drawFacing(pos, i) {
   let look = SERVER_SPOT;
   if (game.shot && game.phase === 'flight') look = ballPath(game.shot, flightProgress());
+  const st = game.shot && game.shot.set;
+  if (st && st.index === i && game.phase !== 'flight') {
+    // 세터: 리시브된 공을 보고 출발하면 네트 기준 오른쪽으로 몸을 돌림
+    const t = game.phase === 'receive' ? now() - game.phaseStart : 99;
+    look = t < st.go ? (game.shot.hitPoint || game.shot.landing) : { x: pos.x + st.facing.x, y: pos.y + st.facing.y };
+  }
   const dx = look.x - pos.x, dy = look.y - pos.y, d = Math.hypot(dx, dy) || 1;
   ctx.strokeStyle = '#ffd23f';
   ctx.lineWidth = 2;
@@ -886,15 +1003,18 @@ function drawBall() {
     }
     const b = ballPath(s, p);
     drawBallAt(b.x, b.y, b.h, ballRotation(s, t));
+  } else if (game.shot && game.shot.set && game.shot.set.reached && (game.phase === 'set' || game.phase === 'result')) {
+    drawSetBall(game.phase === 'result' ? 1 : Math.min(1, t / game.shot.set.flight));
   } else if (game.phase === 'receive' || game.phase === 'result') {
     const s = game.shot;
     if (!s) return;
-    const p = game.phase === 'result' ? 1 : Math.min(1, t / 0.9);
+    const p = game.phase === 'result' ? 1 : Math.min(1, t / s.passT);
     const st = s.hitPoint || s.landing;
     const x = st.x + (s.dest.x - st.x) * p;
     const y = st.y + (s.dest.y - st.y) * p;
     const startH = s.outcome === 'net' ? 1.6 : s.hitPoint ? s.hitPoint.h : 0;
-    const h = startH * (1 - p) + s.arc * 4 * p * (1 - p);
+    const endH = s.set && s.set.reached ? TOSS_RULES.CONTACT_H : 0;
+    const h = startH * (1 - p) + endH * p + s.arc * 4 * p * (1 - p);
     // 낙하 지점 표시
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 2;
@@ -920,6 +1040,12 @@ function drawResult() {
   const sv = SERVES[s.serveId];
   extra.push(`${sv.name} ${stars(server().skills[s.serveId].lv)}` + (s.mode !== 'none' ? ` · ${POWER_MODES[s.mode].label}` : ''));
   s.effects.forEach((t) => extra.push('⚡ ' + t));
+  const st = s.set;
+  if (st && st.reached) {
+    const g = TOSS_RULES.grade(st.err);
+    extra.push(`🏐 토스: ${TOSS_QUAD[st.quad].label}에서 ${TOSSES[st.toss].name}${st.hard ? '(어려운 토스)' : ''} → ${TOSS_RULES.SPOTS[st.side].label}` +
+      (st.fail ? ' · 토스 실패!' : ` · 정확도 ${st.acc} · 오차 ${st.err.toFixed(1)}m (${g.label})`));
+  } else if (s.setNote) extra.push('🏐 ' + s.setNote);
   if (s.levelUp) extra.push(`🎉 ${sv.name} LV${s.levelUp} 달성! 스킬 포인트 +1`);
 
   const W = canvas.width / dpr;
@@ -1047,6 +1173,14 @@ function renderSettings() {
   document.getElementById('oppKnows').innerHTML = ['highBall', 'banana'].map((id) => `
     <label><input type="checkbox" data-know="${id}" ${game.oppKnows[id] ? 'checked' : ''}>
     상대 팀에 ${SERVES[id].name} 서브를 하는 선수가 있음</label>`).join('');
+
+  // 세터의 토스 스킬 (지금은 레벨업 없이 정해진 값)
+  const si = setterIndex();
+  const st = game.opp[si];
+  document.getElementById('tossSkills').innerHTML = st ? `<p class="note"><b>토스하는 선수: ${st.num}번 ${escapeHtml(st.name)}</b> (토스 능력 ${st.toss}) ·
+    가진 토스: ${TOSS_ORDER.filter((id) => !TOSSES[id].attack && TOSS_RULES.owns(st, id))
+      .map((id) => `${TOSSES[id].name} ${stars(TOSS_RULES.level(st, id))}`).join(', ')}
+    <br>세터 덤프(투 어택)는 공격 시스템이 생기면 넣어요. 토스 스킬 레벨업도 나중에.</p>` : '';
 }
 
 function escapeHtml(s) {
@@ -1094,6 +1228,7 @@ document.getElementById('serverSelect').addEventListener('change', (ev) => {
 document.getElementById('resetPlayers').addEventListener('click', () => {
   game.our = clone(DEFAULT_OUR);
   game.opp = clone(DEFAULT_OPP);
+  fixTossers(game.opp);
   placeOpp();
   game.serverIdx = 0;
   game.serveId = null; game.mem = {}; game.panic = {};

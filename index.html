@@ -71,6 +71,7 @@
       <p class="note">상대 능력치는 1~10. 키·윙스팬은 리시브·다이빙 범위를, 점프력은 다이빙 범위를 넓혀요.</p>
       <div class="scroll"><table id="oppTable"></table></div>
       <div id="oppKnows"></div>
+      <div id="tossSkills"></div>
       <button id="resetPlayers" class="small">기본값으로 되돌리기</button>
     </details>
 
@@ -94,6 +95,13 @@
         <li>상대 선수 주위 원: 안쪽 원 = <b>리시브 범위</b>(사이드·니드롭), 바깥 점선 = <b>다이빙 범위</b>. 몸 가까이 올수록 잘 받아요.</li>
         <li>토스할 때 보이는 하늘색 점선 원은 상대가 미리 예상한 <b>서브 전 예측 범위</b>예요. 이 밖으로 보내면 리시브가 조금 어려워지고, 예상과 다른 방향(45° 밖)이면 <b>역동작</b>에 걸릴 수 있어요.</li>
       </ol>
+      <h3>토스 (리시브 다음)</h3>
+      <ol>
+        <li>리시브가 상대 코트에 살아 있으면(# + ! -) 세터가 공 쪽으로 달려가요.</li>
+        <li>세터 몸은 네트를 보는 기준으로 <b>오른쪽</b>을 봐요. 여유 있게 공 밑에 들어가면 공이 <b>정면</b>에 있어요. 늦으면 공이 몸의 어느 쪽(정면·좌측면·우측면·후면)에 있는지에 따라 칠 수 있는 토스가 달라져요.</li>
+        <li>양쪽 사이드 공격수 자리(레프트·라이트) 중 한 곳으로 토스를 올리고, <b>정확도와 오차</b>만 보여줘요. (공격은 아직 없어요)</li>
+        <li>어려운 토스는 정확도가 떨어지고 실패할 확률이 높아요.</li>
+      </ol>
       <p class="legend">
         <b>#</b> 완벽 · <b>+</b> 좋음 · <b>!</b> 보통 · <b>-</b> 나쁨 · <b>/</b> 넘어감 · <b>=</b> 범실(서브 에이스)
       </p>
@@ -102,6 +110,7 @@
 
   <script src="js/rules.js"></script>
   <script src="js/serves.js"></script>
+  <script src="js/tosses.js"></script>
   <script src="js/coach.js"></script>
   <script src="js/game.js"></script>
 </body>

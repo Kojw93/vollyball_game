@@ -1,0 +1,167 @@
+// =====================================================================
+//  토스 파일 (CPU 세터)
+//  - 토스 스킬 트리, 몸 방향(정면·좌측면·우측면·후면)에 따른 토스 제한
+//  - 리시브가 끝나면 세터가 공 쪽으로 가서 양쪽 사이드 공격수 자리로 토스를 올려요.
+//  - 아직 공격은 없어서 "토스 정확도"만 보여줘요.
+//  - 숫자는 전부 "임시값"이에요. 밸런스는 나중에 여기서 고치면 됩니다.
+//
+//  토스 스킬 트리 (메모 그대로)
+//    언더핸드 토스 ─┬→ 프론트 토스 → 점프 프론트 토스 ┐
+//                  ├→ 백토스     → 점프 백토스     ┴→ 원핸드 토스
+//                  └→ 사이드 토스
+//    세터 덤프(투 어택) : 트리에만 있고 아직 안 씀 (공격 시스템이 생기면 넣기)
+//  모든 선수는 처음부터 언더핸드 토스를 가지고 있어요.
+//  지금은 레벨업이 없어요. 선수마다 정해진 토스 스킬과 레벨(1~5)을 가지고 있어요.
+// =====================================================================
+
+// dirs = 그 토스로 공을 보낼 수 있는 방향 (몸 기준): front 앞, back 뒤, side 옆
+// acc = 기본 정확도(0~100), accPerLv = 레벨 1마다 더해지는 정확도, flight = 토스가 날아가는 시간(초)
+const TOSSES = {
+  under:     { name: '언더핸드 토스',   prereq: [],                      dirs: ['front', 'side', 'back'], acc: 55, accPerLv: 4, flight: 1.3 },
+  front:     { name: '프론트 토스',     prereq: ['under'],               dirs: ['front'],                 acc: 75, accPerLv: 4, flight: 1.1 },
+  jumpFront: { name: '점프 프론트 토스', prereq: ['front'],               dirs: ['front'],                 acc: 72, accPerLv: 4, flight: 0.85 },
+  back:      { name: '백토스',          prereq: ['under'],               dirs: ['back'],                  acc: 68, accPerLv: 4, flight: 1.1 },
+  jumpBack:  { name: '점프 백토스',      prereq: ['back'],                dirs: ['back'],                  acc: 65, accPerLv: 4, flight: 0.85 },
+  side:      { name: '사이드 토스',      prereq: ['under'],               dirs: ['side'],                  acc: 60, accPerLv: 4, flight: 1.1 },
+  oneHand:   { name: '원핸드 토스',      prereq: ['jumpFront', 'jumpBack'], dirs: ['front', 'side', 'back'], acc: 60, accPerLv: 4, flight: 1.0 },
+  dump:      { name: '세터 덤프(투 어택)', prereq: [], dirs: [], acc: 0, accPerLv: 0, flight: 0, attack: true }, // 아직 안 씀
+};
+const TOSS_ORDER = ['under', 'front', 'jumpFront', 'back', 'jumpBack', 'side', 'oneHand', 'dump'];
+
+// 몸 방향별로 칠 수 있는 토스 (메모 그대로). normal = 일반 토스, hard = 어려운 토스
+const TOSS_QUAD = {
+  front: { label: '정면',   normal: ['under', 'front', 'jumpFront'], hard: ['oneHand'] },
+  left:  { label: '좌측면', normal: [],                            hard: ['under', 'side', 'oneHand'] },
+  right: { label: '우측면', normal: [],                            hard: ['under', 'side', 'oneHand'] },
+  back:  { label: '후면',   normal: ['back', 'jumpBack'],            hard: ['oneHand', 'under'] },
+};
+
+const TOSS_RULES = {
+  REACTION: 0.25,    // 리시브를 보고 세터가 움직이기 시작하기까지(초)
+  SETTLE: 0.3,       // 공보다 이만큼 먼저 도착하면 "여유 있게 공 밑으로 들어감" → 몸을 오른쪽으로 돌림
+  UNDER: 0.3,        // 공과 이 거리(m) 안이면 공이 머리 위(정면)에 있는 것으로 봄
+  REACH: 1.2,        // 공과 이 거리(m)보다 멀면 세터가 공에 못 닿음
+  HARD_PENALTY: 20,  // 어려운 토스는 정확도 -20
+  RUSH_PENALTY: 8,   // 여유 없이 겨우 도착하면 정확도 -8
+  STRETCH_PER_M: 12, // 공이 몸에서 1m 떨어질 때마다 정확도 -12
+  STAT_PER_PT: 4,    // 토스 능력(1~10) 5에서 1 오를 때마다 정확도 +4
+  FAIL_BASE: 0.02,   // 토스 실패(범실) 기본 확률
+  FAIL_HARD: 0.15,   // 어려운 토스면 실패 확률 +15%
+  FAIL_PER_ACC: 0.001, // 정확도 100에서 1 모자랄 때마다 실패 확률 +0.1%
+  CONTACT_H: 2.4,    // 세터가 공을 만지는 높이(m)
+  SET_H: 3.0,        // 공격수 자리에 도착할 때 공 높이(m)
+  // 양쪽 사이드 공격수 자리 (상대 코트, 네트 = y 9). 상대 팀 입장에서 왼쪽 = 화면 오른쪽
+  SPOTS: {
+    left:  { x: 8.2, y: 8.0, label: '레프트' },
+    right: { x: 0.8, y: 8.0, label: '라이트' },
+  },
+  // 토스 오차(m)로 매기는 등급
+  GRADES: [
+    { max: 0.5, label: '정확', color: '#ffd23f' },
+    { max: 1.0, label: '좋음', color: '#7be07b' },
+    { max: 2.0, label: '보통', color: '#cfd6e0' },
+    { max: 99,  label: '나쁨', color: '#ff7a7a' },
+  ],
+
+  // 상대 팀(위쪽 코트)은 네트(아래쪽, +y)를 봐요. 그 기준 오른쪽 = 화면 왼쪽(-x)
+  netFacing: { x: 0, y: 1 },
+  rightOf(f) { return { x: -f.y, y: f.x }; },
+
+  // 몸 방향 f 기준으로 벡터 v 가 어느 쪽인지: front / left / right / back
+  sideOf(f, v) {
+    const r = this.rightOf(f);
+    const a = Math.atan2(v.x * r.x + v.y * r.y, v.x * f.x + v.y * f.y) * 180 / Math.PI;
+    if (Math.abs(a) <= 45) return 'front';
+    if (Math.abs(a) >= 135) return 'back';
+    return a > 0 ? 'right' : 'left';
+  },
+
+  // 선수가 이 토스를 가지고 있는지 (언더핸드는 모두 가지고 있음)
+  owns(p, id) { return id === 'under' || !!(p.tosses && p.tosses[id]); },
+  level(p, id) { return (p.tosses && p.tosses[id]) || 1; },
+
+  // 이 토스의 정확도 (0~100)
+  accuracy(p, id, { hard, rush, stretch }) {
+    const t = TOSSES[id];
+    let a = t.acc + (this.level(p, id) - 1) * t.accPerLv + ((p.toss || 5) - 5) * this.STAT_PER_PT;
+    if (hard) a -= this.HARD_PENALTY;
+    if (rush) a -= this.RUSH_PENALTY;
+    a -= stretch * this.STRETCH_PER_M;
+    return Math.max(5, Math.min(98, Math.round(a)));
+  },
+
+  grade(err) { return this.GRADES.find((g) => err <= g.max); },
+
+  // 세터 토스 전체 계획
+  //  setter: 세터 능력치, start: 세터가 출발하는 곳, ball: 리시브된 공이 오는 곳,
+  //  T: 리시브 후 공이 세터 쪽에 오기까지 걸리는 시간(초)
+  plan(setter, start, ball, T, rand = Math.random) {
+    const speed = RULES.moveSpeed(setter);
+    const R = this;
+    const d = dist(start, ball);
+    const dir = d > 1e-6 ? { x: (ball.x - start.x) / d, y: (ball.y - start.y) / d } : { x: 0, y: 0 };
+    const arrive = R.REACTION + d / speed; // 공 밑에 도착하는 시각
+    const moved = Math.min(d, Math.max(0, T - R.REACTION) * speed);
+    const end = { x: start.x + dir.x * moved, y: start.y + dir.y * moved };
+    const gap = d - moved; // 공까지 남은 거리
+    const out = { start, end, dir, speed, go: R.REACTION, moveEnd: R.REACTION + moved / speed, ball, gap };
+
+    // 몸 방향: 네트 기준 오른쪽 (여유가 있으면 공 밑으로 들어가서 오른쪽으로 돌림)
+    const f = R.rightOf(R.netFacing);
+    out.facing = f;
+    out.relaxed = arrive + R.SETTLE <= T;
+    out.rush = !out.relaxed;
+    if (gap > R.REACH) { out.reached = false; return out; }
+    out.reached = true;
+    out.quad = gap <= R.UNDER ? 'front' : R.sideOf(f, { x: ball.x - end.x, y: ball.y - end.y });
+    const stretch = Math.max(0, gap - R.UNDER);
+
+    // 양쪽 공격수 자리 각각, 몸 기준 어느 방향인지 → 그쪽으로 보낼 수 있는 토스 고르기
+    const q = TOSS_QUAD[out.quad];
+    const options = {};
+    for (const side of ['left', 'right']) {
+      const s = R.SPOTS[side];
+      const dirSide = R.sideOf(f, { x: s.x - ball.x, y: s.y - ball.y });
+      const need = dirSide === 'left' || dirSide === 'right' ? 'side' : dirSide;
+      const pick = (ids, hard) => ids.filter((id) => R.owns(setter, id) && TOSSES[id].dirs.includes(need))
+        .map((id) => ({ id, hard, side, need }));
+      options[side] = { normal: pick(q.normal, false), hard: pick(q.hard, true) };
+    }
+    // 공격수 자리는 반반 랜덤. 그쪽으로 일반 토스가 있으면 일반 토스 중 랜덤, 없으면 어려운 토스 중 랜덤.
+    // 그쪽으로 칠 수 있는 토스가 하나도 없으면 반대쪽으로.
+    const first = rand() < 0.5 ? 'left' : 'right';
+    const order = [first, first === 'left' ? 'right' : 'left'];
+    let choice = null;
+    for (const side of order) {
+      const o = options[side];
+      const list = o.normal.length ? o.normal : o.hard;
+      if (list.length) { choice = list[Math.floor(rand() * list.length)]; break; }
+    }
+    if (!choice) { out.reached = false; out.noToss = true; return out; } // (언더핸드가 있어서 거의 안 생김)
+    out.toss = choice.id;
+    out.hard = choice.hard;
+    out.side = choice.side;
+    out.need = choice.need;
+    out.acc = R.accuracy(setter, choice.id, { hard: choice.hard, rush: out.rush, stretch });
+
+    // 실패 확률 → 실패면 공이 엉뚱한 곳으로
+    out.failChance = R.FAIL_BASE + (choice.hard ? R.FAIL_HARD : 0) + (100 - out.acc) * R.FAIL_PER_ACC;
+    out.fail = rand() < out.failChance;
+    const spot = R.SPOTS[choice.side];
+    let err;
+    if (out.fail) {
+      const ang = rand() * Math.PI * 2, rr = 3 + rand() * 2;
+      err = { x: Math.cos(ang) * rr, y: Math.sin(ang) * rr };
+    } else {
+      const sigma = 0.15 + (100 - out.acc) * 0.025; // 정확도 90 → 0.4m, 50 → 1.4m
+      err = { x: gaussian(rand) * sigma * 0.7, y: gaussian(rand) * sigma * 0.7 };
+    }
+    out.target = { x: spot.x, y: spot.y };
+    out.land = { x: spot.x + err.x, y: Math.min(RULES.NET_Y + 1.5, spot.y + err.y) };
+    out.err = dist(out.land, out.target);
+    out.flight = TOSSES[choice.id].flight;
+    return out;
+  },
+};
+
+if (typeof module !== 'undefined') module.exports = { TOSSES, TOSS_ORDER, TOSS_QUAD, TOSS_RULES };
