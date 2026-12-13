@@ -414,23 +414,39 @@ function landed() {
   }
   shot.dest = d;
   // 리시브가 우리 코트로 안 넘어오고 상대 코트에 살아 있으면(# + ! -) 세터가 공 쪽으로 가서 토스
-  let si = setterIndex();
-  if (['#', '+', '!', '-'].includes(g)) {
-    if (si === shot.rec.receiverIndex) {
-      // 세터가 리시브하면 리시브한 선수 말고 공에서 가장 가까운 선수가 대신 토스
-      si = game.opp.map((r, i) => ({ i, d: dist(receiverEnd(i), d) }))
-        .filter((o) => o.i !== shot.rec.receiverIndex).sort((a, b) => a.d - b.d)[0].i;
-      shot.subSetter = true;
-    }
-    if (si >= 0) {
-      shot.passT = 0.6 + shot.arc * 0.3; // 리시브된 공이 세터 쪽으로 가는 시간
-      const setter = game.opp[si];
-      const start = receiverEnd(si);
-      shot.set = TOSS_RULES.plan(setter, start, d, shot.passT);
-      shot.set.index = si;
-      const who = shot.subSetter ? `세터가 리시브해서 ${setter.num}번 ${setter.name} 선수가 대신 토스` : null;
-      if (!shot.set.reached) shot.setNote = (who ? who + ' → ' : '세터가 ') + '공에 못 닿았어요';
-      else if (who) shot.setWho = who;
+  const si = setterIndex();
+  if (['#', '+', '!', '-'].includes(g) && si >= 0) {
+    shot.passT = 0.6 + shot.arc * 0.3; // 리시브된 공이 세터 쪽으로 가는 시간
+    const ri = shot.rec.receiverIndex;
+    const planFor = (i) => {
+      const pl = TOSS_RULES.plan(game.opp[i], receiverEnd(i), d, shot.passT);
+      pl.index = i;
+      return pl;
+    };
+    // 1) 세터가 받을 수 있으면 세터가 토스 (세터가 리시브했으면 건너뜀)
+    const first = si !== ri ? planFor(si) : null;
+    if (first && first.reached) {
+      shot.set = first;
+    } else {
+      // 2) 세터가 리시브했거나 공에 못 닿으면, 리시브한 선수·세터를 뺀 나머지 중
+      //    공에 닿을 수 있는 선수 가운데 공에서 가장 가까운 선수가 대신 토스
+      const why = si === ri ? '세터가 리시브해서' : '세터가 공에 못 닿아서';
+      const others = game.opp.map((r, i) => ({ i, dd: dist(receiverEnd(i), d) }))
+        .filter((o) => o.i !== ri && o.i !== si).sort((a, b) => a.dd - b.dd);
+      let sub = null;
+      for (const o of others) {
+        const pl = planFor(o.i);
+        if (pl.reached) { sub = pl; break; }
+      }
+      if (sub) {
+        shot.set = sub;
+        if (first) shot.setChase = first; // 세터도 공 쪽으로 달려가는 모습은 보여줌
+        const p2 = game.opp[sub.index];
+        shot.setWho = `${why} ${p2.num}번 ${p2.name} 선수가 대신 토스`;
+      } else {
+        shot.set = first || planFor(others[0].i);
+        shot.setNote = `${why} 다른 선수가 대신 가 봤지만 아무도 공에 못 닿았어요`;
+      }
     }
   }
 }
@@ -444,8 +460,7 @@ function receiverEnd(i) {
 }
 
 // 세터 위치 (리시브된 공을 보고 출발 → 공 쪽으로 이동)
-function setterPos(i) {
-  const s = game.shot.set;
+function setterPos(i, s = game.shot.set) {
   const t = game.phase === 'receive' ? now() - game.phaseStart : 99;
   const k = Math.max(0, Math.min(t, s.moveEnd) - s.go) * s.speed;
   return { ...game.opp[i], x: s.start.x + s.dir.x * k, y: s.start.y + s.dir.y * k };
@@ -550,6 +565,7 @@ function receiverPos(i) {
   const plan = shot && shot.rec && shot.rec.plan;
   const tr = plan && plan.tracks[i];
   if (shot && shot.set && shot.set.index === i && game.phase !== 'flight') return setterPos(i);
+  if (shot && shot.setChase && shot.setChase.index === i && game.phase !== 'flight') return setterPos(i, shot.setChase);
   if (!tr) return base;
   const k = Math.min(tr.length - 1, Math.floor((now() - game.phaseStart) / plan.dt));
   if (game.phase === 'flight') return { ...base, ...tr[k] };
