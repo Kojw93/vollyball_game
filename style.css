@@ -200,3 +200,22 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 #resultBox.top { top: 2%; }
 #resultBox.bottom { bottom: 2%; }
 #resultBox p { margin: 0 0 3px; }
+
+/* 점수판 (js/match.js) */
+#scoreBoard { background: var(--panel); border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; border: 2px solid transparent; }
+#scoreBoard.over-our { border-color: #7fb8ff; }
+#scoreBoard.over-opp { border-color: #ff7a7a; }
+.sb-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sb-team { display: flex; align-items: center; gap: 6px; flex: 1; }
+.sb-team.opp { justify-content: flex-end; }
+.sb-name { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.sb-pts { font-size: 28px; line-height: 1; font-variant-numeric: tabular-nums; }
+.sb-team.our .sb-pts { color: #7fb8ff; }
+.sb-team.opp .sb-pts { color: #ff7a7a; }
+.sb-serve { font-style: normal; font-size: 16px; }
+.sb-mid { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.sb-info { margin: 4px 0 0; font-size: 12px; color: var(--text); text-align: center; }
+.sb-sp { color: var(--accent); }
+#stage { height: min(62vh, 720px); }
+.match-opts { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.match-opts label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
