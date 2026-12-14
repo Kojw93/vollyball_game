@@ -113,8 +113,9 @@ function tlPath(tl, key, t0, pts, dt) {
   tlCut(tl, key, t0);
   pts.forEach((p, k) => { if (k) tl.tracks[key].push({ t: t0 + k * dt, x: p.x, y: p.y }); });
 }
-// 공 구간의 q(0~1) 위치
+// 공 구간의 q(0~1) 위치 (path 가 있으면 그 모양대로: 상대 서브처럼 휘거나 흔들리는 공)
 function segAt(s, q) {
+  if (s.path) return s.path(q);
   return {
     x: s.from.x + (s.to.x - s.from.x) * q,
     y: s.from.y + (s.to.y - s.from.y) * q,
@@ -146,16 +147,17 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   }
 
   // 공이 team 코트로 들어옴 → 수비(디그) / 리시브
-  //  b = { t0, from:{x,y,h}, land:{x,y}, dur, arc, power, kind('spike'|'tip'|'free'|'soft'|'over'), delays }
+  //  b = { t0, from:{x,y,h}, land:{x,y}, dur, arc, power, kind('serve'|'spike'|'tip'|'free'|'soft'|'over'), delays }
+  //  서브일 때만: path(공 모양), pres(서브 전 예측 범위), descent, recv(타이밍·회전·볼 변화 등 리시브 판정 값)
   function incoming(D, b) {
     const A = otherTeam(D);
     backToBase(A, b.t0 + R.BACK_DELAY);
     const P = teams[D].players;
-    const seg = { t0: b.t0, dur: b.dur, qEnd: 1, from: b.from, to: { x: b.land.x, y: b.land.y, h: 0 }, arc: b.arc };
+    const seg = { t0: b.t0, dur: b.dur, qEnd: 1, from: b.from, to: { x: b.land.x, y: b.land.y, h: 0 }, arc: b.arc, path: b.path };
     const recv = P.map((r, i) => ({ ...r, ...flip(D, pos(D, i, b.t0)), delay: (b.delays && b.delays[i]) || 0 }));
-    const descent = Math.max(0.15, b.from.h / Math.max(0.5, dist(b.from, b.land)));
-    const plan = RULES.planReceive(recv, flip(D, b.land), null, {
-      flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0,
+    const descent = b.descent || Math.max(0.15, b.from.h / Math.max(0.5, dist(b.from, b.land)));
+    const plan = RULES.planReceive(recv, flip(D, b.land), b.pres || null, {
+      flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0, ...(b.recv || {}),
       ballAt: (q) => flip(D, segAt(seg, q)), descent,
     }, rand);
     for (const i of Object.keys(plan.tracks)) {
@@ -167,7 +169,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const cp = segAt(seg, seg.qEnd);
     mark({ type: 'range', team: D, t0: b.t0 - 0.8, t1: tC + 0.2, idx: plan.idx });
 
-    const what = { spike: '디그', tip: '팁 수비', soft: '원터치 공 수비', free: '찬스볼 받기', over: '넘어온 공 받기' }[b.kind] || '수비';
+    const serve = b.kind === 'serve';
+    const what = { serve: '리시브', spike: '디그', tip: '팁 수비', soft: '원터치 공 수비', free: '찬스볼 받기', over: '넘어온 공 받기' }[b.kind] || '수비';
     const notes = plan.notes.filter((n) => !/몸쪽에서 기본/.test(n));
     if (plan.miscomm) {
       const tag = { collide: '💢 충돌', push: '🙅 미룸', barely: '😰 간신히' }[plan.miscomm.type];
@@ -178,10 +181,10 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       mark({ type: 'x', t0: tC, t1: tC + 99, x: b.land.x, y: b.land.y, color: '#ffffff' });
       if (plan.actualIn) {
         log(D, `${what} 실패: ${who(D, plan.idx)} 선수가 못 받음${notes.length ? ' (' + notes.join(', ') + ')' : ''}`);
-        end(A, `${TEAM_NAME[D]} 코트에 공이 떨어짐`, tC);
+        end(A, serve ? '서브 에이스' : `${TEAM_NAME[D]} 코트에 공이 떨어짐`, tC);
       } else {
         log(D, `${who(D, plan.idx)}: ${notes.join(', ') || '아웃'}`);
-        end(D, `${TEAM_NAME[A]} 공이 아웃`, tC);
+        end(D, serve ? `${TEAM_NAME[A]} 서브 범실 (아웃)` : `${TEAM_NAME[A]} 공이 아웃`, tC);
       }
       return;
     }
@@ -190,14 +193,14 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const gl = RULES.GRADES[g] ? RULES.GRADES[g].label : '';
     mark({ type: 'tag', key: key(D, plan.idx), t0: tC, t1: tC + 0.9, text: `${what} ${g}` });
     log(D, `${who(D, plan.idx)} ${what} ${g} (${gl})${notes.length ? ' · ' + notes.join(', ') : ''}`);
-    if (b.kind !== 'free' && b.kind !== 'over' && D === 'our') tl.digs = (tl.digs || 0) + 1;
+    if (b.kind !== 'free' && b.kind !== 'over' && !serve && D === 'our') tl.digs = (tl.digs || 0) + 1;
 
     if (g === '=') {
       // 맞았지만 튕겨나감
       const side = cp.x < 4.5 ? -1.6 : 10.6;
       const out = { x: side, y: cp.y + (rand() - 0.5) * 3 };
       ball({ t0: tC, dur: 0.6, qEnd: 1, from: cp, to: { ...out, h: 0 }, arc: 1.6 });
-      end(A, `${TEAM_NAME[D]} ${what} 범실`, tC + 0.6);
+      end(A, serve ? '서브 에이스 (리시브 범실)' : `${TEAM_NAME[D]} ${what} 범실`, tC + 0.6);
       return;
     }
     if (g === '/') {

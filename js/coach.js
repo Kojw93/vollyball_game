@@ -182,7 +182,10 @@ function renderCoach() {
   const ordering = coach && game.phase === 'aim';
   coachPanelEl.hidden = !ordering;
   // 선수 모드에서 쓰는 서브 종류/강도 버튼은 감독 모드에서는 ⑤ 단계에서만 보여요
-  const showPick = !coach || (ordering && o.step === 5);
+  // 상대 서브 차례(상대 서브 · 그 랠리 · 다음이 상대 서브인 결과 화면)에는 숨겨요 (js/match.js)
+  const oppTurn = game.phase === 'oppServe' || (game.phase === 'rally' && game.shot && game.shot.oppServe)
+    || (game.phase === 'result' && !nextIsOurs());
+  const showPick = !oppTurn && (!coach || (ordering && o.step === 5));
   document.getElementById('servePick').hidden = !showPick;
   document.getElementById('powerPick').hidden = !showPick;
   document.getElementById('serveInfo').hidden = !showPick;
