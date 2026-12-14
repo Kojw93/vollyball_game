@@ -1,0 +1,371 @@
+// =====================================================================
+//  랠리 파일 (수비 → 토스 → 공격 → 블록 → 수비 ... 공이 죽을 때까지)
+//  - 리시브·토스·공격은 이미 있는 시스템을 그대로 써요 (rules.js / tosses.js / attacks.js).
+//  - 두 팀이 같은 계산을 쓰도록 "팀 기준 좌표"를 써요.
+//      상대 팀: 화면 좌표 그대로 (상대 코트 y 0~9, 공격은 +y 쪽으로)
+//      우리 팀: 코트를 180° 돌린 좌표 (x → 9 - x, y → 18 - y)
+//    이렇게 하면 우리 팀도 "위쪽 코트에서 아래로 공격하는 팀"처럼 똑같이 계산돼요.
+//  - 블록: 기본 3인 블록 (앞줄 3명이 네트 앞). 세터가 토스하면 가운데 선수가
+//    토스가 가는 쪽으로 지원을 가요. 반대쪽 선수는 그 자리에 남아요.
+//  - 랠리 전체를 미리 계산해서 "타임라인"(시간별 선수 위치, 공 경로, 글자)으로 만들고,
+//    화면(game.js)은 그걸 시간에 맞춰 보여주기만 해요.
+//  - 숫자는 전부 "임시값"이에요. 밸런스는 나중에 여기서 고치면 됩니다.
+// =====================================================================
+
+const RALLY_RULES = {
+  // 수비(디그)할 때 공의 세기 (리시브 판정의 "서브 속도" 자리에 들어가는 값. 서브는 15~80 정도)
+  SPIKE_POWER_BASE: 50, SPIKE_POWER_PER: 4, // 스파이크 = 50 + 공격 능력 × 4
+  TIP_POWER: 15,
+  FREE_POWER: 10,     // 찬스볼 (공격 못 하고 넘긴 공, 리시브가 바로 넘어온 공)
+  SOFT_POWER: 25,     // 블록에 맞고 느려진 공 (원터치)
+  FREE_FLIGHT: 1.4, FREE_ARC: 3.0,  // 찬스볼이 날아가는 시간(초)과 높이(m)
+  OVER_FLIGHT: 1.0, OVER_ARC: 2.6,  // 리시브·디그가 바로 넘어가는 공
+
+  SETTER_SPOT: { x: 5.4, y: 7.9 },  // 좋은 리시브·디그가 가야 하는 곳 (팀 기준 좌표)
+
+  // ---------- 블록 ----------
+  NET_GAP: 0.5,              // 블로커가 네트에서 떨어져 서는 거리(m)
+  BLOCK_X: [1.5, 4.5, 7.5],  // 앞줄 3명이 기본으로 서는 가로 위치 (왼쪽·가운데·오른쪽)
+  SUPPORT_SIDE: 0.35,        // 공격수 앞에 설 때 공격수에서 옆으로 떨어지는 거리(m)
+  BLOCK_SPEED_BASE: 2.6, BLOCK_SPEED_PER: 0.15, // 블로커 옆걸음 속도 = 2.6 + 스텝 × 0.15 (m/초)
+  BLOCK_REACH: 0.9,          // 공격수와 가로로 이 거리(m) 안에 있어야 블록에 참여
+  BLOCK_PER: 0.12,           // 블로커 1명마다 블록에 맞을 확률 +12%
+  BLOCK_STAT: 0.03,          // 블로커 블로킹 능력(평균) 5에서 1 오를 때마다 +3%
+  SPIKE_STAT: 0.03,          // 공격수 공격 능력 5에서 1 오를 때마다 -3%
+  BLOCK_MAX: 0.6,
+  KILL_CHANCE: 0.45,         // 블록에 맞으면 이 확률로 블록 득점, 아니면 원터치(수비 쪽으로 느리게 넘어감)
+  BLOCK_DELAY: 0.5,          // 블록 뛴 선수가 내려와서 수비하러 움직이기까지 추가로 걸리는 시간(초)
+
+  BACK_DELAY: 0.3,           // 공을 넘긴 팀이 수비 자리로 돌아가기 시작하기까지(초)
+  MAX_ATTACKS: 40,           // 안전장치: 공격이 이만큼 오가면 랠리를 멈춤
+  END_SHOW: 1.0,             // 공이 죽은 뒤 결과 화면까지 보여주는 시간(초)
+};
+
+const TEAM_ICON = { our: '🔵', opp: '🔴' };
+const TEAM_NAME = { our: '우리 팀', opp: '상대 팀' };
+const otherTeam = (t) => (t === 'our' ? 'opp' : 'our');
+
+// 화면 좌표 ↔ 팀 기준 좌표 (180° 돌리기라서 두 방향이 같은 식)
+function flip(team, p) {
+  if (team !== 'our') return { ...p };
+  return { ...p, x: RULES.COURT_W - p.x, y: RULES.COURT_L - p.y };
+}
+const flipDir = (team, v) => (team === 'our' ? { x: -v.x, y: -v.y } : { x: v.x, y: v.y });
+
+// 리시브·디그 등급 → 공이 가는 곳 (팀 기준 좌표) 과 높이
+function passDest(grade, rand = Math.random) {
+  const S = RALLY_RULES.SETTER_SPOT;
+  const jitter = (s) => ({ x: (rand() - 0.5) * s, y: (rand() - 0.5) * s });
+  if (grade === '#') return { d: { x: S.x, y: S.y }, arc: 3.2 };
+  if (grade === '+') { const j = jitter(2.2); return { d: { x: S.x + j.x, y: S.y - 0.8 + j.y * 0.5 }, arc: 3 }; }
+  if (grade === '!') { const j = jitter(3); return { d: { x: 4.5 + j.x, y: 5.3 + j.y }, arc: 3.4 }; }
+  if (grade === '-') { const j = jitter(5); return { d: { x: 4.5 + j.x, y: 2.8 + j.y * 0.6 }, arc: 2.6 }; }
+  return { d: { x: 2 + rand() * 5, y: 10.5 + rand() * 2.5 }, arc: 2.8 }; // '/' 바로 넘어감
+}
+
+// ---------- 타임라인 ----------
+//  tracks[키] = [{t, x, y}...] 선수 위치 (키 = 'our:3' 처럼 팀:번호)
+//  balls = [{t0, dur, qEnd, from:{x,y,h}, to:{x,y,h}, arc}] 공이 날아가는 구간
+//  marks = [{type, t0, t1, ...}] 화면에 잠깐 보이는 글자·원·선
+//  log = 결과 화면에 나오는 랠리 기록, win = { team, reason } 득점한 팀
+function makeTimeline() {
+  return { tracks: {}, balls: [], marks: [], log: [], end: 0, win: null, attacks: 0, lastBall: null };
+}
+
+function tlPos(tl, key, t) {
+  const w = tl.tracks[key];
+  if (!w || !w.length) return null;
+  if (t <= w[0].t) return { x: w[0].x, y: w[0].y };
+  for (let k = 1; k < w.length; k++) {
+    if (t <= w[k].t) {
+      const a = w[k - 1], b = w[k];
+      const q = b.t > a.t ? (t - a.t) / (b.t - a.t) : 1;
+      return { x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q };
+    }
+  }
+  const l = w[w.length - 1];
+  return { x: l.x, y: l.y };
+}
+// t 이후 계획을 지우고 t 의 위치에서 멈춤
+function tlCut(tl, key, t) {
+  const p = tlPos(tl, key, t);
+  const w = tl.tracks[key];
+  while (w.length && w[w.length - 1].t >= t) w.pop();
+  w.push({ t, x: p.x, y: p.y });
+  return p;
+}
+// t 부터 speed(m/초)로 to 까지 걸어감. 도착 시각을 돌려줌
+function tlMove(tl, key, t, to, speed) {
+  const p = tlCut(tl, key, t);
+  const d = dist(p, to);
+  if (d < 1e-3) return t;
+  const t1 = t + d / speed;
+  tl.tracks[key].push({ t: t1, x: to.x, y: to.y });
+  return t1;
+}
+// t0 ~ t1 동안 to 까지 일정하게 움직임
+function tlLerp(tl, key, t0, t1, to) {
+  tlCut(tl, key, t0);
+  tl.tracks[key].push({ t: Math.max(t1, t0 + 1e-3), x: to.x, y: to.y });
+}
+// 미리 계산된 움직임(dt 간격 점들)을 t0 부터 붙임
+function tlPath(tl, key, t0, pts, dt) {
+  tlCut(tl, key, t0);
+  pts.forEach((p, k) => { if (k) tl.tracks[key].push({ t: t0 + k * dt, x: p.x, y: p.y }); });
+}
+// 공 구간의 q(0~1) 위치
+function segAt(s, q) {
+  return {
+    x: s.from.x + (s.to.x - s.from.x) * q,
+    y: s.from.y + (s.to.y - s.from.y) * q,
+    h: s.from.h * (1 - q) + s.to.h * q + s.arc * 4 * q * (1 - q),
+  };
+}
+const segEnd = (s) => s.t0 + s.dur * s.qEnd;
+
+// ---------- 랠리 계산 ----------
+//  teams = { our: { players, front: [앞줄 번호 3개], def: [수비 자리(화면 좌표)] }, opp: {...} }
+//  tl 에는 시작 위치(tracks)가 이미 들어 있어야 해요.
+function rallyBuilder(teams, tl, rand = Math.random) {
+  const R = RALLY_RULES;
+  const key = (team, i) => `${team}:${i}`;
+  const pos = (team, i, t) => tlPos(tl, key(team, i), t);
+  const who = (team, i) => { const p = teams[team].players[i]; return `${p.num}번 ${p.name}`; };
+  const log = (team, text) => tl.log.push({ team, text });
+  const mark = (m) => tl.marks.push(m);
+  const ball = (s) => { tl.balls.push(s); tl.lastBall = s; return s; };
+
+  function end(team, reason, t) {
+    tl.win = { team, reason };
+    tl.end = Math.max(tl.end, t + R.END_SHOW);
+  }
+
+  // 공을 넘긴 팀: 앞줄은 네트 앞 블록 자리, 뒷줄은 수비 자리로 돌아감
+  function backToBase(team, t) {
+    teams[team].players.forEach((r, i) => tlMove(tl, key(team, i), t, teams[team].def[i], RULES.moveSpeed(r)));
+  }
+
+  // 공이 team 코트로 들어옴 → 수비(디그) / 리시브
+  //  b = { t0, from:{x,y,h}, land:{x,y}, dur, arc, power, kind('spike'|'tip'|'free'|'soft'|'over'), delays }
+  function incoming(D, b) {
+    const A = otherTeam(D);
+    backToBase(A, b.t0 + R.BACK_DELAY);
+    const P = teams[D].players;
+    const seg = { t0: b.t0, dur: b.dur, qEnd: 1, from: b.from, to: { x: b.land.x, y: b.land.y, h: 0 }, arc: b.arc };
+    const recv = P.map((r, i) => ({ ...r, ...flip(D, pos(D, i, b.t0)), delay: (b.delays && b.delays[i]) || 0 }));
+    const descent = Math.max(0.15, b.from.h / Math.max(0.5, dist(b.from, b.land)));
+    const plan = RULES.planReceive(recv, flip(D, b.land), null, {
+      flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0,
+      ballAt: (q) => flip(D, segAt(seg, q)), descent,
+    }, rand);
+    for (const i of Object.keys(plan.tracks)) {
+      tlPath(tl, key(D, +i), b.t0, plan.tracks[i].map((p) => flip(D, p)), plan.dt);
+    }
+    if (plan.touched && plan.contact) seg.qEnd = plan.contact.p;
+    ball(seg);
+    const tC = segEnd(seg);
+    const cp = segAt(seg, seg.qEnd);
+    mark({ type: 'range', team: D, t0: b.t0 - 0.8, t1: tC + 0.2, idx: plan.idx });
+
+    const what = { spike: '디그', tip: '팁 수비', soft: '원터치 공 수비', free: '찬스볼 받기', over: '넘어온 공 받기' }[b.kind] || '수비';
+    const notes = plan.notes.filter((n) => !/몸쪽에서 기본/.test(n));
+    if (plan.miscomm) {
+      const tag = { collide: '💢 충돌', push: '🙅 미룸', barely: '😰 간신히' }[plan.miscomm.type];
+      plan.involved.forEach((i) => mark({ type: 'tag', key: key(D, i), t0: tC - 0.3, t1: tC + 0.9, text: tag }));
+    }
+
+    if (!plan.touched) {
+      mark({ type: 'x', t0: tC, t1: tC + 99, x: b.land.x, y: b.land.y, color: '#ffffff' });
+      if (plan.actualIn) {
+        log(D, `${what} 실패: ${who(D, plan.idx)} 선수가 못 받음${notes.length ? ' (' + notes.join(', ') + ')' : ''}`);
+        end(A, `${TEAM_NAME[D]} 코트에 공이 떨어짐`, tC);
+      } else {
+        log(D, `${who(D, plan.idx)}: ${notes.join(', ') || '아웃'}`);
+        end(D, `${TEAM_NAME[A]} 공이 아웃`, tC);
+      }
+      return;
+    }
+
+    const g = plan.grade;
+    const gl = RULES.GRADES[g] ? RULES.GRADES[g].label : '';
+    mark({ type: 'tag', key: key(D, plan.idx), t0: tC, t1: tC + 0.9, text: `${what} ${g}` });
+    log(D, `${who(D, plan.idx)} ${what} ${g} (${gl})${notes.length ? ' · ' + notes.join(', ') : ''}`);
+    if (b.kind !== 'free' && b.kind !== 'over' && D === 'our') tl.digs = (tl.digs || 0) + 1;
+
+    if (g === '=') {
+      // 맞았지만 튕겨나감
+      const side = cp.x < 4.5 ? -1.6 : 10.6;
+      const out = { x: side, y: cp.y + (rand() - 0.5) * 3 };
+      ball({ t0: tC, dur: 0.6, qEnd: 1, from: cp, to: { ...out, h: 0 }, arc: 1.6 });
+      end(A, `${TEAM_NAME[D]} ${what} 범실`, tC + 0.6);
+      return;
+    }
+    if (g === '/') {
+      const pd = passDest('/', rand);
+      log(D, '공이 바로 상대 코트로 넘어갔어요');
+      incoming(A, { t0: tC, from: cp, land: flip(D, pd.d), dur: R.OVER_FLIGHT, arc: R.OVER_ARC, power: R.FREE_POWER, kind: 'over' });
+      return;
+    }
+    attackPhase(D, plan.idx, cp, tC, g);
+  }
+
+  // 공을 받은 팀(A): 세터 토스 → 공격 / 상대(D): 블록
+  //  ri = 받은 선수, cp = 받은 곳(화면 좌표, 높이 h), t = 받은 시각, grade = 받은 등급
+  function attackPhase(A, ri, cp, t, grade) {
+    const D = otherTeam(A);
+    const P = teams[A].players;
+    if (++tl.attacks > R.MAX_ATTACKS) { log(A, '랠리가 너무 길어서 여기서 멈춰요'); end(null, '랠리 중단', t); return; }
+    const pd = passDest(grade, rand);
+    const passT = 0.6 + pd.arc * 0.3;
+    const destR = flip(A, pd.d);
+    ball({ t0: t, dur: passT, qEnd: 1, from: cp, to: { ...destR, h: TOSS_RULES.CONTACT_H }, arc: pd.arc });
+
+    // 토스할 선수 고르기 (게임 처음 리시브와 같은 규칙)
+    const si = P.findIndex((r) => r.setter);
+    const planFor = (i) => {
+      const pl = TOSS_RULES.plan(P[i], flip(A, pos(A, i, t)), pd.d, passT, rand);
+      pl.index = i;
+      return pl;
+    };
+    let set = null, chase = null, note = null;
+    const first = si >= 0 && si !== ri ? planFor(si) : null;
+    if (first && first.reached) set = first;
+    else {
+      const why = si === ri ? '세터가 받아서' : '세터가 공에 못 닿아서';
+      const others = P.map((r, i) => ({ i, dd: dist(pos(A, i, t), destR) }))
+        .filter((o) => o.i !== ri && o.i !== si).sort((a, b) => a.dd - b.dd);
+      for (const o of others) {
+        const pl = planFor(o.i);
+        if (pl.reached) { set = pl; break; }
+      }
+      if (set) { chase = first; note = `${why} ${who(A, set.index)} 선수가 대신 토스`; }
+      else { set = first || planFor(others[0].i); note = `${why} 다른 선수가 가 봤지만 아무도 못 닿음`; }
+    }
+    // 토스하러 움직이는 모습
+    for (const pl of [set, chase]) {
+      if (!pl) continue;
+      const k = key(A, pl.index);
+      tlCut(tl, k, t);
+      tl.tracks[k].push({ t: t + pl.go, ...flip(A, pl.start) });
+      tl.tracks[k].push({ t: t + Math.max(pl.go + 0.01, pl.moveEnd), ...flip(A, pl.end) });
+    }
+    const tSet = t + passT;
+    if (note) log(A, note);
+    if (!set.reached) {
+      mark({ type: 'text', t0: tSet - 0.2, t1: tSet + 99, follow: key(A, set.index), dy: -1.35, text: '못 닿음', color: '#ff7a7a' });
+      ball({ t0: tSet, dur: 0.45, qEnd: 1, from: { ...destR, h: TOSS_RULES.CONTACT_H }, to: { x: destR.x + (rand() - 0.5), y: destR.y + (rand() - 0.5), h: 0 }, arc: 0.2 });
+      end(D, `${TEAM_NAME[A]} 토스 연결 실패`, tSet + 0.45);
+      return;
+    }
+    const st = set;
+    const sk = key(A, st.index);
+    mark({ type: 'face', key: sk, t0: t + st.go, t1: tSet + 0.3, dir: flipDir(A, st.facing) });
+    mark({ type: 'text', t0: tSet - 0.25, t1: tSet + st.flight, follow: sk, dy: -1.35, box: true,
+      text: `${TOSS_QUAD[st.quad].label} · ${TOSSES[st.toss].name}${st.hard ? ' (어려움)' : ''}`, color: st.hard ? '#ff9f5a' : '#ffd23f' });
+    for (const side of ['left', 'right']) {
+      const sp = flip(A, TOSS_RULES.SPOTS[side]);
+      mark({ type: 'spot', layer: 'toss', t0: t, t1: tSet, x: sp.x, y: sp.y, label: TOSS_RULES.SPOTS[side].label, on: false });
+      mark({ type: 'spot', layer: 'toss', t0: tSet, t1: tSet + st.flight + 0.6, x: sp.x, y: sp.y, label: TOSS_RULES.SPOTS[side].label, on: st.side === side });
+    }
+    const landR = flip(A, st.land);
+    ball({ t0: tSet, dur: st.flight, qEnd: 1, from: { ...destR, h: TOSS_RULES.CONTACT_H }, to: { ...landR, h: TOSS_RULES.SET_H }, arc: 2.2 });
+    const tg = TOSS_RULES.grade(st.err);
+    const tgtR = flip(A, st.target);
+    mark({ type: 'line', layer: 'toss', t0: tSet + st.flight, t1: tSet + st.flight + 1.2, x1: tgtR.x, y1: tgtR.y, x2: landR.x, y2: landR.y, color: tg.color });
+    mark({ type: 'x', t0: tSet + st.flight, t1: tSet + st.flight + 1.2, x: landR.x, y: landR.y, color: st.fail ? '#ff5d5d' : tg.color, k: 0.2 });
+    log(A, `${who(A, st.index)} 토스: ${TOSS_QUAD[st.quad].label}에서 ${TOSSES[st.toss].name}${st.hard ? '(어려운 토스)' : ''} → ${TOSS_RULES.SPOTS[st.side].label}` +
+      (st.fail ? ' · 토스 실패!' : ` · 정확도 ${st.acc} · 오차 ${st.err.toFixed(1)}m (${tg.label})`));
+
+    // 공격수: 토스가 가는 자리에 가장 가까운 선수 (토스한 선수 빼고)
+    const tHit = tSet + st.flight;
+    const spotF = TOSS_RULES.SPOTS[st.side];
+    const ai = P.map((r, i) => ({ i, d: dist(flip(A, pos(A, i, tSet)), spotF) }))
+      .filter((o) => o.i !== st.index).sort((a, b) => a.d - b.d)[0].i;
+    const a = ATTACK_RULES.plan(P[ai], flip(A, pos(A, ai, tSet)), st, rand);
+    const ak = key(A, ai);
+    const hitR = flip(A, a.hit);
+    tlLerp(tl, ak, tSet, tHit, hitR);
+
+    // 블록: 앞줄 3명 중 토스 쪽 선수 + 가운데 선수가 공격수 앞으로 (반대쪽 선수는 그대로)
+    const blk = moveBlockers(D, hitR, tSet, tHit);
+
+    if (a.none) {
+      mark({ type: 'text', t0: tHit - 0.1, t1: tHit + 1.0, follow: ak, dy: -1.35, text: '공격 못 함 → 넘기기', color: '#ff7a7a' });
+      log(A, `${who(A, ai)}: 토스가 너무 벗어나서 공격 못 하고 넘기기만`);
+      const lf = { x: 1.5 + rand() * 6, y: 11 + rand() * 5 };
+      incoming(D, { t0: tHit, from: { ...hitR, h: 2.6 }, land: flip(A, lf), dur: R.FREE_FLIGHT, arc: R.FREE_ARC, power: R.FREE_POWER, kind: 'free' });
+      return;
+    }
+
+    const kind = a.id === 'tip' ? 'tip' : 'spike';
+    const atkName = ATTACKS[a.id].name;
+    const tgtA = flip(A, a.target);
+    mark({ type: 'text', t0: tHit - 0.1, t1: tHit + 0.9, follow: ak, dy: -1.35, box: true, text: `${atkName} 공격!`, color: '#ff6b4a' });
+    mark({ type: 'circle', layer: 'atk', t0: tHit, t1: tHit + a.flight + 0.5, x: tgtA.x, y: tgtA.y, r: a.radius, color: '#ff6b4a' });
+    mark({ type: 'line', layer: 'atk', dash: true, t0: tHit, t1: tHit + a.flight + 0.5, x1: hitR.x, y1: hitR.y, x2: tgtA.x, y2: tgtA.y, color: '#ff6b4a' });
+    const resWord = { good: '목표 원 안', wide: '목표 원 밖', out: '아웃 코스' }[a.result];
+    log(A, `${who(A, ai)}(공격 ${P[ai].spike}) ${atkName} · 성공 확률 ${Math.round(a.chance * 100)}% → ${resWord}`);
+
+    // 블록에 뛴 선수는 수비가 늦어요
+    const delays = {};
+    blk.inBlock.forEach((i) => { delays[i] = R.BLOCK_DELAY; });
+    blk.inBlock.forEach((i) => mark({ type: 'tag', key: key(D, i), t0: tHit - 0.1, t1: tHit + 0.7, text: '🙌 블록' }));
+    const n = blk.inBlock.length;
+    const DP = teams[D].players;
+    let chance = 0;
+    if (n && kind === 'spike' && a.result !== 'out') {
+      const avg = blk.inBlock.reduce((s, i) => s + (DP[i].block || 5), 0) / n;
+      chance = n * R.BLOCK_PER + (avg - 5) * R.BLOCK_STAT - ((P[ai].spike || 5) - 5) * R.SPIKE_STAT;
+      chance = Math.max(0, Math.min(R.BLOCK_MAX, chance));
+    }
+    log(D, `블록 ${n}인${blk.support} ${n ? (chance ? `· 블록에 맞을 확률 ${Math.round(chance * 100)}%` : kind === 'tip' ? '· 팁이라 블록 위로 넘어감' : '· 아웃 코스라 손을 뺌') : ''}`);
+    if (chance && rand() < chance) {
+      if (rand() < R.KILL_CHANCE) {
+        const lf = { x: a.hit.x + (rand() - 0.5) * 2, y: RULES.NET_Y - (0.5 + rand() * 1.8) };
+        const lr = flip(A, lf);
+        ball({ t0: tHit, dur: 0.45, qEnd: 1, from: { ...hitR, h: 3.2 }, to: { ...lr, h: 0 }, arc: 0.3 });
+        mark({ type: 'text', t0: tHit, t1: tHit + 99, x: hitR.x, y: hitR.y + (D === 'our' ? 1.0 : -1.0), box: true, text: '블록 득점!', color: '#ffd23f' });
+        mark({ type: 'x', t0: tHit + 0.45, t1: tHit + 99, x: lr.x, y: lr.y, color: '#ffd23f' });
+        log(D, '블록 득점!');
+        end(D, '블록 득점', tHit + 0.45);
+        return;
+      }
+      const lf = { x: a.hit.x + (rand() - 0.5) * 3, y: RULES.NET_Y + 0.8 + rand() * 3.5 };
+      mark({ type: 'text', t0: tHit, t1: tHit + 0.9, x: hitR.x, y: hitR.y + (D === 'our' ? 1.0 : -1.0), box: true, text: '원터치!', color: '#7fd3ff' });
+      log(D, '원터치! 블록에 맞고 공이 느려졌어요');
+      incoming(D, { t0: tHit, from: { ...hitR, h: 3.3 }, land: flip(A, lf), dur: 1.0, arc: 1.8, power: R.SOFT_POWER, kind: 'soft', delays });
+      return;
+    }
+    const power = kind === 'tip' ? R.TIP_POWER : R.SPIKE_POWER_BASE + (P[ai].spike || 5) * R.SPIKE_POWER_PER;
+    incoming(D, { t0: tHit, from: { ...hitR, h: ATTACK_RULES.HIT_H }, land: flip(A, a.land), dur: a.flight, arc: a.arc, power, kind, delays });
+  }
+
+  // 블로커 움직이기. 돌려주는 값: inBlock = 공격 순간 공격수 앞에 있는 선수 번호들
+  function moveBlockers(D, hitR, tSet, tHit) {
+    const front = teams[D].front.slice().sort((i, j) => pos(D, i, tSet).x - pos(D, j, tSet).x);
+    const netY = D === 'opp' ? RULES.NET_Y - R.NET_GAP : RULES.NET_Y + R.NET_GAP;
+    const leftSide = hitR.x < RULES.COURT_W / 2;
+    const sideI = leftSide ? front[0] : front[2];
+    const midI = front[1];
+    const farI = leftSide ? front[2] : front[0];
+    const clampX = (x) => Math.max(0.3, Math.min(RULES.COURT_W - 0.3, x));
+    const out = leftSide ? -1 : 1; // 사이드라인 쪽
+    const DP = teams[D].players;
+    const speed = (i) => R.BLOCK_SPEED_BASE + (DP[i].step || 5) * R.BLOCK_SPEED_PER;
+    tlMove(tl, key(D, sideI), tSet, { x: clampX(hitR.x + out * R.SUPPORT_SIDE), y: netY }, speed(sideI));
+    tlMove(tl, key(D, midI), tSet, { x: clampX(hitR.x - out * R.SUPPORT_SIDE), y: netY }, speed(midI));
+    const fp = pos(D, farI, tSet);
+    tlMove(tl, key(D, farI), tSet, { x: fp.x, y: netY }, speed(farI));
+    const inBlock = [sideI, midI, farI].filter((i) => {
+      const p = pos(D, i, tHit);
+      return Math.abs(p.x - hitR.x) <= R.BLOCK_REACH + 0.05 && Math.abs(p.y - RULES.NET_Y) <= 1.2;
+    });
+    const midIn = inBlock.includes(midI);
+    const support = ` (가운데 ${who(D, midI)} ${midIn ? '지원 도착' : '지원 늦음'})`;
+    return { inBlock, support };
+  }
+
+  return { incoming, attackPhase };
+}
+
+if (typeof module !== 'undefined') module.exports = { RALLY_RULES, rallyBuilder, makeTimeline, tlPos, segAt, segEnd, flip, passDest };

@@ -49,6 +49,7 @@ main { max-width: 520px; margin: 0 auto; padding: 0 16px 40px; }
   display: flex;
   justify-content: center;
 }
+#courtWrap { position: relative; height: 100%; }
 #court {
   height: 100%;
   max-width: 100%;
@@ -187,3 +188,15 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 .pick-grid { display: grid; gap: 6px; margin-bottom: 6px; }
 .pick-grid.three { grid-template-columns: repeat(3, 1fr); }
 .pick-grid.two { grid-template-columns: repeat(2, 1fr); }
+
+/* 결과 상자: 모든 줄이 같은 글자 크기, 길면 줄바꿈 + 상자 안에서 스크롤 */
+#resultBox {
+  position: absolute; left: 4%; right: 4%;
+  max-height: 46%; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  background: rgba(10,18,32,0.9); border: 2px solid #9fb0c8; border-radius: 12px;
+  padding: 8px 10px; font-size: 13px; line-height: 1.45; text-align: left;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+#resultBox.top { top: 2%; }
+#resultBox.bottom { bottom: 2%; }
+#resultBox p { margin: 0 0 3px; }
