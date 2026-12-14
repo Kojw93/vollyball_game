@@ -298,7 +298,7 @@ const RULES = {
     const ranges = this.receiveRanges(r);
     const start = { x: r.x, y: r.y };
     const wf = this.checkWrongFoot(start, pre, post.c0, r, rand);
-    const go = this.REACTION + (wf ? wf.stop : 0);
+    const go = this.REACTION + (r.delay || 0) + (wf ? wf.stop : 0); // delay = 블록 뛰고 내려오는 시간 같은 추가 지연
     const speed = this.moveSpeed(r);
     const DT = 1 / 30;
     const pos = { ...start };
