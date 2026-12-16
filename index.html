@@ -137,13 +137,23 @@
     </details>
   </main>
 
-  <script src="js/rules.js"></script>
-  <script src="js/serves.js"></script>
-  <script src="js/tosses.js"></script>
-  <script src="js/attacks.js"></script>
-  <script src="js/rally.js"></script>
-  <script src="js/match.js"></script>
-  <script src="js/coach.js"></script>
-  <script src="js/game.js"></script>
+  <!-- 계산 (화면을 몰라요): 규칙, 판정, 랠리, 경기, 게임 진행 -->
+  <script src="js/core/storage.js"></script>
+  <script src="js/core/rules.js"></script>
+  <script src="js/core/serves.js"></script>
+  <script src="js/core/tosses.js"></script>
+  <script src="js/core/attacks.js"></script>
+  <script src="js/core/rally.js"></script>
+  <script src="js/core/match.js"></script>
+  <script src="js/core/coach.js"></script>
+  <script src="js/core/players.js"></script>
+  <script src="js/core/scene.js"></script>
+  <script src="js/core/game.js"></script>
+  <!-- 화면 (그리기, 글자·버튼, 누르기): 그래픽을 바꿀 때는 이쪽만 -->
+  <script src="js/view/draw.js"></script>
+  <script src="js/view/panels.js"></script>
+  <script src="js/view/input.js"></script>
+  <!-- 시작 -->
+  <script src="js/main.js"></script>
 </body>
 </html>

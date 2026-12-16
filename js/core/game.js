@@ -1,0 +1,624 @@
+// =====================================================================
+//  게임 진행 파일 (계산만, 화면은 몰라요)
+//  - 게임 상태(누가 서브하는지, 지금 어느 단계인지, 기록 ...)를 가지고 있어요.
+//  - 진행 순서: 조준 → 토스 → 비행 → 리시브 → 랠리 → 결과 → 다음 서브
+//  - 화면에 무언가 보여줘야 할 때는 아래 ui 의 함수를 불러서 "알리기만" 해요.
+//    실제로 어떻게 그릴지는 js/view/ 폴더의 파일이 정해요.
+//    그래서 그림(도트, 2.5D, 다른 엔진)을 바꿔도 이 파일은 그대로 쓸 수 있어요.
+//  - 버튼·터치는 화면 쪽(js/view/input.js)이 받아서 아래 "명령" 함수를 불러요.
+// =====================================================================
+
+// 서버 자리 (코트 좌표, m)
+const SERVER_SPOT = { x: 7.3, y: 19.6 };
+// 상대 서버 자리 = 우리 서버 자리를 코트 가운데 기준으로 180° 돌린 곳 (상대 팀의 오른쪽 뒤)
+const OPP_SERVE_SPOT = { x: RULES.COURT_W - SERVER_SPOT.x, y: RULES.COURT_L - SERVER_SPOT.y };
+const FLOATY = ['float', 'jumpFloat', 'hybrid']; // 반사신경이 더 잘 받는 서브 (플로터 계열·하이브리드)
+
+// ---------- 화면에 알리기 ----------
+//  계산 코드는 "이걸 보여줘" 하고 알리기만 해요. 화면 파일(js/view/panels.js)이 이 함수들을 채워 넣어요.
+//  화면이 없을 때(테스트, 시뮬레이션)는 아무것도 안 해요.
+const ui = {
+  hint(text) {},                    // 안내 글
+  button(text, disabled, cls) {},   // 큰 버튼 글자 / 누를 수 있는지
+  servePick() {},                   // 서브 종류·강도 버튼
+  coach() {},                       // 감독 모드 지시 버튼
+  score() {},                       // 점수판
+  result() {},                      // 결과 상자 보여주기
+  hideResult() {},                  // 결과 상자 숨기기
+  tree() {},                        // 서브 스킬 트리
+  stats() {},                       // 서브 기록
+  serverSelect() {},                // 서버 표시
+  settings() {},                    // 선수 능력치 표
+};
+
+// ---------- 시계 (초) ----------
+//  보통은 진짜 시간. 테스트에서는 clock.now 를 바꿔서 시간을 마음대로 넘길 수 있어요.
+const clock = { now: () => performance.now() / 1000 };
+const now = () => clock.now();
+
+// ---------- 게임 상태 ----------
+const game = {
+  our: fixPlayers(load('vb_our_v2', clone(DEFAULT_OUR))),
+  opp: load('vb_opp_v2', clone(DEFAULT_OPP)),
+  pres: null,           // 서브 전 예측 범위 (상대 선수별 원)
+  // 상대 팀에 하이볼/바나나 서브를 하는 선수가 있는지 (없으면 그 서브에 더 약해요)
+  oppKnows: load('vb_oppknows_v1', { highBall: false, banana: true }),
+  mode: load('vb_mode_v1', 'stable'), // 강하게(strong) / 안정적으로(stable)
+  serveId: null,        // 이번에 쓸 서브 종류
+  profile: null,        // 이번 서브의 최종 능력 (serves.js 의 serveProfile)
+  mem: {},              // 서버별 최근 서브 기록 (하이브리드 콤보, 갑작스러운 서브 계산용)
+  panic: {},            // '당황' 상태인 상대 선수 { 상대번호(index): 원인 서브 id }
+  ringTime: RULES.RING_TIME,
+  serverIdx: load('vb_server_v1', 0),
+  stats: load('vb_stats_v1', {}),
+  history: [],          // 최근 서브 낙하 지점 기록
+  phase: 'aim',         // aim → toss → flight → receive(랠리 없이 끝날 때) 또는 rally(랠리) → result
+  target: null,         // 조준한 지점
+  radius: 1,            // 목표 원 반지름
+  phaseStart: 0,        // 현재 단계 시작 시각
+  ring: 0,              // 타이밍 링 크기
+  shot: null,           // 이번 서브 정보
+  play: load('vb_play_v1', 'coach'), // 감독 모드(coach) / 선수 모드(player)
+  order: newOrder(),    // 감독 모드: 이번 서브 지시 (coach.js)
+  auto: null,           // 감독 모드: 선수가 알아서 친 타이밍 { timing, e }
+  announce: null,       // 선수 자율: 선수가 고른 서브 글자
+  pending: null,        // 상대 서브: 곧 넣을 서브 (js/core/match.js)
+  autoNext: load('vb_autonext_v1', false), // 결과를 잠깐 보여준 뒤 다음 랠리로 자동 진행
+};
+const isCoach = () => game.play === 'coach';
+if (game.serverIdx >= game.our.length) game.serverIdx = 0;
+// 예전에 저장된 상대 데이터에 커뮤니케이션이 없으면 채우고, 자동으로 위치 잡기
+game.opp.forEach((r, i) => { if (r.comm == null) r.comm = (DEFAULT_OPP[i] || DEFAULT_OPP[0]).comm; });
+fixTossers(game.opp);
+const setterIndex = () => game.opp.findIndex((r) => r.setter);
+// 로테이션(js/core/match.js)으로 두 팀의 자리 정하기 (화면 좌표, 선수 번호 순서)
+//  recv = 서브 받을 때 자리 (자동 위치 잡기: 앞줄 3명·뒷줄 3명이 로테이션 순서를 지킴)
+//  def  = 수비 자리: 뒷줄은 받을 때 자리 그대로, 앞줄 3명은 네트 앞 블록 자리 (js/core/rally.js)
+function teamSpots(team, players, rot) {
+  const ord = lineupOrder(rot);
+  const ap = RULES.autoPosition(ord.map((i) => players[i])).map((q) => flip(team, q));
+  const recv = [], def = [];
+  ord.forEach((pi, k) => { recv[pi] = { x: ap[k].x, y: ap[k].y }; def[pi] = { x: ap[k].x, y: ap[k].y }; });
+  const netY = team === 'opp' ? RULES.NET_Y - RALLY_RULES.NET_GAP : RULES.NET_Y + RALLY_RULES.NET_GAP;
+  frontRow(rot).slice().sort((i, j) => recv[i].x - recv[j].x)
+    .forEach((i, k) => { def[i] = { x: RALLY_RULES.BLOCK_X[k], y: netY }; });
+  return { recv, def };
+}
+function placeOpp() {
+  const o = teamSpots('opp', game.opp, match.rot.opp);
+  o.recv.forEach((q, i) => { game.opp[i].x = q.x; game.opp[i].y = q.y; });
+  game.oppDef = o.def;
+  const u = teamSpots('our', game.our, match.rot.our);
+  game.ourDef = u.def;   // 우리가 서브할 때·수비할 때 자리
+  game.ourRecv = u.recv; // 상대 서브를 받을 때 자리
+  overlapCache = null;
+}
+const match = loadMatch(); // 점수·서브권·로테이션 (js/core/match.js)
+placeOpp();
+function savePlayers() { save('vb_our_v2', game.our); }
+
+const server = () => game.our[game.serverIdx];
+const serverMem = () => (game.mem[game.serverIdx] ||= { last: null, since: {} });
+
+// 지금 고른 서브 + 강약으로 최종 능력 다시 계산 (원 크기, 조준 가능한 곳 등)
+function refreshProfile() {
+  const p = server();
+  if (!game.serveId || !p.skills[game.serveId]) game.serveId = p.main;
+  game.profile = serveProfile(p, game.serveId, game.mode);
+  game.radius = RULES.circleRadius(game.profile.acc);
+  if (game.target) game.target = RULES.clampTarget(game.target, game.profile.minGap);
+  ui.servePick();
+}
+
+// ---------- 명령 (화면에서 버튼·터치가 들어오면 이 함수들을 불러요) ----------
+// 코트를 눌렀을 때 (x, y = 코트 좌표, m)
+function tapCourt(x, y) {
+  if (isCoach()) {
+    // 감독 모드: 코트를 눌러 ③(구역·목적타 선수)만 고를 수 있어요. 서브는 선수가 알아서 쳐요
+    if (game.phase === 'aim') coachTap(x, y);
+    else if (game.phase === 'result') goNext();
+    return;
+  }
+  if (game.phase === 'result' && !nextIsOurs()) { goNext(); return; } // 다음이 상대 서브거나 세트가 끝났으면
+  if (game.phase === 'aim' || game.phase === 'result') {
+    if (y < RULES.NET_Y - 0.3) {
+      if (game.phase === 'result') resetRally();
+      game.target = RULES.clampTarget({ x, y }, game.profile.minGap);
+      ui.button('서브 토스', false);
+      ui.hint('좋아요! 이제 서브 토스를 누르세요 (다시 눌러서 위치 바꾸기 가능)');
+    } else if (game.phase === 'result') {
+      goNext();
+    }
+  } else if (game.phase === 'toss') {
+    hit();
+  }
+}
+
+function onAction() {
+  if (isCoach()) {
+    if (game.phase === 'aim' && game.order.step === 5) beginCoachServe();
+    else if (game.phase === 'result') goNext();
+    return;
+  }
+  if (game.phase === 'aim' && game.target) startToss();
+  else if (game.phase === 'toss') hit();
+  else if (game.phase === 'result') goNext();
+}
+
+// ---------- 진행 단계 ----------
+function startToss() {
+  game.phase = 'toss';
+  game.phaseStart = now();
+  game.ringTime = RULES.RING_TIME * game.profile.ringTime; // 강하게 치면 링이 더 빨리 줄어요
+  // 서버가 정한 서브 범위를 보고 상대 선수들이 각자 "여기 오겠다" 예측 (서브 전 예측 범위)
+  game.pres = game.opp.map((r) => RULES.preServePrediction(r, game.target, game.radius));
+  ui.servePick();
+  if (isCoach()) {
+    // 감독 모드: 타이밍은 선수의 서브 능력(정확도)에 따라 정해져요. 링이 그 자리까지 줄면 선수가 때려요
+    game.auto = RULES.autoTiming(game.profile.acc);
+    ui.button('...', true);
+    ui.hint(`${server().num}번 ${server().name} 선수가 서브를 넣어요...`);
+    return;
+  }
+  ui.button('때리기!', false, 'hit');
+  ui.hint('바깥 링이 노란 원과 겹칠 때 누르세요!');
+}
+
+function hit() {
+  const r = game.radius;
+  const e = (game.ring - r) / r;          // +면 빠름, -면 늦음
+  const timing = RULES.judgeTiming(e);
+  const def = SERVES[game.profile.id];
+  // 타이밍을 못 맞추면 속도·회전·볼 변화가 크게 줄어요 (정확도는 넓은 원으로 이미 나빠짐)
+  const prof = { ...game.profile };
+  if (timing === 'miss') {
+    prof.speed *= RULES.MISS_POWER.speed;
+    prof.spin *= RULES.MISS_POWER.spin;
+    prof.move *= RULES.MISS_POWER.move;
+  }
+  let landing = RULES.landingPoint(game.target, r, timing, e);
+
+  // 네트 / 아웃 판정
+  let outcome = null; // 'out' | 'net' | null(인)
+  if (Math.random() < RULES.netChance(prof, game.target)) {
+    outcome = 'net'; landing = { x: landing.x, y: RULES.NET_Y + 0.15 };
+  } else {
+    const fx = RULES.fixLanding(landing, prof.minGap);
+    landing = fx.landing;
+    if (fx.net) outcome = 'net';
+    else if (!RULES.isIn(landing)) outcome = 'out';
+  }
+  // 네트를 맞고 상대 코트로 넘어가는 공
+  let netCord = null;
+  if (outcome === 'net' && Math.random() < RULES.NET_CORD_CHANCE) {
+    const first = RULES.landingPoint(game.target, r, timing, e); // 원래 가려던 곳 (리시버는 처음에 여기로 예상)
+    netCord = { netPt: { x: landing.x, y: RULES.NET_Y }, first };
+    landing = RULES.netCordLanding(landing.x);
+    outcome = null;
+  }
+
+  // 특수 효과 (하이볼·바나나 당황, 하이브리드 콤보)
+  const effects = [];
+  let penalty = 0;
+  if (isCoach()) {
+    effects.push(orderText());
+    if (timing === 'miss') effects.push('선수가 타이밍을 못 맞췄어요 (miss) → 서브 파괴력·정확도 ↓');
+    // 선수 몸쪽 지시: 공이 대상 선수가 서 있던 곳 가까이 떨어지면 리시브 어려움
+    if (game.order.detail.body && !outcome) {
+      const bi = bodyTargetIndex();
+      if (dist(landing, game.opp[bi]) <= COACH.BODY_DIST) {
+        penalty += COACH.BODY_PENALTY;
+        effects.push(`${game.opp[bi].name} 선수 몸쪽으로 파고드는 서브! 리시브 어려움`);
+      } else {
+        effects.push('몸쪽을 노렸지만 빗나갔어요');
+      }
+    }
+  }
+  const mem = serverMem();
+  if (def.surprise) {
+    if ((mem.since[prof.id] || 0) >= SPECIAL.SURPRISE_AFTER) {
+      penalty += SPECIAL.SURPRISE_PENALTY;
+      effects.push(`갑작스러운 ${def.name} 서브! 상대가 당황했어요`);
+    }
+    if (!game.oppKnows[prof.id]) {
+      penalty += SPECIAL.NO_HOLDER_PENALTY;
+      effects.push(`상대 팀에 ${def.name} 서브를 하는 선수가 없어 낯설어함`);
+    }
+  }
+  if (def.lostChance && Math.random() < def.lostChance) {
+    penalty += def.lostPenalty;
+    effects.push('공이 너무 높아서 리시버가 공을 놓쳤어요!');
+  }
+  if (def.recvPenalty) penalty += def.recvPenalty;
+  const last = mem.last;
+  const H = SERVES.hybrid;
+  if (last && ((prof.id === 'hybrid' && last.id === 'topspin') || (prof.id === 'topspin' && last.id === 'hybrid'))) {
+    penalty += last.ace ? H.comboAcePenalty : H.comboPenalty;
+    effects.push(last.ace ? '에이스 직후 하이브리드↔탑스핀 콤보! 리시브 매우 어려움' : '하이브리드↔탑스핀 콤보! 리시브 어려움');
+  }
+  // 당황: 민첩성이 높으면 빨리 회복해서 감점이 줄어요
+  const receiverPenalty = (i) => {
+    if (!game.panic[i]) return 0;
+    const base = game.panic[i] === prof.id ? SPECIAL.PANIC_REPEAT_PENALTY : SPECIAL.PANIC_PENALTY;
+    return base * RULES.panicScale(game.opp[i]);
+  };
+
+  // 공이 날아가는 모양 (리시버가 머리 위 공을 오버핸드로 받을 수 있는지 계산할 때도 써요)
+  const toNet = RULES.flightTime(prof.speed, def.extraFlight || 0) * 0.55; // 네트까지 걸리는 시간 (대략)
+  const flight = outcome === 'net' ? 0.7
+    : netCord ? toNet + RULES.NET_CORD_DROP
+    : RULES.flightTime(prof.speed, def.extraFlight || 0);
+  const base = {
+    timing, e, landing, outcome,
+    serveId: prof.id, mode: prof.mode, speed: prof.speed, move: prof.move, spin: prof.spin,
+    contact: FLIGHT[prof.id].contact || (prof.reach ? prof.reach / 100 : 2.5),
+    curveDir: Math.random() < 0.5 ? -1 : 1,                 // 바나나가 어느 쪽으로 휘는지
+    seed: [Math.random(), Math.random(), Math.random()],    // 흔들림 모양 (서브마다 다름)
+    from: { x: SERVER_SPOT.x, y: SERVER_SPOT.y },
+    flight, flightEnd: 1, hitPoint: null, netCord,
+    netSplit: netCord ? toNet / flight : 1, // 비행 중 네트에 닿는 시점 (0~1)
+  };
+  if (netCord) {
+    penalty += RULES.NET_CORD_PENALTY;
+    effects.push('네트를 맞고 상대 코트로 툭 떨어졌어요! 리시브 어려움');
+  }
+
+  // CPU 리시브: 아웃 공도 리시버가 인으로 잘못 보면 받아 버릴 수 있어서 네트만 빼고 계산해요
+  let rec = null;
+  if (outcome !== 'net') {
+    const plan = RULES.planReceive(game.opp, landing, game.pres, {
+      flight, power: netCord ? prof.speed * 0.3 : prof.speed, timing, move: prof.move, spin: prof.spin,
+      floaty: FLOATY.includes(prof.id), penalty, receiverPenalty,
+      ballAt: netCord ? null : (q) => ballPath(base, q),
+      firstGuess: netCord ? netCord.first : null,
+      descent: descentOf(prof.id, prof.mode),
+    });
+    if (plan.touched && plan.contact) { // 머리 위에서 받으면 공이 땅에 닿기 전에 멈춰요
+      base.flightEnd = plan.contact.p;
+      base.hitPoint = plan.contact.point;
+    }
+    if (outcome === 'out' && plan.touched) outcome = null; // 아웃 공을 받아 버림 → 랠리 계속
+    rec = { grade: plan.grade, receiverIndex: plan.idx, touched: plan.touched, plan };
+    if (!outcome) {
+      const pi = plan.idx;
+      if (game.panic[pi] && plan.touched) {
+        effects.push(game.panic[pi] === prof.id
+          ? `당황한 리시버에게 또 ${def.name}! 리시브 매우 어려움`
+          : '당황한 리시버라 리시브가 흔들려요');
+      }
+    }
+    plan.notes.forEach((t) => effects.push(t));
+  }
+
+  game.shot = { ...base, outcome, rec, effects };
+  game.phase = 'flight';
+  game.phaseStart = now();
+  ui.button('...', true);
+  const words = { perfect: '퍼펙트 타이밍!', good: '좋은 타이밍!', miss: e > 0 ? '너무 빨랐어요' : '너무 늦었어요' };
+  ui.hint(isCoach() ? (timing === 'miss' ? `miss! ${words.miss} (파괴력·정확도 ↓)` : words[timing]) : words[timing]);
+}
+
+function landed() {
+  const shot = game.shot;
+  game.phase = 'receive';
+  game.phaseStart = now();
+  shot.passT = 0.9; // 공이 굴러가는 시간 (리시브가 살아 있으면 랠리로 넘어가요)
+  if (shot.outcome) {
+    shot.dest = shot.outcome === 'net'
+      ? { x: shot.landing.x, y: RULES.NET_Y + 0.8 }
+      : extend(shot.from, shot.landing, 1.6);
+    shot.arc = 0.4;
+    return;
+  }
+  const g = shot.rec.grade;
+  const p = shot.hitPoint || shot.landing;
+  if (g === '=') {
+    if (shot.rec.touched) {
+      // 맞았지만 튕겨나감
+      const side = p.x < 4.5 ? -1 : 1;
+      shot.dest = { x: side < 0 ? -1.6 : 10.6, y: p.y + (Math.random() - 0.5) * 3 }; shot.arc = 1.6;
+    } else {
+      shot.dest = extend(shot.from, p, 1.4); shot.arc = 0.4; // 아무도 못 닿음 → 굴러감
+    }
+    return;
+  }
+  // 리시브가 살아 있으면(# + ! - /) 랠리 시작: 끝날 때까지 미리 계산해서 타임라인으로 보여줘요 (js/core/rally.js)
+  startRally(shot, g, { x: p.x, y: p.y, h: shot.hitPoint ? shot.hitPoint.h : 0 });
+}
+
+// 랠리 계산: 리시브한 순간(시간 0)부터 공이 죽을 때까지
+function startRally(shot, g, cp) {
+  const tl = makeTimeline();
+  // 시작 위치: 상대는 리시브가 끝난 자리, 우리는 수비 자리 (서버는 서브 자리에서 자기 자리로 들어와요)
+  game.opp.forEach((r, i) => { tl.tracks['opp:' + i] = [{ t: 0, ...receiverEnd(i) }]; });
+  const plan = shot.rec.plan;
+  if (plan.touched && plan.zone !== 'body') {
+    // 받는 선수가 공 쪽으로 몸을 뻗는 모습
+    const end = receiverEnd(plan.idx);
+    const d = dist(end, cp) || 1;
+    const kk = Math.max(0, (d - plan.ranges.body * 0.6) / d);
+    tl.tracks['opp:' + plan.idx].push({ t: 0.25, x: end.x + (cp.x - end.x) * kk, y: end.y + (cp.y - end.y) * kk });
+  }
+  game.our.forEach((r, i) => {
+    const start = i === game.serverIdx ? SERVER_SPOT : game.ourDef[i];
+    tl.tracks['our:' + i] = [{ t: 0, x: start.x, y: start.y }];
+  });
+  const sv = game.serverIdx;
+  tl.tracks['our:' + sv].push({ t: 0.3 + dist(SERVER_SPOT, game.ourDef[sv]) / RULES.moveSpeed(server()), ...game.ourDef[sv] });
+
+  const teams = {
+    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef },
+    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef },
+  };
+  const rb = rallyBuilder(teams, tl);
+  if (g === '/') {
+    // 리시브가 바로 우리 코트로 넘어옴 → 우리 팀이 받아서 공격
+    const pd = passDest('/');
+    tl.log.push({ team: 'opp', text: '리시브가 바로 우리 코트로 넘어왔어요 (찬스볼)' });
+    rb.incoming('our', { t0: 0, from: cp, land: pd.d, dur: 0.9, arc: pd.arc, power: RALLY_RULES.FREE_POWER, kind: 'over' });
+  } else {
+    rb.attackPhase('opp', shot.rec.receiverIndex, cp, 0, g);
+  }
+  shot.tl = tl;
+  game.phase = 'rally';
+  game.phaseStart = now();
+}
+
+// 리시브가 끝났을 때 선수가 서 있는 곳 (리시브하러 움직인 경우 그 끝)
+function receiverEnd(i) {
+  const plan = game.shot && game.shot.rec && game.shot.rec.plan;
+  const tr = plan && plan.tracks[i];
+  const base = game.opp[i];
+  return tr ? { x: tr[tr.length - 1].x, y: tr[tr.length - 1].y } : { x: base.x, y: base.y };
+}
+
+// 랠리 타임라인의 지금 시각 (결과 화면이면 마지막 순간)
+function rallyT() {
+  return game.phase === 'rally' ? now() - game.phaseStart : game.shot.tl.end - 0.001;
+}
+const inRally = () => !!(game.shot && game.shot.tl && (game.phase === 'rally' || game.phase === 'result'));
+
+function finish() {
+  const shot = game.shot;
+  game.phase = 'result';
+  game.phaseStart = now();
+  if (shot.oppServe) { endPoint(); return; }
+  const key = shot.outcome ? 'E' : shot.rec.grade;
+  game.stats[key] = (game.stats[key] || 0) + 1;
+  save('vb_stats_v1', game.stats);
+  game.history.push({ ...shot.landing, key });
+  if (game.history.length > 40) game.history.shift();
+  ui.stats();
+
+  // 스킬 기록 & 레벨업, 체력, 콤보·당황 상태
+  const p = server();
+  const ace = !shot.outcome && shot.rec.grade === '=';
+  const newLv = recordServe(p, shot.serveId, { inCourt: !shot.outcome, perfect: shot.timing === 'perfect', ace });
+  shot.levelUp = newLv;
+  p.stamina = Math.max(0, p.stamina - game.profile.stamina);
+  const mem = serverMem();
+  mem.last = { id: shot.serveId, ace };
+  for (const id of SERVE_ORDER) {
+    if (!SERVES[id].surprise) continue;
+    mem.since[id] = id === shot.serveId ? 0 : (mem.since[id] || 0) + 1;
+  }
+  if (shot.rec && !shot.outcome) {
+    const ri = shot.rec.receiverIndex;
+    delete game.panic[ri]; // 당황은 한 번 받고 나면 풀려요
+    if (ace && SERVES[shot.serveId].surprise) {
+      game.panic[ri] = shot.serveId;
+      shot.effects.push(`${game.opp[ri].name} 선수가 '당황' 상태가 됐어요!`);
+    }
+  }
+  savePlayers();
+  refreshProfile();
+  ui.tree();
+  endPoint();
+  if (newLv) ui.hint(`🎉 ${SERVES[shot.serveId].name} 서브 LV${newLv} 달성! 스킬 포인트 +1`);
+}
+
+// 랠리에서 이긴 팀 (null = 랠리 중단 → 점수 없이 다시)
+function rallyWinner(shot) {
+  if (shot.tl) return shot.tl.win ? shot.tl.win.team : null;
+  if (shot.outcome) return 'opp';  // 우리 서브 범실
+  return 'our';                    // 서브 에이스 (리시브 범실)
+}
+
+// 점수 · 서브권 · 로테이션 적용하고 결과 보여주기
+function endPoint() {
+  const shot = game.shot;
+  shot.point = applyPoint(rallyWinner(shot));
+  ui.score();
+  ui.result();
+  const ours = nextIsOurs();
+  ui.button(match.over ? '새 세트 시작' : ours ? '다음 랠리 (우리 서브)' : '다음 랠리 (상대 서브)', false);
+  ui.coach();
+  ui.servePick();
+  ui.hint(match.over ? '세트가 끝났어요! 버튼을 누르면 새 세트를 시작해요'
+    : !ours ? '다음은 상대 서브예요: 버튼이나 코트를 누르세요'
+    : isCoach() ? '다음은 우리 서브: 버튼이나 코트를 누르세요'
+    : '다음은 우리 서브: 버튼을 누르거나 상대 코트를 바로 눌러 조준하세요');
+}
+
+// 다음 서브가 우리 서브인지 (세트가 끝났으면 아니에요)
+const nextIsOurs = () => !match.over && match.serving === 'our';
+// 결과 화면에서 "다음"을 눌렀을 때
+function goNext() {
+  if (match.over) { newSet(); return; }
+  nextServe();
+}
+function newSet() {
+  Object.assign(match, newMatch(match));
+  saveMatch();
+  nextServe();
+}
+
+function resetRally() {
+  game.shot = null;
+  ui.hideResult();
+  game.phase = 'aim';
+  ui.servePick();
+}
+
+function nextServe() {
+  resetRally();
+  game.target = null;
+  game.order = newOrder();
+  game.announce = null;
+  // 로테이션에 맞춰 자리 잡기. 우리 서버 = 우리 팀 1번 자리 선수
+  placeOpp();
+  const sv = match.rot.our[0];
+  if (sv !== game.serverIdx) {
+    game.serverIdx = sv;
+    save('vb_server_v1', sv);
+    game.serveId = null; // 서버가 바뀌면 그 선수의 메인 서브부터
+    refreshProfile();
+    ui.tree();
+  }
+  ui.serverSelect();
+  ui.score();
+  if (match.over) { // 세트가 끝난 상태로 불러왔을 때
+    game.phase = 'result';
+    ui.coach();
+    ui.button('새 세트 시작', false);
+    ui.hint('세트가 끝났어요! 버튼을 누르면 새 세트를 시작해요');
+    return;
+  }
+  if (match.serving === 'opp') { startOppServe(); return; }
+  ui.button('서브 토스', true);
+  ui.hint('상대 코트를 눌러 서브할 곳을 정하세요');
+  ui.servePick(); // 감독 모드면 이 안에서 ① 선택 화면을 다시 그려요
+}
+
+// a → b 방향으로 b 에서 len 만큼 더 간 점
+function extend(a, b, len) {
+  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+  return { x: b.x + (dx / d) * len, y: b.y + (dy / d) * len };
+}
+
+// ---------- 매 프레임 업데이트 ----------
+function update() {
+  const t = now() - game.phaseStart;
+  if (game.phase === 'oppServe') {
+    if (t >= MATCH_RULES.OPP_ANNOUNCE) runOppServe(); // 상대 서브: 누가 무슨 서브를 하는지 보여준 뒤 서브
+  } else if (game.phase === 'result') {
+    if (game.autoNext && !match.over && game.shot && t >= MATCH_RULES.AUTO_NEXT) nextServe();
+  } else if (game.phase === 'announce') {
+    if (t >= COACH.ANNOUNCE_TIME) startToss(); // 선수 자율: 2초 보여준 뒤 서브
+  } else if (game.phase === 'toss') {
+    const p = t / game.ringTime;
+    game.ring = game.radius * RULES.RING_START * (1 - p);
+    const stop = isCoach() && game.auto ? game.radius * (1 + game.auto.e) : 0; // 감독 모드: 선수가 때리는 순간
+    if (game.ring <= stop) { game.ring = Math.max(0, stop); hit(); }
+  } else if (game.phase === 'flight') {
+    if (t >= game.shot.flight * game.shot.flightEnd) landed();
+  } else if (game.phase === 'receive') {
+    if (t >= game.shot.passT) finish();
+  } else if (game.phase === 'rally') {
+    if (t >= game.shot.tl.end) finish(); // 공이 죽고 잠깐 보여준 뒤 결과
+  }
+}
+
+// ---------- 명령: 서브 종류 / 세기 고르기 ----------
+// 서브 종류를 고를 수 있을 때: 우리 서브 차례 (결과 화면이면 다음이 우리 서브일 때만)
+const canChoose = () => game.phase === 'aim' || (game.phase === 'result' && nextIsOurs());
+
+function chooseServe(id) {
+  if (!canChoose()) return;
+  if (game.phase === 'result') nextServe();
+  game.serveId = id;
+  refreshProfile();
+}
+function choosePower(mode) {
+  if (!canChoose()) return;
+  if (game.phase === 'result') nextServe();
+  game.mode = mode;
+  save('vb_mode_v1', game.mode);
+  refreshProfile();
+}
+
+// ---------- 명령: 서브 스킬 트리 ----------
+function afterTreeEdit() {
+  savePlayers();
+  if (canChoose()) refreshProfile();
+  ui.tree();
+}
+function learnServe(id) { learn(server(), id); afterTreeEdit(); }
+// 메인·서브 슬롯에 넣기 (이미 다른 슬롯에 있으면 자리 맞바꾸기)
+function setServeSlot(slot, id) {
+  const p = server();
+  const other = slot === 'main' ? 'sub' : 'main';
+  if (p[other] === id) p[other] = p[slot];
+  p[slot] = id;
+  afterTreeEdit();
+}
+function addSkillPoint() { const p = server(); p.sp = (p.sp || 0) + 1; afterTreeEdit(); }
+function restoreStamina() { server().stamina = 100; afterTreeEdit(); }
+
+// ---------- 명령: 기록 / 선수 능력치 ----------
+function resetStats() {
+  game.stats = {}; game.history = [];
+  save('vb_stats_v1', game.stats);
+  ui.stats();
+}
+function setOppKnows(id, on) {
+  game.oppKnows[id] = on;
+  save('vb_oppknows_v1', game.oppKnows);
+}
+// 능력치 숫자를 범위 안으로 (1~10 능력치, 키·윙스팬·점프력, 나머지 0~100). 이름은 그대로
+function clampStat(k, raw) {
+  if (k === 'name') return raw;
+  let v = Math.round(Number(raw));
+  if (!isFinite(v)) v = 0;
+  const ten = OPP_STATS.some(([s]) => s === k);
+  const max = ten ? 10 : { num: 99, height: 230, wingspan: 250, jump: 120 }[k] || 100;
+  return Math.max(ten ? 1 : 0, Math.min(max, v));
+}
+// team = 'our' | 'opp', i = 선수 순서, k = 능력치 이름, v = clampStat 으로 고친 값
+function setPlayerStat(team, i, k, v) {
+  const list = team === 'our' ? game.our : game.opp;
+  list[i][k] = v;
+  placeOpp(); // 능력치가 바뀌면 두 팀 다 다시 자리 잡기
+  save('vb_opp_v2', game.opp);
+  savePlayers();
+  refreshProfile();
+  ui.settings();
+  ui.tree();
+}
+function resetPlayers() {
+  game.our = clone(DEFAULT_OUR);
+  game.opp = clone(DEFAULT_OPP);
+  fixTossers(game.opp);
+  placeOpp();
+  game.serveId = null; game.mem = {}; game.panic = {};
+  savePlayers(); save('vb_opp_v2', game.opp);
+  refreshProfile();
+  ui.settings();
+  ui.tree();
+}
+
+// ---------- 명령: 모드 / 자동 진행 / 세트 처음부터 ----------
+// 서브·랠리 중에는 못 바꿔요
+const canChangeMode = () => ['aim', 'announce', 'result'].includes(game.phase);
+
+// 감독 모드(coach) / 선수 모드(player). 바꿀 수 없으면 false
+function setPlayMode(mode) {
+  if (!canChangeMode()) return false;
+  game.play = mode;
+  save('vb_play_v1', game.play);
+  if (game.phase === 'result' && !nextIsOurs()) ui.coach(); // 다음이 상대 서브면 결과 화면은 그대로
+  else nextServe();
+  return true;
+}
+function setAutoNext(on) {
+  game.autoNext = on;
+  save('vb_autonext_v1', game.autoNext);
+  if (game.phase === 'result') game.phaseStart = now();
+}
+function resetSet() {
+  if (!canChangeMode()) return;
+  const sets = match.sets;
+  Object.assign(match, newMatch(null), { sets }); // 이긴 세트 수는 그대로
+  saveMatch();
+  nextServe();
+}

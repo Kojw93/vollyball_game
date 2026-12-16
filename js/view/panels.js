@@ -1,0 +1,360 @@
+// =====================================================================
+//  화면 글자·버튼 파일 (HTML 부분)
+//  - 안내 글, 큰 버튼, 결과 상자, 점수판, 서브 기록, 선수 능력치 표, 서브 종류 버튼, 스킬 트리, 감독 지시 버튼
+//  - 게임 상태(js/core/)를 "읽기만" 해서 보여줘요.
+//  - 맨 아래에서 계산 코드의 ui 알림(js/core/game.js)에 이 함수들을 연결해요.
+// =====================================================================
+
+const btn = document.getElementById('actionBtn');
+const hint = document.getElementById('hint');
+
+function setButton(text, disabled, cls = '') {
+  btn.textContent = text;
+  btn.disabled = disabled;
+  btn.className = cls;
+}
+function setHint(text) { hint.textContent = text; }
+
+// ---------- 결과 (캔버스 위에 겹친 글 상자: 길어지면 줄바꿈 + 스크롤) ----------
+const resultEl = document.getElementById('resultBox');
+function hideResult() { resultEl.hidden = true; resultEl.innerHTML = ''; }
+
+function renderResult() {
+  const s = game.shot;
+  const tl = s.tl;
+  const lines = []; // { text, color, bold }
+  const add = (text, color, bold) => lines.push({ text, color, bold });
+  const svName = SERVES[s.serveId].name;
+
+  // 1) 누가 점수를 땄는지
+  let head, headColor, endY;
+  if (s.oppServe) {
+    const w = tl.win || { team: null, reason: '랠리 중단' };
+    head = w.team ? `${TEAM_ICON[w.team]} ${TEAM_NAME[w.team]} 득점 · ${w.reason}` : w.reason;
+    headColor = w.team === 'our' ? '#7fb8ff' : w.team === 'opp' ? '#ff7a7a' : '#cfd6e0';
+    endY = tl.lastBall ? tl.lastBall.to.y : 9;
+  } else if (s.outcome) {
+    head = `${TEAM_ICON.opp} 상대 팀 득점 · 서브 범실 (${s.outcome === 'out' ? '아웃' : '네트'})`;
+    headColor = GRADE_COLOR.E; endY = s.landing.y;
+  } else if (!tl) {
+    head = `${TEAM_ICON.our} 우리 팀 득점 · 서브 에이스!`;
+    headColor = GRADE_COLOR['=']; endY = s.landing.y;
+  } else {
+    const w = tl.win || { team: null, reason: '랠리 중단' };
+    head = w.team ? `${TEAM_ICON[w.team]} ${TEAM_NAME[w.team]} 득점 · ${w.reason}` : w.reason;
+    headColor = w.team === 'our' ? '#7fb8ff' : w.team === 'opp' ? '#ff7a7a' : '#cfd6e0';
+    endY = tl.lastBall ? tl.lastBall.to.y : 9;
+  }
+  add(head, headColor, true);
+  pointLines(add);
+
+  // 2) 서브와 첫 리시브 (다른 줄과 같은 글자 크기)
+  if (s.oppServe) {
+    add(`🔴 상대 서브: ${s.info.who} · ${s.info.what} ${s.info.stars}`, '#ff9f9f');
+    s.effects.forEach((t) => add('⚡ ' + t, '#eef3fa'));
+  } else {
+    add(`서브: ${svName} ${stars(server().skills[s.serveId].lv)}` + (s.mode !== 'none' ? ` · ${POWER_MODES[s.mode].label}` : ''), '#ffd23f');
+    if (s.outcome === 'out') add('공이 코트 밖에 떨어졌어요.', '#c9d5e6');
+    else if (s.outcome === 'net') add('공이 네트에 걸렸어요.', '#c9d5e6');
+    else {
+      const g = RULES.GRADES[s.rec.grade];
+      const rcv = game.opp[s.rec.receiverIndex];
+      add(`리시브 ${s.rec.grade} ${g.label} — ${g.desc}`, GRADE_COLOR[s.rec.grade], true);
+      add(`리시버: ${rcv.num}번 ${rcv.name} (리시브 기술 ${rcv.skill} · 궤적 예측 ${rcv.predict})`, '#9fb0c8');
+    }
+    s.effects.forEach((t) => add('⚡ ' + t, '#eef3fa'));
+  }
+
+  // 3) 랠리 기록 (한 줄씩, 팀 색)
+  if (tl && tl.log.length) {
+    add(`🏐 랠리 (공격 ${tl.attacks}번)`, '#cfd6e0', true);
+    tl.log.forEach((l) => add(`${TEAM_ICON[l.team]} ${l.text}`, l.team === 'our' ? '#bcd8ff' : '#ffc6c6'));
+  }
+  if (s.levelUp) add(`🎉 ${svName} LV${s.levelUp} 달성! 스킬 포인트 +1`, '#ffd23f');
+
+  resultEl.innerHTML = lines.map((l) =>
+    `<p style="color:${l.color}${l.bold ? ';font-weight:700' : ''}">${escapeHtml(l.text)}</p>`).join('');
+  resultEl.style.borderColor = headColor;
+  // 공이 죽은 곳을 가리지 않게: 우리 코트에서 끝나면 위쪽, 상대 코트에서 끝나면 아래쪽에
+  resultEl.className = endY >= RULES.NET_Y ? 'top' : 'bottom';
+  resultEl.hidden = false;
+  resultEl.scrollTop = 0;
+}
+
+// 점수 · 사이드아웃 · 로테이션 · 세트 끝 (결과 상자 맨 위)
+function pointLines(add) {
+  const pt = game.shot.point;
+  if (!pt) return;
+  const sc = match.score;
+  if (pt.replay) { add('랠리가 중단돼서 점수 없이 다시 서브해요', '#cfd6e0', true); return; }
+  const team = pt.winner;
+  const nextSv = team === 'our' ? game.our[match.rot.our[0]] : game.opp[match.rot.opp[0]];
+  add(`📋 점수 🔵 ${sc.our} : ${sc.opp} 🔴`, '#ffd23f', true);
+  if (pt.over) {
+    add(`🏆 세트 끝! ${TEAM_NAME[pt.over]} 승리`, pt.over === 'our' ? '#7fb8ff' : '#ff7a7a', true);
+  } else if (pt.sideOut) {
+    add(`🔄 사이드아웃! ${TEAM_NAME[team]}이 서브권을 가져오고 한 칸 로테이션 → 새 서버 ${nextSv.num}번 ${nextSv.name}`, '#eef3fa');
+  } else {
+    add(`🏐 ${TEAM_NAME[team]} 서브권 유지 → ${nextSv.num}번 ${nextSv.name} 한 번 더 서브`, '#eef3fa');
+  }
+}
+
+// ---------- 점수판 ----------
+const scoreEl = document.getElementById('scoreBoard');
+function renderScore() {
+  const m = match;
+  const s = m.score;
+  const serveBall = (t) => (m.serving === t && !m.over ? '<i class="sb-serve" title="서브권">🏐</i>' : '');
+  const sv = m.serving === 'our' ? game.our[m.rot.our[0]] : game.opp[m.rot.opp[0]];
+  let info;
+  if (m.over) {
+    info = `🏆 세트 끝! ${TEAM_NAME[m.over]} ${Math.max(s.our, s.opp)}:${Math.min(s.our, s.opp)} 승리`;
+  } else {
+    const sp = setPointTeam();
+    info = (m.coin ? `동전 던지기 → ${TEAM_NAME[m.serving]} 먼저 서브 · ` : '') +
+      `서브: ${TEAM_NAME[m.serving]} ${sv.num}번 ${escapeHtml(sv.name)}` +
+      (sp ? ` · <b class="sb-sp">${TEAM_NAME[sp]} 세트 포인트!</b>` : '') +
+      (s.our >= MATCH_RULES.SET_POINTS - 1 && s.our === s.opp ? ' · <b class="sb-sp">듀스</b>' : '');
+  }
+  scoreEl.innerHTML = `
+    <div class="sb-row">
+      <div class="sb-team our"><span class="sb-name">🔵 우리 팀</span>${serveBall('our')}<b class="sb-pts">${s.our}</b></div>
+      <div class="sb-mid">세트 ${m.sets.our}:${m.sets.opp}</div>
+      <div class="sb-team opp"><b class="sb-pts">${s.opp}</b>${serveBall('opp')}<span class="sb-name">상대 팀 🔴</span></div>
+    </div>
+    <p class="sb-info">${info}</p>`;
+  scoreEl.className = m.over ? 'over-' + m.over : '';
+}
+
+// ---------- 기록 ----------
+function renderStats() {
+  const keys = ['#', '+', '!', '-', '/', '=', 'E'];
+  const labels = { E: '서브미스' };
+  const grid = document.getElementById('statGrid');
+  grid.innerHTML = keys.map((k) => `
+    <div class="stat">
+      <div class="sym" style="color:${GRADE_COLOR[k]}">${k === 'E' ? 'X' : k}</div>
+      <div class="lab">${labels[k] || RULES.GRADES[k].label}</div>
+      <div class="num">${game.stats[k] || 0}</div>
+    </div>`).join('');
+  const total = keys.reduce((a, k) => a + (game.stats[k] || 0), 0);
+  const ace = game.stats['='] || 0, err = game.stats.E || 0;
+  const pct = (n) => (total ? Math.round((n / total) * 100) : 0) + '%';
+  document.getElementById('statSummary').textContent = total
+    ? `서브 ${total}개 · 에이스 ${ace} (${pct(ace)}) · 범실 ${err} (${pct(err)}) · 서브 효율 ${pct(ace - err)}`
+    : '아직 서브 기록이 없어요.';
+}
+
+// ---------- 선수 설정 ----------
+// 서버는 로테이션으로 정해져요 (우리 팀 1번 자리 선수). 고를 수는 없고 보여주기만
+function renderServerSelect() {
+  const sel = document.getElementById('serverSelect');
+  sel.innerHTML = game.our.map((p, i) =>
+    `<option value="${i}" ${i === game.serverIdx ? 'selected' : ''}>${p.num}번 ${escapeHtml(p.name)}</option>`).join('');
+  sel.disabled = true;
+  sel.title = '서버는 로테이션으로 정해져요 (1번 자리 선수)';
+}
+function renderSettings() {
+  renderServerSelect();
+
+  const ourT = document.getElementById('ourTable');
+  const num = (i, k, v, max) => `<td><input type="number" data-t="our" data-i="${i}" data-k="${k}" value="${v}" min="0" max="${max}"></td>`;
+  const ten = (i, k, v) => `<td><input type="number" data-t="our" data-i="${i}" data-k="${k}" value="${v}" min="1" max="10"></td>`;
+  ourT.innerHTML = '<tr><th>번호</th><th>이름</th><th>정확도</th><th>파워</th><th>키</th><th>윙스팬</th><th>점프력</th><th>타점 (스탠딩/제자리/러닝)</th>' +
+    OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') + '</tr>' +
+    game.our.map((p, i) => {
+      const r = reachOf(p);
+      return `<tr>
+      ${num(i, 'num', p.num, 99)}
+      <td><input data-t="our" data-i="${i}" data-k="name" value="${escapeHtml(p.name)}"></td>
+      ${num(i, 'acc', p.acc, 100)}${num(i, 'pow', p.pow, 100)}
+      ${num(i, 'height', p.height, 230)}${num(i, 'wingspan', p.wingspan, 250)}${num(i, 'jump', p.jump, 120)}
+      <td class="reach">${r.standing} / ${r.standJump} / ${r.running}</td>
+      ${OPP_STATS.map(([k]) => ten(i, k, p[k])).join('')}
+    </tr>`;
+    }).join('');
+
+  const oppT = document.getElementById('oppTable');
+  const onum = (i, k, v, min, max) => `<td><input type="number" data-t="opp" data-i="${i}" data-k="${k}" value="${v}" min="${min}" max="${max}"></td>`;
+  oppT.innerHTML = '<tr><th>번호</th><th>이름</th><th>서브 정확도</th><th>서브 파워</th>' + OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') +
+    '<th>키</th><th>윙스팬</th><th>점프력</th><th>범위 (리시브/다이빙/인지)</th><th>가진 서브</th></tr>' +
+    game.opp.map((p, i) => {
+      const rg = RULES.receiveRanges(p);
+      return `<tr>
+      ${onum(i, 'num', p.num, 0, 99)}
+      <td><input data-t="opp" data-i="${i}" data-k="name" value="${escapeHtml(p.name)}"></td>
+      ${onum(i, 'acc', p.acc, 0, 100)}${onum(i, 'pow', p.pow, 0, 100)}
+      ${OPP_STATS.map(([k]) => onum(i, k, p[k], 1, 10)).join('')}
+      ${onum(i, 'height', p.height, 0, 230)}${onum(i, 'wingspan', p.wingspan, 0, 250)}${onum(i, 'jump', p.jump, 0, 120)}
+      <td class="reach">${rg.recv.toFixed(2)} / ${rg.dive.toFixed(2)} / ${rg.aware.toFixed(2)}m</td>
+      <td class="reach">${SERVE_ORDER.filter((id) => p.skills[id]).map((id) => `${SERVES[id].name} ${p.skills[id].lv}`).join(', ')}</td>
+    </tr>`;
+    }).join('');
+
+  document.getElementById('oppKnows').innerHTML = ['highBall', 'banana'].map((id) => `
+    <label><input type="checkbox" data-know="${id}" ${game.oppKnows[id] ? 'checked' : ''}>
+    상대 팀에 ${SERVES[id].name} 서브를 하는 선수가 있음</label>`).join('');
+
+  // 두 팀 세터의 토스 스킬 (지금은 레벨업 없이 정해진 값)
+  const tossLine = (team, st) => st ? `<b>${team} 세터: ${st.num}번 ${escapeHtml(st.name)}</b> (토스 능력 ${st.toss}) ·
+    가진 토스: ${TOSS_ORDER.filter((id) => !TOSSES[id].attack && TOSS_RULES.owns(st, id))
+      .map((id) => `${TOSSES[id].name} ${stars(TOSS_RULES.level(st, id))}`).join(', ')}<br>` : '';
+  document.getElementById('tossSkills').innerHTML = `<p class="note">${tossLine('우리 팀', game.our.find((r) => r.setter))}
+    ${tossLine('상대 팀', game.opp[setterIndex()])}
+    세터 덤프(투 어택)는 아직 없어요. 토스 스킬 레벨업도 나중에.</p>`;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ---------- 서브 종류 / 세기 고르기 ----------
+const servePickEl = document.getElementById('servePick');
+const powerPickEl = document.getElementById('powerPick');
+
+function renderServePick() {
+  if (!game.profile) return;
+  const p = server();
+  const lock = canChoose() ? '' : 'disabled';
+  const slotBtn = (slot, label) => {
+    const id = p[slot];
+    if (!id) return `<button class="pick" disabled><small>${label}</small>비어 있음</button>`;
+    const on = game.serveId === id ? ' on' : '';
+    return `<button class="pick${on}" data-serve="${id}" ${lock}><small>${label}</small>${SERVES[id].name} <span class="st">${stars(p.skills[id].lv)}</span></button>`;
+  };
+  const others = SERVE_ORDER.filter((id) => p.skills[id] && id !== p.main && id !== p.sub);
+  const otherOn = others.includes(game.serveId);
+  servePickEl.innerHTML = slotBtn('main', '메인') + slotBtn('sub', '서브') +
+    `<label class="pick other${otherOn ? ' on' : ''}"><small>기타</small>
+      <select id="otherSel" ${lock} ${others.length ? '' : 'disabled'}>
+        <option value="">${others.length ? '골라요 ▾' : '없음'}</option>
+        ${others.map((id) => `<option value="${id}" ${game.serveId === id ? 'selected' : ''}>${SERVES[id].name} ${stars(p.skills[id].lv)}</option>`).join('')}
+      </select></label>`;
+
+  const def = SERVES[game.serveId];
+  powerPickEl.innerHTML = def.canPower
+    ? ['strong', 'stable'].map((m) => `<button class="pick power${game.mode === m ? ' on' : ''}" data-mode="${m}" ${lock}>${POWER_MODES[m].label}</button>`).join('')
+    : '<span class="note">이 서브는 강약 조절이 안 돼요</span>';
+
+  const pr = game.profile;
+  const r = pr.reachType ? ` · ${REACH_LABEL[pr.reachType]} 타점 ${pr.reach}cm` : '';
+  document.getElementById('serveInfo').textContent =
+    `체력 ${p.stamina} · 속도 ${Math.round(pr.speed)} · 정확도 ${Math.round(pr.acc)}` +
+    (pr.move ? ` · 볼 변화 ${Math.round(pr.move)}` : '') + (pr.spin ? ` · 회전 ${Math.round(pr.spin)}` : '') + r +
+    ` · 네트 ${Math.round(pr.netChance * 100)}%`;
+  renderCoach();
+}
+
+// ---------- 서브 스킬 트리 ----------
+// 화면에 놓는 자리 [줄, 칸] (메모의 트리 모양)
+const TREE_POS = {
+  under: [1, 1], side: [1, 2], float: [1, 3], jumpFloat: [1, 4],
+  highBall: [2, 1], banana: [2, 2], topspin: [2, 3], jumpSpike: [2, 4],
+  hybrid: [3, 4],
+};
+let treeSel = 'under';
+
+function renderTree() {
+  const p = server();
+  document.getElementById('treeHead').textContent = `${p.num}번 ${p.name} · 스킬 포인트 ${p.sp || 0}`;
+  document.getElementById('treeGrid').innerHTML = SERVE_ORDER.map((id) => {
+    const sk = p.skills[id];
+    const [r, c] = TREE_POS[id];
+    const can = !sk && canLearn(p, id).ok;
+    const cls = sk ? 'own' : can ? 'can' : 'lock';
+    const slot = p.main === id ? '<b class="tag">메인</b>' : p.sub === id ? '<b class="tag">서브</b>' : '';
+    return `<button class="node ${cls}${treeSel === id ? ' sel' : ''}" data-node="${id}" style="grid-row:${r};grid-column:${c}">
+      ${slot}<span class="nm">${SERVES[id].name}</span>
+      <span class="st">${sk ? stars(sk.lv) : (can ? '배울 수 있음' : '🔒 ' + SERVES[id].cost + 'P')}</span></button>`;
+  }).join('');
+
+  const id = treeSel, s = SERVES[id], sk = p.skills[id];
+  const chk = canLearn(p, id);
+  let html = `<h4>${s.name} 서브 ${sk ? stars(sk.lv) : ''}</h4><p>${s.desc}</p>
+    <p class="note">필요 스킬 포인트 ${s.cost} · 선행 스킬: ${s.prereq.length ? s.prereq.map((q) => SERVES[q].name).join(' + ') : '없음'}
+    · 강약 조절 ${s.canPower ? '가능' : '불가'}</p>`;
+  if (sk) {
+    html += `<p>다음 레벨까지: <b>${levelText(sk, id)}</b></p>
+      <button class="small" data-slot="main" ${p.main === id ? 'disabled' : ''}>메인 서브로</button>
+      <button class="small" data-slot="sub" ${p.sub === id ? 'disabled' : ''}>서브 서브로</button>`;
+  } else {
+    html += `<button class="small" data-learn="${id}" ${chk.ok ? '' : 'disabled'}>배우기 (${s.cost}P)</button>
+      ${chk.ok ? '' : `<span class="note">${chk.why}</span>`}`;
+  }
+  document.getElementById('treeDetail').innerHTML = html;
+}
+
+// ---------- 감독 모드: 선택 버튼 ----------
+const coachPanelEl = document.getElementById('coachPanel');
+const STEP_HINT = {
+  1: '① 서브를 선수에게 맡길까요, 감독이 지시할까요?',
+  2: '② 어떤 지시를 내릴까요?',
+  3: '③ 고르세요 (버튼이나 코트를 눌러도 돼요)',
+  4: '④ 세부 지시 (위험을 감수하는 선택, 안 골라도 돼요)',
+  5: '⑤ 서브 종류와 강도를 고르고 서브!',
+};
+
+function renderCoach() {
+  const coach = isCoach();
+  const o = game.order;
+  const ordering = coach && game.phase === 'aim';
+  coachPanelEl.hidden = !ordering;
+  // 선수 모드에서 쓰는 서브 종류/강도 버튼은 감독 모드에서는 ⑤ 단계에서만 보여요
+  // 상대 서브 차례(상대 서브 · 그 랠리 · 다음이 상대 서브인 결과 화면)에는 숨겨요 (js/core/match.js)
+  const oppTurn = game.phase === 'oppServe' || (game.phase === 'rally' && game.shot && game.shot.oppServe)
+    || (game.phase === 'result' && !nextIsOurs());
+  const showPick = !oppTurn && (!coach || (ordering && o.step === 5));
+  document.getElementById('servePick').hidden = !showPick;
+  document.getElementById('powerPick').hidden = !showPick;
+  document.getElementById('serveInfo').hidden = !showPick;
+  btn.hidden = coach && !(ordering && o.step === 5) && game.phase !== 'result';
+  if (!coach) return;
+  if (ordering && o.step === 5) setButton('서브 지시!', false);
+  if (!ordering) return;
+
+  const b = (act, val, text, on = false, small = '') =>
+    `<button class="pick${on ? ' on' : ''}" data-act="${act}" data-val="${val}">${small ? `<small>${small}</small>` : ''}${text}</button>`;
+  let path = '';
+  if (o.how === 'coach') {
+    const parts = ['감독 지시'];
+    if (o.kind) parts.push(o.kind === 'target' ? '목적타' : '구역 지정');
+    if (o.player != null) parts.push(`${game.opp[o.player].num}번 ${game.opp[o.player].name}`);
+    if (o.zone) parts.push(`${o.zone}번 구역`);
+    if (o.step === 5) {
+      const ds = DETAILS.filter((d) => o.detail[d.id]).map((d) => d.name);
+      parts.push(ds.length ? ds.join(', ') : '세부 지시 없음');
+    }
+    path = `<p class="coach-path">${parts.join(' › ')} <button class="link" data-act="restart">처음부터</button></p>`;
+  }
+  let rows = '';
+  if (o.step === 1) {
+    rows = `<div class="pick-row">${b('auto', '', '선수 자율', false, '선수가 알아서')}${b('coach', '', '감독 지시', false, '내가 정함')}</div>`;
+  } else if (o.step === 2) {
+    rows = `<div class="pick-row">${b('kind', 'target', '목적타 지시', false, '선수 노리기')}${b('kind', 'zone', '구역 지정', false, '9구역')}</div>`;
+  } else if (o.step === 3 && o.kind === 'target') {
+    rows = `<div class="pick-grid three">${game.opp.map((r, i) => b('player', i, r.name, false, r.num + '번')).join('')}</div>`;
+  } else if (o.step === 3) {
+    rows = `<div class="pick-grid three">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((z) => b('zone', z, z + '번', false,
+      z <= 3 ? '네트 쪽' : z <= 6 ? '가운데' : '뒷라인 쪽')).join('')}</div>`;
+  } else if (o.step === 4) {
+    rows = `<div class="pick-grid two">${DETAILS.map((d) => b('detail', d.id, d.name, !!o.detail[d.id], d.tip)).join('')}</div>
+      <div class="pick-row">${b('next', '', Object.keys(o.detail).length ? '다음 ▶' : '세부 지시 없이 다음 ▶')}</div>`;
+  }
+  coachPanelEl.innerHTML = path + rows;
+  setHint(STEP_HINT[o.step]);
+}
+
+// ---------- 계산 코드의 알림(ui)에 연결 ----------
+Object.assign(ui, {
+  hint: setHint,
+  button: setButton,
+  servePick: renderServePick,
+  coach: renderCoach,
+  score: renderScore,
+  result: renderResult,
+  hideResult,
+  tree: renderTree,
+  stats: renderStats,
+  serverSelect: renderServerSelect,
+  settings: renderSettings,
+});

@@ -1,0 +1,217 @@
+// =====================================================================
+//  장면 파일 (계산만, 화면은 몰라요)
+//  - "지금 이 순간" 선수·공이 어디에 있고 어느 쪽을 보는지 계산해요.
+//  - 그리는 쪽(js/view/draw.js)은 여기서 위치를 받아서 그리기만 해요.
+//    그림을 도트 → 2.5D → 다른 엔진으로 바꿔도 이 계산은 그대로 쓰면 돼요.
+//  - 좌표는 전부 미터(m). 높이 h 도 미터.
+// =====================================================================
+
+// 우리 선수 위치: 서브 전에는 수비 자리(서버는 서브 자리), 랠리 중에는 타임라인
+function ourPos(i) {
+  if (inRally()) return tlPos(game.shot.tl, 'our:' + i, rallyT());
+  if (game.phase === 'oppServe') return game.ourRecv[i]; // 상대 서브를 받을 자리
+  return i === game.serverIdx ? SERVER_SPOT : game.ourDef[i];
+}
+
+// 리시버 위치 (서브가 날아오는 동안 미리 계산해 둔 움직임을 그대로 보여줌)
+function receiverPos(i) {
+  const base = game.opp[i];
+  const shot = game.shot;
+  const plan = shot && shot.rec && shot.rec.plan;
+  const tr = plan && plan.tracks[i];
+  if (inRally()) return { ...base, ...tlPos(shot.tl, 'opp:' + i, rallyT()) };
+  if (game.phase === 'oppServe') return { ...base, ...(i === match.rot.opp[0] ? OPP_SERVE_SPOT : game.oppDef[i]) };
+  if (!tr) return base;
+  const k = Math.min(tr.length - 1, Math.floor((now() - game.phaseStart) / plan.dt));
+  if (game.phase === 'flight') return { ...base, ...tr[k] };
+  const end = tr[tr.length - 1];
+  // 받는 선수: 리시브 범위·다이빙·오버핸드로 받으면 공 쪽으로 몸을 뻗는 모습
+  if (plan.idx === i && plan.touched && plan.zone !== 'body') {
+    const target = shot.hitPoint || shot.landing;
+    const p = game.phase === 'result' ? 1 : Math.min(1, (now() - game.phaseStart) / 0.25);
+    const d = dist(end, target) || 1;
+    const kk = Math.max(0, (d - plan.ranges.body * 0.6) / d) * p;
+    return { ...base, x: end.x + (target.x - end.x) * kk, y: end.y + (target.y - end.y) * kk };
+  }
+  return { ...base, ...end };
+}
+
+// 서브 비행 진행도 0~1 (비행 중이 아니면 1)
+function flightProgress() {
+  if (!game.shot) return 0;
+  if (game.phase !== 'flight') return 1;
+  return Math.min(game.shot.flightEnd, (now() - game.phaseStart) / game.shot.flight);
+}
+
+// ---------- 랠리 타임라인 (js/core/rally.js) ----------
+// 지금 시각에 보이는 글자·원·선
+function activeMarks(t) {
+  return game.shot.tl.marks.filter((m) => t >= m.t0 && t <= m.t1);
+}
+function rallyTags(key, t) {
+  return activeMarks(t).filter((m) => m.type === 'tag' && m.key === key).map((m) => m.text);
+}
+function rallyBallPos(t) {
+  const balls = game.shot.tl.balls;
+  let s = balls[0];
+  for (const b of balls) if (b.t0 <= t) s = b;
+  return segAt(s, Math.max(0, Math.min(s.qEnd, (t - s.t0) / s.dur)));
+}
+
+// 서브 종류별 궤적: p(0~1, 얼마나 날아갔는지) → 공의 위치와 높이
+function ballPath(s, p) {
+  if (s.netCord) {
+    // 네트 위(높이 2.4m)까지 날아가서 맞고, 상대 코트로 툭 떨어짐
+    const k = s.netSplit;
+    if (p <= k) {
+      const b = ballPath({ ...s, netCord: null, landing: s.netCord.netPt, outcome: 'cord' }, p / k);
+      return b;
+    }
+    const q = (p - k) / (1 - k);
+    const a = s.netCord.netPt, L = s.landing;
+    return { x: a.x + (L.x - a.x) * q, y: a.y + (L.y - a.y) * q, h: 2.4 * (1 - q) + 0.8 * 4 * q * (1 - q) };
+  }
+  const f = FLIGHT[s.serveId];
+  const dx = s.landing.x - s.from.x, dy = s.landing.y - s.from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len; // 날아가는 방향의 옆쪽
+  let x = s.from.x + dx * p;
+  let y = s.from.y + dy * p;
+  const endH = s.outcome === 'net' ? 1.6 : s.outcome === 'cord' ? 2.4 : 0;
+  const arc = f.arc[s.mode] ?? f.arc.none ?? 1.5;
+  let h = s.contact * (1 - p) + endH * p;
+  const bell = Math.sin(Math.PI * p); // 처음과 끝은 0 → 목표 지점에 정확히 도착
+
+  if (f.style === 'topspin') {
+    // 높이 올라갔다가 회전 때문에 뒤에서 뚝 떨어져요
+    h += arc * 6.75 * p * (1 - p) * (1 - p);
+  } else {
+    h += arc * 4 * p * (1 - p);
+  }
+  if (f.style === 'float') {
+    // 무회전이라 좌우·위아래로 흔들려요 (볼 변화가 클수록, 뒤로 갈수록 크게)
+    const A = 0.15 + (s.move / 100) * 0.6;
+    const [a, b, c] = s.seed;
+    const wob = A * bell * p;
+    const side = Math.sin(p * Math.PI * 2 * (2.5 + a * 2) + c * 6) * wob;
+    x += nx * side; y += ny * side;
+    h += Math.sin(p * Math.PI * 2 * (2 + b * 2) + a * 6) * wob * 0.7;
+  } else if (f.style === 'banana') {
+    // 옆으로 크게 휘었다가 들어와요 (회전이 강할수록 크게)
+    const B = (1.0 + (s.spin / 100) * 1.8) * s.curveDir;
+    const side = B * Math.sin(Math.PI * Math.pow(p, 0.75));
+    x += nx * side; y += ny * side;
+  }
+  return { x, y, h };
+}
+
+function ballRotation(s, t) {
+  const f = FLIGHT[s.serveId].style;
+  if (f === 'float') return 0.3 * Math.sin(t * 7);       // 거의 안 돌고 살짝 떨림
+  return t * (4 + s.spin * 0.35) * (f === 'banana' ? -1 : 1);
+}
+
+// 지금 공 모습: cross = 낙하 지점 X 표시 (없으면 null)
+//  balls = 그릴 공들 (지나온 길 잔상 → 지금 공 순서). rot = 줄무늬 회전 (null 이면 줄무늬 없음), alpha = 진하기
+function ballView() {
+  const out = { cross: null, balls: [] };
+  const add = (x, y, h, rot = null, alpha = 1) => out.balls.push({ x, y, h, rot, alpha });
+  const t = now() - game.phaseStart;
+  if (game.phase === 'aim') {
+    add(SERVER_SPOT.x - 0.3, SERVER_SPOT.y - 0.3, 1.2);
+  } else if (game.phase === 'oppServe') {
+    // 상대 서버가 공을 띄워요
+    const p = Math.min(1, t / MATCH_RULES.OPP_ANNOUNCE);
+    add(OPP_SERVE_SPOT.x + 0.3, OPP_SERVE_SPOT.y + 0.3, 1.2 + Math.sin(p * Math.PI * 0.85) * 3);
+  } else if (game.phase === 'toss') {
+    const p = Math.min(1, t / game.ringTime);
+    add(SERVER_SPOT.x - 0.3, SERVER_SPOT.y - 0.3, 1.2 + Math.sin(p * Math.PI * 0.85) * 3);
+  } else if (game.phase === 'flight') {
+    const s = game.shot;
+    const p = Math.min(s.flightEnd, t / s.flight);
+    // 지나온 길(잔상)을 그려서 휘거나 흔들리는 게 보이게
+    for (let q = 0.02; q < p - 0.01; q += 0.02) {
+      const b = ballPath(s, q);
+      add(b.x, b.y, b.h, null, 0.06 + (q / p) * 0.3);
+    }
+    const b = ballPath(s, p);
+    add(b.x, b.y, b.h, ballRotation(s, t));
+  } else if (inRally()) {
+    // 랠리 중 공: 지금 날아가는 구간 + 지나온 길
+    const rt = rallyT();
+    const balls = game.shot.tl.balls;
+    let s = balls[0];
+    for (const b of balls) if (b.t0 <= rt) s = b;
+    const q = Math.max(0, Math.min(s.qEnd, (rt - s.t0) / s.dur));
+    for (let k = 0.04; k < q - 0.02; k += 0.04) {
+      const b = segAt(s, k);
+      add(b.x, b.y, b.h, null, 0.1 + (k / q) * 0.25);
+    }
+    const b = segAt(s, q);
+    add(b.x, b.y, b.h);
+  } else if (game.phase === 'receive' || game.phase === 'result') {
+    const s = game.shot;
+    if (!s) return out;
+    const p = game.phase === 'result' ? 1 : Math.min(1, t / s.passT);
+    const st = s.hitPoint || s.landing;
+    const x = st.x + (s.dest.x - st.x) * p;
+    const y = st.y + (s.dest.y - st.y) * p;
+    const startH = s.outcome === 'net' ? 1.6 : s.hitPoint ? s.hitPoint.h : 0;
+    const endH = 0;
+    const h = startH * (1 - p) + endH * p + s.arc * 4 * p * (1 - p);
+    out.cross = { x: s.landing.x, y: s.landing.y }; // 낙하 지점 표시
+    add(x, y, h);
+  }
+  return out;
+}
+
+// 선수가 바라보는 곳 (공 또는 서버 쪽). 랠리 중이면 key = 'opp:2' 같은 타임라인 키, 아니면 상대 선수 번호
+function lookAt(pos, key) {
+  let look = game.phase === 'oppServe' ? { x: pos.x, y: RULES.COURT_L } : SERVER_SPOT; // 상대 서브 전: 상대 선수는 네트 쪽을 봐요
+  if (game.shot && game.phase === 'flight') look = ballPath(game.shot, flightProgress());
+  if (inRally()) {
+    // 랠리: 공을 봐요. 세터는 토스하러 출발하면 네트 기준 오른쪽으로 몸을 돌림
+    const t = rallyT();
+    const face = activeMarks(t).find((m) => m.type === 'face' && m.key === key);
+    look = face ? { x: pos.x + face.dir.x, y: pos.y + face.dir.y } : rallyBallPos(t);
+  }
+  return look;
+}
+
+// 지금 리시버 상태 글자 (역동작 / 넘어짐)
+function receiverStatus(i) {
+  const plan = game.shot && game.shot.rec && game.shot.rec.plan;
+  if (!plan) return null;
+  const mc = plan.miscomm;
+  if (mc && game.phase !== 'flight' && plan.involved.includes(i)) {
+    if (mc.type === 'collide') return '💢 충돌';
+    if (mc.type === 'push') return '🙅 미룸';
+    if (mc.type === 'barely' && plan.idx === i) return '😰 간신히';
+  }
+  const wf = plan.wfs[i];
+  if (!wf) return null;
+  if (wf.fell) return game.phase === 'flight' && now() - game.phaseStart < RULES.REACTION ? null : '💥 넘어짐';
+  if (game.phase !== 'flight') return null;
+  const t = now() - game.phaseStart;
+  return t >= RULES.REACTION && t < RULES.REACTION + wf.stop ? '↩ 역동작' : null;
+}
+
+// 수비 인지 범위가 두 명 이상 겹치는 곳 = 미스커뮤니케이션이 생길 수 있는 곳
+//  코트를 OVERLAP_GRID(m) 칸으로 나눠서 겹친 칸의 가운데 점 목록. 선수 자리가 바뀌면 다시 계산해요
+const OVERLAP_GRID = 0.2;
+let overlapCache = null;
+function overlapCells() {
+  const G = OVERLAP_GRID;
+  if (!overlapCache) {
+    overlapCache = [];
+    const aw = game.opp.map((r) => RULES.receiveRanges(r).aware);
+    for (let x = G / 2; x < RULES.COURT_W; x += G) {
+      for (let y = G / 2; y < RULES.NET_Y; y += G) {
+        let n = 0;
+        game.opp.forEach((r, i) => { if (Math.hypot(x - r.x, y - r.y) <= aw[i]) n++; });
+        if (n >= 2) overlapCache.push([x, y]);
+      }
+    }
+  }
+  return overlapCache;
+}
