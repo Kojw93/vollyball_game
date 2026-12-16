@@ -13,6 +13,7 @@
 //  - 상대 서브는 감독 모드의 "선수 자율"과 같은 규칙으로 상대 선수가 알아서 넣어요.
 //    우리 팀은 그 서브를 리시브 시스템(rules.js)으로 받고, 그다음은 랠리(rally.js)로 이어져요.
 //  - 숫자는 전부 "임시값"이에요.
+//  - 이 파일은 계산만 해요. 점수판과 "상대 서브" 글자는 js/view/panels.js, js/view/draw.js 에 있어요.
 // =====================================================================
 
 const MATCH_RULES = {
@@ -86,33 +87,6 @@ function setPointTeam() {
     if (s[t] + 1 >= MATCH_RULES.SET_POINTS && s[t] + 1 - s[o] >= MATCH_RULES.WIN_BY) return t;
   }
   return null;
-}
-
-// ---------- 점수판 ----------
-const scoreEl = document.getElementById('scoreBoard');
-function renderScore() {
-  const m = match;
-  const s = m.score;
-  const serveBall = (t) => (m.serving === t && !m.over ? '<i class="sb-serve" title="서브권">🏐</i>' : '');
-  const sv = m.serving === 'our' ? game.our[m.rot.our[0]] : game.opp[m.rot.opp[0]];
-  let info;
-  if (m.over) {
-    info = `🏆 세트 끝! ${TEAM_NAME[m.over]} ${Math.max(s.our, s.opp)}:${Math.min(s.our, s.opp)} 승리`;
-  } else {
-    const sp = setPointTeam();
-    info = (m.coin ? `동전 던지기 → ${TEAM_NAME[m.serving]} 먼저 서브 · ` : '') +
-      `서브: ${TEAM_NAME[m.serving]} ${sv.num}번 ${escapeHtml(sv.name)}` +
-      (sp ? ` · <b class="sb-sp">${TEAM_NAME[sp]} 세트 포인트!</b>` : '') +
-      (s.our >= MATCH_RULES.SET_POINTS - 1 && s.our === s.opp ? ' · <b class="sb-sp">듀스</b>' : '');
-  }
-  scoreEl.innerHTML = `
-    <div class="sb-row">
-      <div class="sb-team our"><span class="sb-name">🔵 우리 팀</span>${serveBall('our')}<b class="sb-pts">${s.our}</b></div>
-      <div class="sb-mid">세트 ${m.sets.our}:${m.sets.opp}</div>
-      <div class="sb-team opp"><b class="sb-pts">${s.opp}</b>${serveBall('opp')}<span class="sb-name">상대 팀 🔴</span></div>
-    </div>
-    <p class="sb-info">${info}</p>`;
-  scoreEl.className = m.over ? 'over-' + m.over : '';
 }
 
 // ---------- 상대 서브 ----------
@@ -212,40 +186,16 @@ function startOppServe() {
   game.pending = pickOppServe();
   game.phase = 'oppServe';
   game.phaseStart = now();
-  setButton('...', true);
-  setHint(`상대 서브: ${game.pending.who} · ${game.pending.what}`);
-  renderCoach();
-  renderServePick();
+  ui.button('...', true);
+  ui.hint(`상대 서브: ${game.pending.who} · ${game.pending.what}`);
+  ui.coach();
+  ui.servePick();
 }
 function runOppServe() {
   game.shot = buildOppServe(game.pending);
   game.pending = null;
   game.phase = 'rally';
   game.phaseStart = now();
-}
-
-// 상대 서브 전: 누가 무슨 서브를 하는지 상대 코트 위에 보여줌
-function drawOppAnnounce() {
-  if (game.phase !== 'oppServe' || !game.pending) return;
-  const o = game.pending;
-  const W = canvas.width / dpr;
-  const bx = W * 0.08, bw = W * 0.84, by = sy(1.6), bh = scale * 3.2;
-  ctx.fillStyle = 'rgba(10,18,32,0.9)';
-  roundRect(bx, by, bw, bh, 14); ctx.fill();
-  ctx.strokeStyle = '#ff7a7a'; ctx.lineWidth = 3;
-  roundRect(bx, by, bw, bh, 14); ctx.stroke();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffc6c6';
-  ctx.font = `${scale * 0.5}px sans-serif`;
-  ctx.fillText(`🔴 상대 서브 · ${o.who}`, W / 2, by + bh * 0.28);
-  ctx.fillStyle = '#ff9f9f';
-  const text = `${o.what} ${o.stars}`;
-  let fs = scale * 0.8;
-  ctx.font = `800 ${fs}px sans-serif`;
-  const w = ctx.measureText(text).width;
-  if (w > bw - 20) { fs *= (bw - 20) / w; ctx.font = `800 ${fs}px sans-serif`; } // 상자보다 길면 글자를 줄여요
-  ctx.fillText(text, W / 2, by + bh * 0.68);
 }
 
 if (typeof module !== 'undefined') module.exports = { MATCH_RULES, START_ROT, rotateOnce, lineupOrder, frontRow, posOf };

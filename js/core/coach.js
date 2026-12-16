@@ -11,6 +11,7 @@
 //    (miss 확률 계산은 rules.js 의 autoTiming)
 //  - 숫자는 전부 "임시값"이에요. 밸런스는 나중에 여기서 고치면 됩니다.
 // =====================================================================
+//  - 이 파일은 계산만 해요. 선택 버튼과 코트 위 표시는 js/view/panels.js, js/view/draw.js 에 있어요.
 
 const COACH = {
   ANNOUNCE_TIME: 2,      // 선수 자율: 선수가 고른 서브를 글자로 보여주는 시간(초)
@@ -126,8 +127,8 @@ function startAutoServe() {
   };
   game.phase = 'announce';
   game.phaseStart = now();
-  setHint(`${game.announce.who} 선수가 고른 서브: ${game.announce.what}`);
-  renderCoach();
+  ui.hint(`${game.announce.who} 선수가 고른 서브: ${game.announce.what}`);
+  ui.coach();
 }
 
 function beginCoachServe() {
@@ -150,7 +151,7 @@ function coachAction(act, val) {
     else { o.detail[val] = true; (DETAIL_CLASH[val] || []).forEach((k) => delete o.detail[k]); }
   } else if (act === 'next') o.step = 5;
   else if (act === 'go') { beginCoachServe(); return; }
-  renderCoach();
+  ui.coach();
 }
 
 // 코트를 눌러서 ③ 고르기 (구역 / 목적타 대상 선수)
@@ -166,132 +167,3 @@ function coachTap(x, y) {
   }
 }
 
-// ---------- 화면: 선택 버튼 ----------
-const coachPanelEl = document.getElementById('coachPanel');
-const STEP_HINT = {
-  1: '① 서브를 선수에게 맡길까요, 감독이 지시할까요?',
-  2: '② 어떤 지시를 내릴까요?',
-  3: '③ 고르세요 (버튼이나 코트를 눌러도 돼요)',
-  4: '④ 세부 지시 (위험을 감수하는 선택, 안 골라도 돼요)',
-  5: '⑤ 서브 종류와 강도를 고르고 서브!',
-};
-
-function renderCoach() {
-  const coach = isCoach();
-  const o = game.order;
-  const ordering = coach && game.phase === 'aim';
-  coachPanelEl.hidden = !ordering;
-  // 선수 모드에서 쓰는 서브 종류/강도 버튼은 감독 모드에서는 ⑤ 단계에서만 보여요
-  // 상대 서브 차례(상대 서브 · 그 랠리 · 다음이 상대 서브인 결과 화면)에는 숨겨요 (js/match.js)
-  const oppTurn = game.phase === 'oppServe' || (game.phase === 'rally' && game.shot && game.shot.oppServe)
-    || (game.phase === 'result' && !nextIsOurs());
-  const showPick = !oppTurn && (!coach || (ordering && o.step === 5));
-  document.getElementById('servePick').hidden = !showPick;
-  document.getElementById('powerPick').hidden = !showPick;
-  document.getElementById('serveInfo').hidden = !showPick;
-  btn.hidden = coach && !(ordering && o.step === 5) && game.phase !== 'result';
-  if (!coach) return;
-  if (ordering && o.step === 5) setButton('서브 지시!', false);
-  if (!ordering) return;
-
-  const b = (act, val, text, on = false, small = '') =>
-    `<button class="pick${on ? ' on' : ''}" data-act="${act}" data-val="${val}">${small ? `<small>${small}</small>` : ''}${text}</button>`;
-  let path = '';
-  if (o.how === 'coach') {
-    const parts = ['감독 지시'];
-    if (o.kind) parts.push(o.kind === 'target' ? '목적타' : '구역 지정');
-    if (o.player != null) parts.push(`${game.opp[o.player].num}번 ${game.opp[o.player].name}`);
-    if (o.zone) parts.push(`${o.zone}번 구역`);
-    if (o.step === 5) {
-      const ds = DETAILS.filter((d) => o.detail[d.id]).map((d) => d.name);
-      parts.push(ds.length ? ds.join(', ') : '세부 지시 없음');
-    }
-    path = `<p class="coach-path">${parts.join(' › ')} <button class="link" data-act="restart">처음부터</button></p>`;
-  }
-  let rows = '';
-  if (o.step === 1) {
-    rows = `<div class="pick-row">${b('auto', '', '선수 자율', false, '선수가 알아서')}${b('coach', '', '감독 지시', false, '내가 정함')}</div>`;
-  } else if (o.step === 2) {
-    rows = `<div class="pick-row">${b('kind', 'target', '목적타 지시', false, '선수 노리기')}${b('kind', 'zone', '구역 지정', false, '9구역')}</div>`;
-  } else if (o.step === 3 && o.kind === 'target') {
-    rows = `<div class="pick-grid three">${game.opp.map((r, i) => b('player', i, r.name, false, r.num + '번')).join('')}</div>`;
-  } else if (o.step === 3) {
-    rows = `<div class="pick-grid three">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((z) => b('zone', z, z + '번', false,
-      z <= 3 ? '네트 쪽' : z <= 6 ? '가운데' : '뒷라인 쪽')).join('')}</div>`;
-  } else if (o.step === 4) {
-    rows = `<div class="pick-grid two">${DETAILS.map((d) => b('detail', d.id, d.name, !!o.detail[d.id], d.tip)).join('')}</div>
-      <div class="pick-row">${b('next', '', Object.keys(o.detail).length ? '다음 ▶' : '세부 지시 없이 다음 ▶')}</div>`;
-  }
-  coachPanelEl.innerHTML = path + rows;
-  setHint(STEP_HINT[o.step]);
-}
-
-coachPanelEl.addEventListener('click', (ev) => {
-  const el = ev.target.closest('[data-act]');
-  if (el) coachAction(el.dataset.act, el.dataset.val);
-});
-
-// ---------- 화면: 코트 위 표시 ----------
-function drawCoachOverlay() {
-  const o = game.order;
-  if (game.phase === 'aim' && o.how === 'coach') {
-    // 9구역 (구역 지정을 골랐을 때)
-    if (o.kind === 'zone') {
-      for (let z = 1; z <= 9; z++) {
-        const r = zoneRect(z);
-        const on = o.zone === z;
-        ctx.fillStyle = on ? 'rgba(255,210,63,0.35)' : 'rgba(255,255,255,0.06)';
-        ctx.fillRect(sx(r.x0), sy(r.y0), 3 * scale, 3 * scale);
-        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([4, 4]);
-        ctx.strokeRect(sx(r.x0), sy(r.y0), 3 * scale, 3 * scale);
-        ctx.setLineDash([]);
-        ctx.globalAlpha = on ? 1 : 0.7;
-        ctx.fillStyle = on ? '#ffd23f' : '#ffffff';
-        ctx.font = `800 ${scale * 0.9}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(z, sx(r.x0 + 1.5), sy(r.y0 + 1.5));
-        ctx.globalAlpha = 1;
-      }
-    }
-    // 목적타 대상 선수
-    if (o.kind === 'target') {
-      const list = o.player != null ? [o.player] : game.opp.map((_, i) => i);
-      list.forEach((i) => {
-        const p = game.opp[i];
-        ctx.strokeStyle = '#ffd23f';
-        ctx.lineWidth = o.player != null ? 3 : 1.5;
-        ctx.globalAlpha = o.player != null ? 1 : 0.6;
-        ctx.setLineDash([5, 4]);
-        circle(p.x, p.y, COACH.TARGET_NEAR, false);
-        ctx.setLineDash([]);
-        ctx.globalAlpha = 1;
-      });
-    }
-  }
-}
-
-// 선수 자율: 선수가 고른 서브를 2초 동안 크게 보여줌
-function drawAnnounce() {
-  if (game.phase !== 'announce' || !game.announce) return;
-  const W = canvas.width / dpr;
-  const bx = W * 0.08, bw = W * 0.84, by = sy(11.2), bh = scale * 3.6;
-  ctx.fillStyle = 'rgba(10,18,32,0.9)';
-  roundRect(bx, by, bw, bh, 14); ctx.fill();
-  ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3;
-  roundRect(bx, by, bw, bh, 14); ctx.stroke();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#9fb0c8';
-  ctx.font = `${scale * 0.5}px sans-serif`;
-  ctx.fillText(`선수 자율 · ${game.announce.who}`, W / 2, by + bh * 0.25);
-  ctx.fillStyle = '#ffd23f';
-  ctx.font = `800 ${scale * 0.85}px sans-serif`;
-  ctx.fillText(game.announce.what, W / 2, by + bh * 0.55);
-  ctx.fillStyle = '#eef3fa';
-  ctx.font = `${scale * 0.45}px sans-serif`;
-  const left = Math.max(0, COACH.ANNOUNCE_TIME - (now() - game.phaseStart));
-  ctx.fillText(`서브로 갈게요! (${left.toFixed(1)}초)`, W / 2, by + bh * 0.82);
-}
