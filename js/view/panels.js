@@ -90,8 +90,10 @@ function pointLines(add) {
   const team = pt.winner;
   const nextSv = team === 'our' ? game.our[match.rot.our[0]] : game.opp[match.rot.opp[0]];
   add(`📋 점수 🔵 ${sc.our} : ${sc.opp} 🔴`, '#ffd23f', true);
-  if (pt.over) {
-    add(`🏆 세트 끝! ${TEAM_NAME[pt.over]} 승리`, pt.over === 'our' ? '#7fb8ff' : '#ff7a7a', true);
+  if (pt.matchOver) {
+    add(`🏆 경기 끝! ${TEAM_NAME[pt.matchOver]} 세트 ${setLine()} 승리`, pt.matchOver === 'our' ? '#7fb8ff' : '#ff7a7a', true);
+  } else if (pt.over) {
+    add(`🏁 ${match.setNo}세트 끝! ${TEAM_NAME[pt.over]} 승리 (세트 ${match.sets.our}:${match.sets.opp})`, pt.over === 'our' ? '#7fb8ff' : '#ff7a7a', true);
   } else if (pt.sideOut) {
     add(`🔄 사이드아웃! ${TEAM_NAME[team]}이 서브권을 가져오고 한 칸 로테이션 → 새 서버 ${nextSv.num}번 ${nextSv.name}`, '#eef3fa');
   } else {
@@ -101,28 +103,37 @@ function pointLines(add) {
 
 // ---------- 점수판 ----------
 const scoreEl = document.getElementById('scoreBoard');
+// 이긴 팀 기준 세트 점수 (예: 3:1)
+const setLine = () => {
+  const s = match.sets, w = match.matchOver || (s.our >= s.opp ? 'our' : 'opp');
+  return `${s[w]}:${s[otherTeam(w)]}`;
+};
 function renderScore() {
   const m = match;
   const s = m.score;
   const serveBall = (t) => (m.serving === t && !m.over ? '<i class="sb-serve" title="서브권">🏐</i>' : '');
   const sv = m.serving === 'our' ? game.our[m.rot.our[0]] : game.opp[m.rot.opp[0]];
   let info;
-  if (m.over) {
-    info = `🏆 세트 끝! ${TEAM_NAME[m.over]} ${Math.max(s.our, s.opp)}:${Math.min(s.our, s.opp)} 승리`;
+  if (m.matchOver) {
+    info = `🏆 경기 끝! ${TEAM_NAME[m.matchOver]} 세트 ${setLine()} 승리`;
+  } else if (m.over) {
+    info = `🏁 ${m.setNo}세트 끝! ${TEAM_NAME[m.over]} ${Math.max(s.our, s.opp)}:${Math.min(s.our, s.opp)} 승리`;
   } else {
     const sp = setPointTeam();
     info = (m.coin ? `동전 던지기 → ${TEAM_NAME[m.serving]} 먼저 서브 · ` : '') +
       `서브: ${TEAM_NAME[m.serving]} ${sv.num}번 ${escapeHtml(sv.name)}` +
-      (sp ? ` · <b class="sb-sp">${TEAM_NAME[sp]} 세트 포인트!</b>` : '') +
-      (s.our >= MATCH_RULES.SET_POINTS - 1 && s.our === s.opp ? ' · <b class="sb-sp">듀스</b>' : '');
+      (sp ? ` · <b class="sb-sp">${TEAM_NAME[sp]} ${isMatchPoint(sp) ? '매치' : '세트'} 포인트!</b>` : '') +
+      (s.our >= setTarget() - 1 && s.our === s.opp ? ' · <b class="sb-sp">듀스</b>' : '');
   }
+  const past = m.history.map((h, i) => `<span class="${h.our > h.opp ? 'w-our' : 'w-opp'}">${i + 1}세트 ${h.our}:${h.opp}</span>`).join('');
   scoreEl.innerHTML = `
     <div class="sb-row">
       <div class="sb-team our"><span class="sb-name">🔵 우리 팀</span>${serveBall('our')}<b class="sb-pts">${s.our}</b></div>
-      <div class="sb-mid">세트 ${m.sets.our}:${m.sets.opp}</div>
+      <div class="sb-mid"><b>${m.setNo}세트</b>${m.setNo >= MATCH_RULES.MAX_SETS ? ' (15점)' : ''}<br>세트 ${m.sets.our}:${m.sets.opp}</div>
       <div class="sb-team opp"><b class="sb-pts">${s.opp}</b>${serveBall('opp')}<span class="sb-name">상대 팀 🔴</span></div>
     </div>
-    <p class="sb-info">${info}</p>`;
+    <p class="sb-info">${info}</p>
+    ${past ? `<p class="sb-sets">${past}</p>` : ''}`;
   scoreEl.className = m.over ? 'over-' + m.over : '';
 }
 

@@ -1,10 +1,13 @@
 // =====================================================================
-//  경기 파일 (한 세트: 점수 · 서브권 · 로테이션 · 상대 서브)
+//  경기 파일 (경기: 세트 · 점수 · 서브권 · 로테이션 · 상대 서브)
+//  - 경기: 5세트 중 3세트를 먼저 이긴 팀이 승리 (실제 V-리그 규칙).
 //  - 랠리 포인트: 랠리를 이긴 팀이 1점.
 //  - 서브권이 없던 팀(리시브한 팀)이 랠리를 이기면 "사이드아웃":
 //    서브권을 가져오고, 시계 방향으로 한 칸 로테이션해요.
 //    서브권이 있던 팀이 이기면 같은 선수가 한 번 더 서브해요.
 //  - 세트: 25점을 먼저 내고 2점 차 이상이면 끝 (24:24 부터는 2점 차가 날 때까지).
+//    5세트(마지막 세트)만 15점 (14:14 부터는 2점 차가 날 때까지).
+//  - 첫 서브: 1세트와 5세트는 동전 던지기, 2~4세트는 지난 세트에 먼저 리시브한 팀이 먼저 서브.
 //  - 로테이션 자리 (팀이 네트를 보는 기준, 번호는 배구 공식 자리 번호)
 //        네트
 //      4  3  2      4 = 레프트 앞, 3 = 가운데 앞, 2 = 라이트 앞
@@ -18,6 +21,9 @@
 
 const MATCH_RULES = {
   SET_POINTS: 25,     // 세트를 끝내는 점수
+  LAST_SET_POINTS: 15, // 마지막 세트(5세트)를 끝내는 점수
+  SETS_TO_WIN: 3,     // 이만큼 세트를 먼저 이기면 경기 승리
+  MAX_SETS: 5,        // 경기는 최대 5세트
   WIN_BY: 2,          // 이만큼 앞서야 세트가 끝나요
   OPP_ANNOUNCE: 1.6,  // 상대 서브 전에 누가 무슨 서브를 하는지 보여주는 시간(초)
   AUTO_NEXT: 3,       // "자동 진행"을 켜면 결과를 이만큼(초) 보여준 뒤 다음 랠리
@@ -36,15 +42,21 @@ const lineupOrder = (rot) => [rot[0], rot[5], rot[4], rot[1], rot[2], rot[3]];
 const frontRow = (rot) => [rot[1], rot[2], rot[3]];
 const posOf = (rot, i) => rot.indexOf(i) + 1; // 선수 i 의 자리 번호 (1~6)
 
+// 새 세트. prev = 방금 끝난 세트의 경기 상태 (없거나 경기가 끝났으면 새 경기 1세트)
 function newMatch(prev) {
-  // 첫 서브: 처음엔 동전 던지기, 다음 세트부터는 지난 세트에 먼저 리시브한 팀이 먼저 서브
-  const first = prev && prev.first ? otherTeam(prev.first) : (Math.random() < 0.5 ? 'our' : 'opp');
+  const cont = !!(prev && !prev.matchOver); // 같은 경기의 다음 세트인지
+  const setNo = cont ? prev.setNo + 1 : 1;
+  const coin = !cont || setNo === MATCH_RULES.MAX_SETS; // 1세트와 5세트는 동전 던지기
+  const first = coin ? (Math.random() < 0.5 ? 'our' : 'opp') : otherTeam(prev.first);
   return {
+    setNo,               // 지금 몇 세트인지 (1~5)
     score: { our: 0, opp: 0 },
-    serving: first, first, coin: !prev,
+    serving: first, first, coin,
     rot: { our: START_ROT.slice(), opp: START_ROT.slice() },
     over: null,          // 세트가 끝나면 이긴 팀
-    sets: prev ? { ...prev.sets } : { our: 0, opp: 0 }, // 지금까지 이긴 세트 수
+    matchOver: null,     // 경기가 끝나면 이긴 팀
+    sets: cont ? { ...prev.sets } : { our: 0, opp: 0 },  // 지금까지 이긴 세트 수
+    history: cont ? prev.history.slice() : [],           // 끝난 세트 점수 [{ our, opp }, ...]
     flow: [],            // 점수 흐름 (득점한 팀 차례대로)
   };
 }
@@ -53,6 +65,13 @@ function loadMatch() {
   const okRot = (r) => Array.isArray(r) && r.length === 6 && [0, 1, 2, 3, 4, 5].every((i) => r.includes(i));
   if (!m || !m.score || !okRot(m.rot && m.rot.our) || !okRot(m.rot && m.rot.opp)) return newMatch(null);
   m.flow ||= []; m.sets ||= { our: 0, opp: 0 };
+  if (!m.setNo) { // 5세트 경기가 생기기 전에 저장된 점수: 이긴 세트 수는 버리고 1세트로
+    m.sets = { our: 0, opp: 0 };
+    if (m.over) m.sets[m.over] = 1;
+    m.setNo = 1;
+  }
+  m.history ||= [];
+  m.matchOver ||= null;
   return m;
 }
 const saveMatch = () => save('vb_match_v1', match);
@@ -71,23 +90,30 @@ function applyPoint(winner) {
   }
   m.coin = false;
   const s = m.score;
-  if (Math.max(s.our, s.opp) >= MATCH_RULES.SET_POINTS && Math.abs(s.our - s.opp) >= MATCH_RULES.WIN_BY) {
+  if (Math.max(s.our, s.opp) >= setTarget(m) && Math.abs(s.our - s.opp) >= MATCH_RULES.WIN_BY) {
     m.over = s.our > s.opp ? 'our' : 'opp';
     m.sets[m.over]++;
+    m.history.push({ our: s.our, opp: s.opp });
+    if (m.sets[m.over] >= MATCH_RULES.SETS_TO_WIN) m.matchOver = m.over;
   }
   saveMatch();
-  return { winner, sideOut, over: m.over };
+  return { winner, sideOut, over: m.over, matchOver: m.matchOver };
 }
+
+// 이번 세트를 끝내는 점수 (5세트만 15점)
+const setTarget = (m = match) => (m.setNo >= MATCH_RULES.MAX_SETS ? MATCH_RULES.LAST_SET_POINTS : MATCH_RULES.SET_POINTS);
 
 // 세트 포인트인 팀 (한 점만 더 내면 세트가 끝나는 팀)
 function setPointTeam() {
-  const s = match.score;
+  const s = match.score, goal = setTarget();
   for (const t of ['our', 'opp']) {
     const o = otherTeam(t);
-    if (s[t] + 1 >= MATCH_RULES.SET_POINTS && s[t] + 1 - s[o] >= MATCH_RULES.WIN_BY) return t;
+    if (s[t] + 1 >= goal && s[t] + 1 - s[o] >= MATCH_RULES.WIN_BY) return t;
   }
   return null;
 }
+// 세트 포인트가 곧 매치 포인트인지 (그 세트를 이기면 경기도 이기는지)
+const isMatchPoint = (t) => match.sets[t] + 1 >= MATCH_RULES.SETS_TO_WIN;
 
 // ---------- 상대 서브 ----------
 //  계산은 "받는 팀(우리 팀) 기준 좌표"로 해요: 우리 코트가 위쪽(y 0~9), 서버는 SERVER_SPOT.
@@ -198,4 +224,4 @@ function runOppServe() {
   game.phaseStart = now();
 }
 
-if (typeof module !== 'undefined') module.exports = { MATCH_RULES, START_ROT, rotateOnce, lineupOrder, frontRow, posOf };
+if (typeof module !== 'undefined') module.exports = { MATCH_RULES, START_ROT, newMatch, setTarget, rotateOnce, lineupOrder, frontRow, posOf };

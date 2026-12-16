@@ -431,14 +431,24 @@ function endPoint() {
   ui.score();
   ui.result();
   const ours = nextIsOurs();
-  ui.button(match.over ? '새 세트 시작' : ours ? '다음 랠리 (우리 서브)' : '다음 랠리 (상대 서브)', false);
+  ui.button(nextLabel(), false);
   ui.coach();
   ui.servePick();
-  ui.hint(match.over ? '세트가 끝났어요! 버튼을 누르면 새 세트를 시작해요'
+  ui.hint(match.over ? overHint()
     : !ours ? '다음은 상대 서브예요: 버튼이나 코트를 누르세요'
     : isCoach() ? '다음은 우리 서브: 버튼이나 코트를 누르세요'
     : '다음은 우리 서브: 버튼을 누르거나 상대 코트를 바로 눌러 조준하세요');
 }
+
+// 결과 화면 버튼 글자와 안내 (세트·경기가 끝났을 때)
+function nextLabel() {
+  if (match.matchOver) return '새 경기 시작';
+  if (match.over) return `${match.setNo + 1}세트 시작`;
+  return nextIsOurs() ? '다음 랠리 (우리 서브)' : '다음 랠리 (상대 서브)';
+}
+const overHint = () => (match.matchOver
+  ? '경기가 끝났어요! 버튼을 누르면 새 경기(1세트)를 시작해요'
+  : `${match.setNo}세트가 끝났어요! 버튼을 누르면 ${match.setNo + 1}세트를 시작해요`);
 
 // 다음 서브가 우리 서브인지 (세트가 끝났으면 아니에요)
 const nextIsOurs = () => !match.over && match.serving === 'our';
@@ -480,8 +490,8 @@ function nextServe() {
   if (match.over) { // 세트가 끝난 상태로 불러왔을 때
     game.phase = 'result';
     ui.coach();
-    ui.button('새 세트 시작', false);
-    ui.hint('세트가 끝났어요! 버튼을 누르면 새 세트를 시작해요');
+    ui.button(nextLabel(), false);
+    ui.hint(overHint());
     return;
   }
   if (match.serving === 'opp') { startOppServe(); return; }
@@ -615,10 +625,21 @@ function setAutoNext(on) {
   save('vb_autonext_v1', game.autoNext);
   if (game.phase === 'result') game.phaseStart = now();
 }
+// 지금 세트를 0:0 부터 다시 (이미 끝난 세트였다면 그 세트 결과는 지워요)
 function resetSet() {
   if (!canChangeMode()) return;
-  const sets = match.sets;
-  Object.assign(match, newMatch(null), { sets }); // 이긴 세트 수는 그대로
+  const m = match;
+  if (m.over) { m.sets[m.over]--; m.history.pop(); }
+  const fresh = newMatch(null); // 1세트·5세트는 동전 던지기를 다시 해요
+  if (m.setNo > 1 && m.setNo < MATCH_RULES.MAX_SETS) { fresh.serving = fresh.first = m.first; fresh.coin = false; }
+  Object.assign(match, fresh, { setNo: m.setNo, sets: { ...m.sets }, history: m.history.slice() });
+  saveMatch();
+  nextServe();
+}
+// 경기를 1세트 0:0 부터 다시
+function resetMatch() {
+  if (!canChangeMode()) return;
+  Object.assign(match, newMatch(null));
   saveMatch();
   nextServe();
 }

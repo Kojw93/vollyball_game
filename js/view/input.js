@@ -96,7 +96,7 @@ playSelectEl.addEventListener('change', () => {
   playSelectEl.blur();
 });
 
-// ---------- 자동 진행 / 세트 처음부터 ----------
+// ---------- 자동 진행 / 세트·경기 처음부터 ----------
 const autoNextEl = document.getElementById('autoNext');
 autoNextEl.checked = game.autoNext;
 autoNextEl.addEventListener('change', () => {
@@ -107,4 +107,9 @@ document.getElementById('resetSet').addEventListener('click', () => {
   if (!canChangeMode()) return; // 서브·랠리 중에는 못 바꿈
   if (!confirm('이번 세트를 0:0 부터 다시 시작할까요?')) return;
   resetSet();
+});
+document.getElementById('resetMatch').addEventListener('click', () => {
+  if (!canChangeMode()) return;
+  if (!confirm('경기를 1세트 0:0 부터 다시 시작할까요?')) return;
+  resetMatch();
 });

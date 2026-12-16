@@ -86,7 +86,7 @@ js/core/            ── 계산 (화면을 몰라요) ──
   tosses.js         토스
   attacks.js        공격
   rally.js          랠리 (블록, 수비, 반격) 계산과 숫자
-  match.js          한 세트 (점수, 로테이션, 상대 서브)
+  match.js          경기 (5세트 3선승, 점수, 로테이션, 상대 서브)
   coach.js          감독 모드 지시 (9구역, 세부 지시, 선수 자율)
   players.js        기본 선수 명단
   storage.js        저장 / 불러오기 (지금은 브라우저 저장소)
