@@ -2,6 +2,7 @@
 //  화면 없이 경기 돌려보기 (계산 코드 js/core/ 만 사용)
 //  - 그리기·버튼 코드 없이도 게임이 끝까지 돌아가는지 확인하고,
 //    나중에 밸런스(숫자)를 바꿨을 때 결과가 어떻게 달라지는지 빠르게 볼 수 있어요.
+//  - 경기는 5세트 3선승이라, 세트 수를 넉넉히 주면 경기가 끝나고 새 경기가 이어서 시작돼요.
 //  - 우리 서브는 감독 모드 "선수 자율", 상대 서브는 원래대로 상대가 알아서.
 //  사용법:  node tools/simulate.js [세트 수] [시드]   (한 세트에 10초쯤 걸려요)
 //    예)    node tools/simulate.js 5        → 5세트
@@ -42,7 +43,8 @@ const lastRally = run(`() => {
   if (tl) { team = tl.win ? tl.win.team : null; why = tl.win ? tl.win.reason : '랠리 중단'; }
   else if (s.outcome) { team = 'opp'; why = '우리 팀 서브 범실 (' + (s.outcome === 'out' ? '아웃' : '네트') + ')'; }
   else { team = 'our'; why = '우리 팀 서브 에이스'; }
-  return { team, why, attacks: tl ? tl.attacks : 0, over: match.over, score: { ...match.score }, sets: { ...match.sets } };
+  return { team, why, attacks: tl ? tl.attacks : 0, over: match.over, matchOver: match.matchOver, setNo: match.setNo,
+    score: { ...match.score }, sets: { ...match.sets } };
 }`);
 
 const reasons = {};
@@ -58,7 +60,8 @@ while (setsDone < SETS) {
     reasons[key] = (reasons[key] || 0) + 1;
     if (r.over) {
       setsDone++;
-      console.log(`세트 ${setsDone}: 우리 ${r.score.our} : ${r.score.opp} 상대  (세트 ${r.sets.our}:${r.sets.opp})`);
+      console.log(`${r.setNo}세트: 우리 ${r.score.our} : ${r.score.opp} 상대  (세트 ${r.sets.our}:${r.sets.opp})`);
+      if (r.matchOver) console.log(`  → 경기 끝! ${r.matchOver === 'our' ? '우리 팀' : '상대 팀'} 승리 (${r.sets.our}:${r.sets.opp})\n`);
     }
     next();
     phase = run('game.phase');
