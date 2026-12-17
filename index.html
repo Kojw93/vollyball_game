@@ -26,6 +26,7 @@
     <button data-tab="game" class="on">🏐<span>경기</span></button>
     <button data-tab="squad">👥<span>선수단</span><i class="badge" hidden></i></button>
     <button data-tab="team">🏆<span>팀</span></button>
+    <button data-tab="league">🗓️<span>리그</span></button>
     <button data-tab="serve">🎯<span>서브</span></button>
     <button data-tab="rec">📊<span>기록</span></button>
     <button data-tab="stat">⚙️<span>능력치</span></button>
@@ -119,13 +120,20 @@
       </section>
     </div>
 
+    <div class="tab-page" data-page="league" hidden>
+      <section id="league" class="panel">
+        <h2>정규리그</h2>
+        <div id="leagueBody"></div>
+      </section>
+    </div>
+
     <div class="tab-page" data-page="rec" hidden>
       <section id="records" class="panel">
         <h2>선수별 기록</h2>
         <div class="rec-pick">
           <button class="small" data-recview="now">이번 경기</button>
           <button class="small" data-recview="last">지난 경기</button>
-          <button class="small" data-recview="career">누적</button>
+          <button class="small" data-recview="season">시즌</button>
         </div>
         <div id="recBody"></div>
         <details class="rec-help">
@@ -141,10 +149,9 @@
             <li><b>리시브</b>: 정확 = #, 실패 = 범실(=)과 넘어감(/), 나머지는 시도에만. 효율 = (정확 − 실패) ÷ 시도 (KOVO와 같은 식)</li>
             <li><b>범실</b> = 공격 범실 + 서브 범실 + 토스 연결 실패</li>
             <li>👑 <b>트리플크라운</b> = 한 경기에서 후위 공격 성공·블로킹 득점·서브 에이스가 각각 3개 이상</li>
-            <li><b>누적</b> = 이 브라우저에서 끝까지 한 경기를 모두 더한 것이에요. 새 경기를 시작할 때 더해져요.</li>
+            <li><b>시즌</b> = 지금 리그 시즌에서 끝난 모든 경기(우리 경기 + CPU가 계산한 경기)를 더한 기록이에요. 경기 메뉴에서 한 연습 경기는 안 들어가요.</li>
           </ul>
         </details>
-        <button id="clearCareer" class="small">누적 기록 지우기</button>
       </section>
     </div>
 
@@ -169,7 +176,7 @@
         <h2>하는 방법</h2>
         <h3>메뉴</h3>
         <ol>
-          <li>위쪽 메뉴로 화면을 바꿔요: <b>경기</b>(코트·점수) · <b>선수단</b>(교체·리베로·체력·작전타임) · <b>팀</b>(팀 고르기) · <b>서브</b>(스킬 트리·기록) · <b>기록</b>(선수별 KOVO식 기록: 이번 경기·지난 경기·누적) · <b>능력치</b>(선수 능력치 바꾸기) · <b>도움말</b>.</li>
+          <li>위쪽 메뉴로 화면을 바꿔요: <b>경기</b>(코트·점수) · <b>선수단</b>(교체·리베로·체력·작전타임) · <b>팀</b>(팀 고르기) · <b>리그</b>(정규리그: 우리 팀을 고르거나 CPU끼리. 순위표·일정·경기별 기록. 우리 경기는 경기 메뉴에서 하고, 리그 경기 중에는 팀을 못 바꿔요) · <b>서브</b>(스킬 트리·기록) · <b>기록</b>(선수별 KOVO식 기록: 이번 경기·지난 경기·시즌) · <b>능력치</b>(선수 능력치 바꾸기) · <b>도움말</b>.</li>
           <li>리베로를 꼭 빼야 할 때는 경기 화면에도 알림이 뜨고, 선수단 메뉴에 빨간 점이 생겨요.</li>
           <li>코트에 보일 원·범위는 경기 화면 아래 <b>코트에 보일 것</b>을 열어서 골라요.</li>
         </ol>
@@ -255,12 +262,14 @@
   <script src="js/core/teams.js"></script>
   <script src="js/core/squad.js"></script>
   <script src="js/core/stats.js"></script>
+  <script src="js/core/league.js"></script>
   <script src="js/core/scene.js"></script>
   <script src="js/core/game.js"></script>
   <!-- 화면 (그리기, 글자·버튼, 누르기): 그래픽을 바꿀 때는 이쪽만 -->
   <script src="js/view/draw.js"></script>
   <script src="js/view/panels.js"></script>
   <script src="js/view/input.js"></script>
+  <script src="js/view/league.js"></script>
   <!-- 시작 -->
   <script src="js/main.js"></script>
 </body>

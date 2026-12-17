@@ -2,7 +2,7 @@
 //  선수별 기록 파일 (KOVO 기록지처럼, 계산만 해요. 화면은 js/view/panels.js)
 //  - 랠리가 끝날 때마다 그 랠리의 사건(js/core/rally.js 의 tl.ev)을 선수별 숫자로 더해요.
 //  - 이번 경기 기록(match.box)은 경기 저장(vb_match_v1)과 같이 저장돼요.
-//  - 누적 기록 = 이 브라우저에서 끝까지 한 경기를 모두 더한 것 (팀별·등번호별). 새 경기를 시작할 때 더해요.
+//  - 시즌 기록 = 지금 리그 시즌에서 끝난 모든 경기(우리 경기 + CPU 경기)를 팀별·선수별로 더한 것 (js/core/league.js seasonStats)
 //  - 숫자 기준 (임시, 아래 STAT_RULES 에서 바꿀 수 있어요)
 //    리시브 정확 = # (KOVO: 세터 자리 1m 안), 실패 = = 범실과 / 넘어감 (KOVO: 2단으로 연결 못 함), 나머지는 시도만
 //    리시브 효율 = (정확 − 실패) ÷ 시도 × 100 (KOVO와 같은 식)
@@ -107,9 +107,7 @@ function recordRally(shot) {
   }
 }
 
-// ---------- 누적 기록 ----------
-//  { 팀 id: { 등번호: 기록 줄 (sets 는 뛴 세트 수 숫자) , ... }, games: { 팀 id: 경기 수 } }
-let careerStats = load('vb_pstats_v1', {});
+// 기록 줄 더하기 (to 에 from 을 더해요. sets 는 뛴 세트 수 숫자로)
 function addLine(to, from) {
   for (const [k, v] of Object.entries(from)) {
     if (k === 'num' || k === 'name' || k === 'pos') to[k] = v;
@@ -119,23 +117,10 @@ function addLine(to, from) {
   }
   return to;
 }
-// 끝난 경기를 누적에 더하기 (새 경기를 시작할 때 불러요. 끝까지 한 경기만)
-function mergeCareer(box) {
-  if (!box) return;
-  for (const side of ['our', 'opp']) {
-    const id = box.teams[side];
-    const team = (careerStats[id] ||= { games: 0, p: {} });
-    team.games++;
-    for (const [num, L] of Object.entries(box.p[side])) team.p[num] = addLine(team.p[num] || {}, L);
-  }
-  save('vb_pstats_v1', careerStats);
-}
-function clearCareer() { careerStats = {}; save('vb_pstats_v1', careerStats); }
 // 지난 경기 기록 (새 경기를 시작하면 이번 경기가 여기로)
 let lastBox = load('vb_lastbox_v1', null);
 function closeBox(m) {
   if (!m.box) return;
-  mergeCareer(m.box);
   lastBox = { ...m.box, sets: { ...m.sets }, history: m.history.slice(), winner: m.matchOver };
   save('vb_lastbox_v1', lastBox);
 }
@@ -165,3 +150,29 @@ function statTable(lines) {
 const tripleCrown = (L) => L.t.back.k >= STAT_RULES.TRIPLE && L.blk >= STAT_RULES.TRIPLE && L.ace >= STAT_RULES.TRIPLE;
 
 if (typeof module !== 'undefined') module.exports = { STAT_RULES, ATK_TYPES, statTable, tripleCrown, emptyLine };
+
+// ---------- 짧게 저장하기 (리그 경기별 기록) ----------
+//  선수 한 줄 = [등번호, 뛴 세트 수, 숫자들..., 공격 종류별 시도·성공...] 이름·포지션은 팀 명단에서 다시 찾아요
+const PACK_KEYS = ['sv', 'ace', 'svE', 'atk', 'kill', 'atkE', 'atkB', 'blkA', 'blk', 'blkE', 'digA', 'dig', 'setA', 'set', 'setE', 'rec', 'recOk', 'recE'];
+function packBox(box) {
+  const side = (lines) => Object.values(lines).map((L) => [L.num, L.sets.length, ...PACK_KEYS.map((k) => L[k]),
+    ...ATK_TYPES.flatMap(([k]) => [L.t[k].a, L.t[k].k])]);
+  return { teams: { ...box.teams }, p: { our: side(box.p.our), opp: side(box.p.opp) } };
+}
+const rosterCache = {};
+function unpackBox(pk) {
+  const side = (rows, id) => {
+    const roster = (rosterCache[id] ||= buildTeam(id).roster);
+    const out = {};
+    for (const row of rows) {
+      const p = roster.find((r) => r.num === row[0]) || { num: row[0], name: '?', pos: '' };
+      const L = emptyLine(p);
+      L.sets = row[1];
+      PACK_KEYS.forEach((k, j) => { L[k] = row[2 + j]; });
+      ATK_TYPES.forEach(([k], j) => { L.t[k] = { a: row[2 + PACK_KEYS.length + j * 2], k: row[3 + PACK_KEYS.length + j * 2] }; });
+      out[p.num] = L;
+    }
+    return out;
+  };
+  return { teams: { ...pk.teams }, p: { our: side(pk.p.our, pk.teams.our), opp: side(pk.p.opp, pk.teams.opp) } };
+}

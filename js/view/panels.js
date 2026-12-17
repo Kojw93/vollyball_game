@@ -109,6 +109,16 @@ const setLine = () => {
   const s = match.sets, w = match.matchOver || (s.our >= s.opp ? 'our' : 'opp');
   return `${s[w]}:${s[otherTeam(w)]}`;
 };
+// 리그 경기면 점수판에 몇 라운드 경기인지
+function leagueLine() {
+  const p = leaguePending();
+  if (!p) {
+    if (match.leagueDone) return '<p class="sb-league">🗓️ 리그 경기 끝 (결과가 리그에 들어갔어요)</p>';
+    return season && season.my ? '<p class="sb-league practice">연습 경기 · 리그 기록에 안 들어가요</p>' : '';
+  }
+  const d = season.days[p.day];
+  return `<p class="sb-league">🗓️ 리그 ${d.round}라운드 ${dayInRound(season, p.day)}번째 경기일</p>`;
+}
 function renderScore() {
   const m = match;
   const s = m.score;
@@ -133,7 +143,7 @@ function renderScore() {
       <div class="sb-mid"><b>${m.setNo}세트</b>${m.setNo >= MATCH_RULES.MAX_SETS ? ' (15점)' : ''}<br>세트 ${m.sets.our}:${m.sets.opp}</div>
       <div class="sb-team opp"><b class="sb-pts">${s.opp}</b>${serveBall('opp')}<span class="sb-name">${escapeHtml(TEAM_NAME.opp)} 🔴</span></div>
     </div>
-    <p class="sb-info">${info}</p>
+    ${leagueLine()}<p class="sb-info">${info}</p>
     ${past ? `<p class="sb-sets">${past}</p>` : ''}`;
   scoreEl.className = m.over ? 'over-' + m.over : '';
 }
@@ -474,7 +484,7 @@ function renderTeams() {
   if (!teamEl) return;
   const choices = teamChoices();
   const pick = (team) => `<label class="tm-pick">${team === 'our' ? '🔵 우리 팀' : '🔴 상대 팀'}
-    <select data-team="${team}">
+    <select data-team="${team}" ${teamLocked() ? 'disabled' : ''}>
       ${choices.map((c) => `<option value="${c.id}" ${game.teams[team] === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
     </select></label>`;
   // 팀 정보: 정식 이름, 감독, 포지션별 인원
@@ -482,7 +492,7 @@ function renderTeams() {
     const t = teamInfo(game.teams[team]);
     const r = game.roster[team];
     const cnt = Object.keys(POS_LABEL).map((pos) => `${POS_SHORT[pos]} ${r.filter((p) => p.pos === pos).length}`).join(' · ');
-    return `<li><b>${escapeHtml(t.full)}</b>${t.coach ? ` · 감독 ${escapeHtml(t.coach)}` : ''} · ${r.length}명 (${cnt})</li>`;
+    return `${teamLocked() && team === 'our' ? '<li class="bad">🗓️ 리그 경기 중이라 팀을 바꿀 수 없어요</li>' : ''}<li><b>${escapeHtml(t.full)}</b>${t.coach ? ` · 감독 ${escapeHtml(t.coach)}` : ''} · ${r.length}명 (${cnt})</li>`;
   };
   teamEl.innerHTML = `<div class="tm-row">${pick('our')}${pick('opp')}</div>
     <ul class="tm-info">${info('our')}${info('opp')}</ul>
@@ -499,17 +509,20 @@ function showTab(name) {
   save('vb_tab_v1', name);
   document.querySelectorAll('.tab-page').forEach((el) => { el.hidden = el.dataset.page !== name; });
   document.querySelectorAll('#tabs [data-tab]').forEach((el) => el.classList.toggle('on', el.dataset.tab === name));
-  document.body.classList.toggle('wide', name === 'stat' || name === 'squad' || name === 'rec');
+  document.body.classList.toggle('wide', name === 'stat' || name === 'squad' || name === 'rec' || name === 'league');
   if (name === 'game') resize(); // 숨어 있던 코트 크기 다시 맞추기
   if (name === 'stat') renderSettings();
   if (name === 'squad') renderSquad();
   if (name === 'team') renderTeams();
   if (name === 'rec') renderRecords();
+  if (name === 'league') renderLeague();
   window.scrollTo(0, 0);
 }
 
 // ---------- 선수별 기록 (js/core/stats.js) ----------
-let recView = load('vb_recview_v1', 'now'); // 이번 경기(now) / 지난 경기(last) / 누적(career)
+let recView = load('vb_recview_v1', 'now'); // 이번 경기(now) / 지난 경기(last) / 시즌(season)
+if (recView === 'career') recView = 'season';
+let recTeam = null; // 시즌 기록에서 보고 있는 팀 (null = 우리 팀 또는 1위 팀)
 // 기록표 하나 (lines = { 등번호: 기록 줄 }, crown = 트리플크라운 표시할지)
 function recTable(lines, crown) {
   const tb = statTable(lines);
@@ -542,11 +555,11 @@ function recTable(lines, crown) {
   </table></div>`;
 }
 // 한 경기 기록 (box = { teams, p: { our, opp } })
-function recMatch(box, info) {
+function recMatch(box, info, tags = { our: '🔵', opp: '🔴' }) {
   if (!box) return '<p class="note">아직 기록이 없어요. 경기를 하면 랠리마다 기록이 쌓여요.</p>';
   const nm = (side) => escapeHtml(teamInfo(box.teams[side]).name);
   return `<p class="note">${info}</p>` + ['our', 'opp'].map((side) =>
-    `<h3 class="rec-team">${side === 'our' ? '🔵' : '🔴'} ${nm(side)}</h3>${recTable(box.p[side], true)}`).join('');
+    `<h3 class="rec-team">${tags[side]} ${nm(side)}</h3>${recTable(box.p[side], true)}`).join('');
 }
 function renderRecords() {
   document.querySelectorAll('[data-recview]').forEach((b) => b.classList.toggle('on', b.dataset.recview === recView));
@@ -561,9 +574,14 @@ function renderRecords() {
     el.innerHTML = b ? recMatch(b, `${escapeHtml(teamInfo(b.teams.our).name)} ${b.sets.our} : ${b.sets.opp} ${escapeHtml(teamInfo(b.teams.opp).name)}${setLine(b.history)}`)
       : '<p class="note">지난 경기가 없어요. 경기를 끝까지 하고 새 경기를 시작하면 여기로 와요.</p>';
   } else {
-    const ids = TEAM_DATA.map((t) => t.id).filter((id) => careerStats[id]);
-    el.innerHTML = ids.length ? ids.map((id) => `<h3 class="rec-team">${escapeHtml(teamInfo(id).name)} · ${careerStats[id].games}경기</h3>${recTable(careerStats[id].p, false)}`).join('')
-      : '<p class="note">누적 기록이 없어요. 경기를 끝까지 하고 새 경기를 시작하면 더해져요.</p>';
+    const ss = seasonStats();
+    if (!season || !gamesPlayed()) { el.innerHTML = '<p class="note">리그 시즌 경기가 아직 없어요. 리그 메뉴에서 시즌을 진행하면 경기마다 더해져요.</p>'; return; }
+    const order = standings().map((r) => r.id);
+    const id = recTeam && ss[recTeam] ? recTeam : (season.my && ss[season.my] ? season.my : order.find((x) => ss[x]));
+    const pick = order.map((x) => `<button class="small ${x === id ? 'on' : ''}" data-recteam="${x}" ${ss[x] ? '' : 'disabled'}>${escapeHtml(teamInfo(x).name)}</button>`).join('');
+    el.innerHTML = `<p class="note">${escapeHtml(season.name)} · 리그에서 끝난 경기를 모두 더한 기록이에요 (우리 경기 + CPU 경기). 순위 순서로 팀을 골라요.</p>
+      <div class="rec-pick wrap">${pick}</div>
+      <h3 class="rec-team">${escapeHtml(teamInfo(id).name)} · ${ss[id].games}경기</h3>${recTable(ss[id].p, false)}`;
   }
 }
 
@@ -606,4 +624,6 @@ Object.assign(ui, {
   teams: renderTeams,
   squad: () => { renderSquad(); if (currentTab === 'stat') renderSettings(); },
   autoPlay: renderAutoPlay,
+  league: () => { if (currentTab === 'league') renderLeague(); renderTeams(); },
+  goLeague: () => showTab('league'),
 });
