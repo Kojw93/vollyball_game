@@ -475,7 +475,7 @@ function renderTeams() {
   const choices = teamChoices();
   const pick = (team) => `<label class="tm-pick">${team === 'our' ? '🔵 우리 팀' : '🔴 상대 팀'}
     <select data-team="${team}">
-      ${choices.map((c) => `<option value="${c.id}" ${game.teams[team] === c.id ? 'selected' : ''}>${escapeHtml(c.id.startsWith('practice') ? c.full : c.name)}</option>`).join('')}
+      ${choices.map((c) => `<option value="${c.id}" ${game.teams[team] === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
     </select></label>`;
   // 팀 정보: 정식 이름, 감독, 포지션별 인원
   const info = (team) => {

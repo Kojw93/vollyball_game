@@ -42,10 +42,10 @@ const clock = { now: () => performance.now() / 1000, skip: 0 };
 const now = () => clock.now() + clock.skip;
 
 // ---------- 게임 상태 ----------
-const savedTeams = load('vb_teams_v1', { ...DEFAULT_TEAMS });
+const savedTeams = loadTeams();
 const game = {
   teams: savedTeams,    // 두 팀이 어느 팀인지 (팀 id, js/core/teams.js)
-  // 팀마다 선수 명단 (연습 팀 14명, 실제 팀은 선수단 전체). 경기장 6명(our/opp)은 명단에서 골라 채워요 (js/core/squad.js syncCourt)
+  // 팀마다 선수 명단 (선수단 전체). 경기장 6명(our/opp)은 명단에서 골라 채워요 (js/core/squad.js syncCourt)
   roster: { our: loadRoster('our', savedTeams.our), opp: loadRoster('opp', savedTeams.opp) },
   our: [],              // 우리 팀 경기장 6자리 (자리 번호 = slot)
   opp: [],              // 상대 팀 경기장 6자리

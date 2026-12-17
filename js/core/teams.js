@@ -4,7 +4,6 @@
 //    출처: 나무위키 각 구단 "선수단" 틀 (2026-12-17에 확인). 시즌 중에 바뀔 수 있어요.
 //  - 능력치·키는 아직 정하지 않아서 전부 포지션별 같은 임시값이에요 (js/core/players.js benchPlayer).
 //    그래서 지금은 같은 포지션이면 실력이 똑같아요.
-//  - 예전부터 쓰던 연습용 두 팀(우리 팀·상대 팀)도 그대로 고를 수 있어요.
 // =====================================================================
 
 // 포지션 줄은 "번호 이름" 을 쉼표로 이어 써요. 이름 뒤 표시: (C) 주장, (VC) 부주장, (부상) 부상 중
@@ -54,15 +53,12 @@ const TEAM_DATA = [
     L: '4 한다혜(C), 20 전하리, 21 유가람' },
 ];
 const TEAM_POS_ORDER = ['S', 'OH', 'OP', 'MB', 'L'];
-// 예전부터 쓰던 연습용 팀 (능력치를 따로 정해 둔 가상 선수)
-const PRACTICE_TEAMS = {
-  practiceOur: { id: 'practiceOur', name: '우리 팀', full: '연습 팀 (우리)' },
-  practiceOpp: { id: 'practiceOpp', name: '상대 팀', full: '연습 팀 (상대)' },
-};
-const DEFAULT_TEAMS = { our: 'practiceOur', opp: 'practiceOpp' };
+// 처음 시작할 때 두 팀 (임시)
+const DEFAULT_TEAMS = { our: 'hk', opp: 'gs' };
 // 고를 수 있는 팀 목록 [{ id, name, full }]
-const teamChoices = () => [PRACTICE_TEAMS.practiceOur, PRACTICE_TEAMS.practiceOpp, ...TEAM_DATA];
-const teamInfo = (id) => PRACTICE_TEAMS[id] || TEAM_DATA.find((t) => t.id === id) || PRACTICE_TEAMS.practiceOur;
+const teamChoices = () => TEAM_DATA;
+const isTeamId = (id) => TEAM_DATA.some((t) => t.id === id);
+const teamInfo = (id) => TEAM_DATA.find((t) => t.id === id) || TEAM_DATA[0];
 
 // "11 김수지(C)" → { num: 11, name: '김수지', captain: 'C', injured: false }
 function parsePlayer(txt) {
@@ -76,9 +72,7 @@ function parsePlayer(txt) {
 //  roster = 선수 전체 (포지션 순서: 세터 → 아웃사이드 히터 → 아포짓 → 미들 블로커 → 리베로)
 //  lineup = 경기장 6자리(slot)에 들어갈 명단 순서 번호, libero = 리베로 명단 순서 번호
 function buildTeam(id) {
-  if (id === 'practiceOpp') return { roster: clone(DEFAULT_OPP), lineup: [0, 6, 2, 3, 4, 5], libero: 1 };
-  const t = TEAM_DATA.find((x) => x.id === id);
-  if (!t) return { roster: clone(DEFAULT_OUR), lineup: [0, 1, 2, 3, 4, 5], libero: 6 };
+  const t = teamInfo(id);
   const roster = [];
   const byPos = {};
   for (const pos of TEAM_POS_ORDER) {
@@ -106,18 +100,26 @@ function buildTeam(id) {
 
 // 저장된 명단 불러오기 (없으면 새로 만들기). 그 팀의 기본 선발·리베로도 같이 정해요
 const ROSTER_KEY = { our: 'vb_our_v2', opp: 'vb_opp_v2' };
+// 저장된 팀 고르기 불러오기. 없어진 팀(예전 연습 팀)이었으면 기본 팀으로 바꾸고,
+//  그 팀 명단과 진행 중이던 경기는 버려요 (선수가 통째로 달라져서)
+function loadTeams() {
+  const teams = { ...DEFAULT_TEAMS, ...load('vb_teams_v1', {}) };
+  let changed = false;
+  for (const side of ['our', 'opp']) {
+    if (isTeamId(teams[side])) continue;
+    teams[side] = DEFAULT_TEAMS[side];
+    save(ROSTER_KEY[side], null);
+    changed = true;
+  }
+  if (changed) { save('vb_teams_v1', teams); save('vb_match_v1', null); }
+  return teams;
+}
 function loadRoster(team, id) {
   const fresh = buildTeam(id);
   DEFAULT_LINEUP[team] = fresh.lineup;
   DEFAULT_LIBERO[team] = fresh.libero;
   const saved = load(ROSTER_KEY[team], null);
   if (!Array.isArray(saved) || !saved.length) return fresh.roster;
-  // 연습용 팀: 예전에 저장된 데이터에 새 항목이 없으면 채워 넣기
-  if (id === 'practiceOur') return fixPlayers(saved);
-  if (id === 'practiceOpp') {
-    saved.forEach((r, i) => { if (r.comm == null) r.comm = (DEFAULT_OPP[i] || DEFAULT_OPP[0]).comm; });
-    fixTossers(saved);
-  }
   return saved;
 }
 
