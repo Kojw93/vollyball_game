@@ -135,10 +135,21 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   const log = (team, text) => tl.log.push({ team, text });
   // 선수 동작 기록 (체력·기록용): kind = 'receive' | 'dig' | 'toss' | 'attack' | 'block'
   const act = (team, i, kind) => (tl.acts ||= []).push({ team, i, kind });
+  // 선수별 기록용 사건 (js/core/stats.js 가 KOVO식 기록으로 바꿔요). i = 경기장 자리(slot)
+  //  srv 서브(res: ace/err/in, 서버는 stats.js 가 채워요) · rec 리시브(g 등급) · dig 디그(ok) · set 토스(ok = 득점으로 이어짐, err = 연결 실패)
+  //  atk 공격(back 후위, res: kill/err/blocked/play) · blkA 블록 시도 · blk 블로킹 득점 · blkEff 유효블로킹
+  const ev = (e) => { (tl.ev ||= []).push(e); return e; };
+  let pendAtk = null; // 결과가 아직 안 정해진 공격
+  let pendEff = null; // 원터치를 한 블로커 (자기 팀이 받아 올리면 유효블로킹)
   const mark = (m) => tl.marks.push(m);
   const ball = (s) => { tl.balls.push(s); tl.lastBall = s; return s; };
 
   function end(team, reason, t) {
+    if (pendAtk) { // 공격 뒤에 아무도 제대로 못 받고 공이 죽었으면: 공격한 팀 득점 = 성공, 아니면 공격 범실
+      pendAtk.res = !team ? 'play' : team === pendAtk.team ? 'kill' : 'err';
+      if (pendAtk.res === 'kill' && pendAtk.set) pendAtk.set.ok = true;
+      pendAtk = null;
+    }
     tl.win = { team, reason };
     tl.end = Math.max(tl.end, t + R.END_SHOW);
   }
@@ -181,6 +192,10 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
     if (!plan.touched) {
       mark({ type: 'x', t0: tC, t1: tC + 99, x: b.land.x, y: b.land.y, color: '#ffffff' });
+      if (serve) {
+        ev({ k: 'srv', team: A, res: plan.actualIn ? 'ace' : 'err' });
+        if (plan.actualIn) ev({ k: 'rec', team: D, i: plan.idx, g: '=', noTouch: true });
+      }
       if (plan.actualIn) {
         log(D, `${what} 실패: ${who(D, plan.idx)} 선수가 못 받음${notes.length ? ' (' + notes.join(', ') + ')' : ''}`);
         end(A, serve ? '서브 에이스' : `${TEAM_NAME[D]} 코트에 공이 떨어짐`, tC);
@@ -193,6 +208,15 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
     act(D, plan.idx, serve ? 'receive' : 'dig');
     const g = plan.grade;
+    if (serve) {
+      ev({ k: 'srv', team: A, res: g === '=' ? 'ace' : 'in' });
+      ev({ k: 'rec', team: D, i: plan.idx, g });
+    } else if (b.kind === 'spike' || b.kind === 'tip' || b.kind === 'soft') {
+      ev({ k: 'dig', team: D, i: plan.idx, ok: g !== '=' });
+      if (g !== '=' && pendAtk) { pendAtk.res = 'play'; pendAtk = null; } // 받아 올렸으니 공격은 성공도 범실도 아님
+      if (b.kind === 'soft' && g !== '=' && pendEff && pendEff.team === D) ev({ k: 'blkEff', team: D, i: pendEff.i });
+    }
+    if (b.kind === 'soft') pendEff = null;
     const gl = RULES.GRADES[g] ? RULES.GRADES[g].label : '';
     mark({ type: 'tag', key: key(D, plan.idx), t0: tC, t1: tC + 0.9, text: `${what} ${g}` });
     log(D, `${who(D, plan.idx)} ${what} ${g} (${gl})${notes.length ? ' · ' + notes.join(', ') : ''}`);
@@ -260,11 +284,13 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     if (!set.reached) {
       mark({ type: 'text', t0: tSet - 0.2, t1: tSet + 99, follow: key(A, set.index), dy: -1.35, text: '못 닿음', color: '#ff7a7a' });
       ball({ t0: tSet, dur: 0.45, qEnd: 1, from: { ...destR, h: TOSS_RULES.CONTACT_H }, to: { x: destR.x + (rand() - 0.5), y: destR.y + (rand() - 0.5), h: 0 }, arc: 0.2 });
+      ev({ k: 'set', team: A, i: set.index, err: true });
       end(D, `${TEAM_NAME[A]} 토스 연결 실패`, tSet + 0.45);
       return;
     }
     const st = set;
     act(A, st.index, 'toss');
+    const setEv = ev({ k: 'set', team: A, i: st.index, ok: false });
     const sk = key(A, st.index);
     mark({ type: 'face', key: sk, t0: t + st.go, t1: tSet + 0.3, dir: flipDir(A, st.facing) });
     mark({ type: 'text', t0: tSet - 0.25, t1: tSet + st.flight, follow: sk, dy: -1.35, box: true,
@@ -307,6 +333,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
 
     const kind = a.id === 'tip' ? 'tip' : 'spike';
+    // 지금 공격은 모두 날개로 올린 높은 토스라 "오픈", 뒷줄 선수가 때리면 "후위" (나중에 시간차·이동·속공·퀵오픈)
+    pendAtk = ev({ k: 'atk', team: A, i: ai, back: !teams[A].front.includes(ai), res: null, set: setEv });
     const atkName = ATTACKS[a.id].name;
     const tgtA = flip(A, a.target);
     mark({ type: 'text', t0: tHit - 0.1, t1: tHit + 0.9, follow: ak, dy: -1.35, box: true, text: `${atkName} 공격!`, color: '#ff6b4a' });
@@ -328,8 +356,13 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       chance = Math.max(0, Math.min(R.BLOCK_MAX, chance));
     }
     log(D, `블록 ${n}인${blk.support} ${n ? (chance ? `· 블록에 맞을 확률 ${Math.round(chance * 100)}%` : kind === 'tip' ? '· 팁이라 블록 위로 넘어감' : '· 아웃 코스라 손을 뺌') : ''}`);
+    blk.inBlock.forEach((i) => ev({ k: 'blkA', team: D, i }));
     if (chance && rand() < chance) {
+      // 공에 맞은 블로커 = 공격 지점에 가장 가까운 선수 (임시)
+      const touch = blk.inBlock.slice().sort((i, j) => Math.abs(pos(D, i, tHit).x - hitR.x) - Math.abs(pos(D, j, tHit).x - hitR.x))[0];
       if (rand() < R.KILL_CHANCE) {
+        ev({ k: 'blk', team: D, i: touch });
+        if (pendAtk) { pendAtk.res = 'blocked'; pendAtk = null; }
         const lf = { x: a.hit.x + (rand() - 0.5) * 2, y: RULES.NET_Y - (0.5 + rand() * 1.8) };
         const lr = flip(A, lf);
         ball({ t0: tHit, dur: 0.45, qEnd: 1, from: { ...hitR, h: 3.2 }, to: { ...lr, h: 0 }, arc: 0.3 });
@@ -342,6 +375,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       const lf = { x: a.hit.x + (rand() - 0.5) * 3, y: RULES.NET_Y + 0.8 + rand() * 3.5 };
       mark({ type: 'text', t0: tHit, t1: tHit + 0.9, x: hitR.x, y: hitR.y + (D === 'our' ? 1.0 : -1.0), box: true, text: '원터치!', color: '#7fd3ff' });
       log(D, '원터치! 블록에 맞고 공이 느려졌어요');
+      pendEff = { team: D, i: touch };
       incoming(D, { t0: tHit, from: { ...hitR, h: 3.3 }, land: flip(A, lf), dur: 1.0, arc: 1.8, power: R.SOFT_POWER, kind: 'soft', delays });
       return;
     }
