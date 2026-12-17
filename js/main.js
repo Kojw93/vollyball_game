@@ -18,4 +18,5 @@ renderStats();
 nextServe();
 renderSquad();
 renderTeams();
+showTab(currentTab); // 지난번에 보던 메뉴
 loop();

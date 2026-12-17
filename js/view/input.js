@@ -6,6 +6,12 @@
 
 window.addEventListener('resize', resize);
 
+// ---------- 메뉴(탭) ----------
+document.getElementById('tabs').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-tab]');
+  if (b) { showTab(b.dataset.tab); b.blur(); }
+});
+
 // ---------- 코트 터치 / 큰 버튼 / 스페이스바 ----------
 canvas.addEventListener('pointerdown', (ev) => {
   const p = toCourt(ev.clientX, ev.clientY);
@@ -16,6 +22,7 @@ btn.addEventListener('click', onAction);
 document.addEventListener('keydown', (ev) => {
   if (ev.code === 'Space' || ev.code === 'Enter') {
     if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT' || ev.target === btn) return;
+    if (currentTab !== 'game') return; // 다른 메뉴를 보고 있을 때는 스페이스바로 경기가 진행되지 않게
     ev.preventDefault();
     onAction();
   }
@@ -145,4 +152,8 @@ document.getElementById('squadBox').addEventListener('click', (ev) => {
   if (b.dataset.libin != null) doLiberoIn(+b.dataset.libin);
   else if (b.dataset.libout) doLiberoOut();
   else if (b.dataset.to) doTimeout();
+});
+// 경기 화면의 리베로 알림 ("리베로 빼기" 버튼)
+document.getElementById('squadAlert').addEventListener('click', (ev) => {
+  if (ev.target.closest('[data-libout]')) doLiberoOut();
 });

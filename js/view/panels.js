@@ -444,6 +444,12 @@ function renderSquad() {
     return `<span class="sq-opp">${n} ${posTag(p)} ${pname(p)} ${staminaBar(p)}</span>`;
   }).join('');
   const newsLines = (match.news || []).map((n) => `<li class="${n.team}">${n.team === 'our' ? '🔵' : '🔴'} ${escapeHtml(TEAM_NAME[n.team])} ${escapeHtml(n.text)}</li>`).join('');
+  // 리베로를 꼭 빼야 할 때는 경기 화면에도 알림 (안 빼면 다음 랠리로 못 가요). 선수단 메뉴에도 빨간 점
+  const must = lib.slot != null && liberoMustLeave('our');
+  const alertEl = document.getElementById('squadAlert');
+  if (alertEl) alertEl.innerHTML = must ? libBox : '';
+  const badge = document.querySelector('#tabs [data-tab="squad"] .badge');
+  if (badge) badge.hidden = !must;
   squadEl.innerHTML = `
     <div class="sq-head"><b>🔵 ${escapeHtml(TEAM_NAME.our)}</b> 교체 ${sq.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.our}/${SQUAD_RULES.TIMEOUTS_PER_SET}
       <button class="small" data-to="1" ${can && !toErr ? '' : 'disabled'} title="${escapeHtml(toErr)}">⏸ 작전타임</button></div>
@@ -483,6 +489,23 @@ function renderTeams() {
       팀을 바꾸면 경기가 1세트 0:0부터 새로 시작해요. 서브·랠리 중에는 못 바꿔요.</p>`;
 }
 
+// ---------- 메뉴(탭) ----------
+//  화면에만 관계있어서 계산 쪽(game)이 아니라 여기서 기억해요
+let currentTab = load('vb_tab_v1', 'game');
+function showTab(name) {
+  if (!document.querySelector(`.tab-page[data-page="${name}"]`)) name = 'game';
+  currentTab = name;
+  save('vb_tab_v1', name);
+  document.querySelectorAll('.tab-page').forEach((el) => { el.hidden = el.dataset.page !== name; });
+  document.querySelectorAll('#tabs [data-tab]').forEach((el) => el.classList.toggle('on', el.dataset.tab === name));
+  document.body.classList.toggle('wide', name === 'stat' || name === 'squad');
+  if (name === 'game') resize(); // 숨어 있던 코트 크기 다시 맞추기
+  if (name === 'stat') renderSettings();
+  if (name === 'squad') renderSquad();
+  if (name === 'team') renderTeams();
+  window.scrollTo(0, 0);
+}
+
 // ---------- 계산 코드의 알림(ui)에 연결 ----------
 Object.assign(ui, {
   hint: setHint,
@@ -498,5 +521,5 @@ Object.assign(ui, {
   settings: renderSettings,
   lineup: renderLineup,
   teams: renderTeams,
-  squad: () => { renderSquad(); if (document.getElementById('settings').open) renderSettings(); },
+  squad: () => { renderSquad(); if (currentTab === 'stat') renderSettings(); },
 });
