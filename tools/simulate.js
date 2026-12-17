@@ -7,7 +7,7 @@
 //  사용법:  node tools/simulate.js [세트 수] [시드] [--news] [--our=팀] [--opp=팀]   (한 세트에 10초쯤 걸려요)
 //    --news 를 붙이면 교체·리베로·작전타임 소식을 하나하나 보여줘요
 //    --our=hk --opp=gs 처럼 팀을 고를 수 있어요 (팀 id: hk 흥국생명, gs GS칼텍스, ex 한국도로공사, hd 현대건설,
-//      ibk IBK기업은행, kgc 정관장, soop SOOP, practiceOur·practiceOpp 연습 팀). 안 쓰면 연습 팀끼리
+//      ibk IBK기업은행, kgc 정관장, soop SOOP). 안 쓰면 지난번에 고른 팀 (처음엔 흥국생명 vs GS칼텍스)
 //    예)    node tools/simulate.js 5        → 5세트
 //           node tools/simulate.js 5 42     → 시드 42 (같은 시드면 결과가 매번 똑같아요)
 // =====================================================================
@@ -21,7 +21,7 @@ const SETS = Number(args[0]) || 1;
 const SEED = args[1] != null ? Number(args[1]) : null;
 
 // index.html 과 같은 순서로 계산 파일만 불러와요
-const CORE = ['storage', 'rules', 'serves', 'tosses', 'attacks', 'rally', 'match', 'coach', 'players', 'teams', 'squad', 'scene', 'game'];
+const CORE = ['storage', 'rules', 'serves', 'tosses', 'attacks', 'rally', 'match', 'coach', 'players', 'teams', 'squad', 'stats', 'scene', 'game'];
 const sandbox = { console, performance: { now: () => 0 }, Math: Object.create(Math) };
 if (SEED != null) {
   let s = SEED; // 시드가 있으면 매번 같은 난수

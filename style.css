@@ -285,6 +285,21 @@ small.inj { color: #ff7a7a; }
 #tabs .badge { position: absolute; top: 4px; right: 22%; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
 /* 표가 넓은 메뉴(선수단·능력치)는 PC에서 넓게 */
 body.wide header, body.wide #tabs, body.wide main { max-width: 960px; }
+/* 선수별 기록 */
+.rec-pick { display: flex; gap: 6px; margin: 4px 0 10px; }
+.rec-pick button.on { color: #1b1300; background: var(--accent); border-color: var(--accent); }
+.rec-team { margin: 14px 0 4px; font-size: 15px; }
+.rec-table { font-size: 12px; white-space: nowrap; }
+.rec-table th, .rec-table td { padding: 3px 5px; text-align: right; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.rec-table th { color: var(--muted); font-weight: 600; text-align: center; }
+.rec-table td.nm { text-align: left; }
+.rec-table th.g { border-left: 1px solid rgba(255,255,255,0.12); }
+.rec-table td.g { border-left: 1px solid rgba(255,255,255,0.12); }
+.rec-table tr.sum td { font-weight: 700; border-top: 1px solid rgba(255,255,255,0.25); }
+.rec-table td.zero { color: rgba(255,255,255,0.25); }
+.rec-help { margin: 12px 0; font-size: 13px; color: var(--muted); }
+.rec-help li { margin: 4px 0; }
+.crown { color: var(--accent); font-size: 11px; }
 .panel { background: var(--panel); border-radius: 12px; padding: 12px 14px; margin-top: 4px; }
 .panel + .panel { margin-top: 12px; }
 #layers { margin-top: 8px; font-size: 13px; color: var(--muted); }

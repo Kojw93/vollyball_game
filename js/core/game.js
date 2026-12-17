@@ -42,10 +42,10 @@ const clock = { now: () => performance.now() / 1000, skip: 0 };
 const now = () => clock.now() + clock.skip;
 
 // ---------- 게임 상태 ----------
-const savedTeams = load('vb_teams_v1', { ...DEFAULT_TEAMS });
+const savedTeams = loadTeams();
 const game = {
   teams: savedTeams,    // 두 팀이 어느 팀인지 (팀 id, js/core/teams.js)
-  // 팀마다 선수 명단 (연습 팀 14명, 실제 팀은 선수단 전체). 경기장 6명(our/opp)은 명단에서 골라 채워요 (js/core/squad.js syncCourt)
+  // 팀마다 선수 명단 (선수단 전체). 경기장 6명(our/opp)은 명단에서 골라 채워요 (js/core/squad.js syncCourt)
   roster: { our: loadRoster('our', savedTeams.our), opp: loadRoster('opp', savedTeams.opp) },
   our: [],              // 우리 팀 경기장 6자리 (자리 번호 = slot)
   opp: [],              // 상대 팀 경기장 6자리
@@ -451,7 +451,9 @@ function endPoint() {
   else if (shot.rec && shot.rec.touched) acts.push({ team: 'opp', i: shot.rec.receiverIndex, kind: 'receive' });
   spendStamina(acts);
   match.news = [];
-  shot.point = applyPoint(rallyWinner(shot));
+  const winner = rallyWinner(shot);
+  if (winner) recordRally(shot); // 선수별 기록 (js/core/stats.js). 랠리 중단이면 안 세요
+  shot.point = applyPoint(winner);
   savePlayers();
   ui.squad();
   ui.score();
@@ -502,6 +504,7 @@ function newSet() {
   const newGame = !!match.matchOver;
   // 세트 사이에는 모두 조금 회복, 새 경기는 다 회복한 채로
   for (const t of ['our', 'opp']) restAll(t, newGame ? 1e9 : SQUAD_RULES.SET_BREAK);
+  if (newGame) { closeBox(match); clearBox(); } // 끝난 경기 기록은 "지난 경기"와 누적으로
   Object.assign(match, newMatch(match));
   saveMatch();
   savePlayers();
@@ -789,6 +792,7 @@ function resetSet() {
   const fresh = newMatch(null); // 1세트·5세트는 동전 던지기를 다시 해요
   if (m.setNo > 1 && m.setNo < MATCH_RULES.MAX_SETS) { fresh.serving = fresh.first = m.first; fresh.coin = false; }
   Object.assign(match, fresh, { setNo: m.setNo, sets: { ...m.sets }, history: m.history.slice() });
+  restoreSetBox(); // 선수별 기록도 이 세트 시작 때로
   saveMatch();
   nextServe();
 }
@@ -798,6 +802,7 @@ function resetMatch() {
   for (const t of ['our', 'opp']) restAll(t, 1e9);
   savePlayers();
   Object.assign(match, newMatch(null));
+  clearBox();
   saveMatch();
   nextServe();
 }
@@ -819,6 +824,7 @@ function chooseTeam(team, id) {
     { our: defaultLineup('our'), opp: defaultLineup('opp') },
     { our: defaultLiberoOf('our'), opp: defaultLiberoOf('opp') }));
   syncCourt('our'); syncCourt('opp');
+  clearBox();
   game.serverIdx = match.rot.our[0];
   game.serveId = null; game.mem = {}; game.panic = {};
   saveMatch();
