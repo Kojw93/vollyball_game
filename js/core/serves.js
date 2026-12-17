@@ -132,9 +132,9 @@ const SERVE_ORDER = ['under', 'side', 'float', 'topspin', 'jumpFloat', 'jumpSpik
 //  안정적으로: 속도↓, 정확도↑(원 작아짐), 회전↓, 체력 소모 적음, 네트 걸릴 확률↓, 네트 가까이 떨어뜨리기 쉬움
 //  (볼 변화는 강약과 상관없이 같음)
 const POWER_MODES = {
-  strong: { label: '강하게', speed: 12, acc: -15, spin: 15, ringTime: 0.75, netMul: 1.6, gap: 1.0, stamina: 6 },
-  stable: { label: '안정적으로', speed: -10, acc: 12, spin: -10, ringTime: 1.0, netMul: 0.6, gap: -0.5, stamina: 2 },
-  none:   { label: '', speed: 0, acc: 0, spin: 0, ringTime: 1.0, netMul: 1.0, gap: 0, stamina: 3 },
+  strong: { label: '강하게', speed: 12, acc: -15, spin: 15, ringTime: 0.75, netMul: 1.6, gap: 1.0 },
+  stable: { label: '안정적으로', speed: -10, acc: 12, spin: -10, ringTime: 1.0, netMul: 0.6, gap: -0.5 },
+  none:   { label: '', speed: 0, acc: 0, spin: 0, ringTime: 1.0, netMul: 1.0, gap: 0 },
 };
 
 // ---------- 특수 효과 (하이볼·바나나 '당황', 하이브리드 콤보) ----------
@@ -259,7 +259,7 @@ function serveProfile(p, id, modeKey) {
   return {
     id, lv, mode: s.canPower ? modeKey : 'none',
     speed: clamp(speed), acc: clamp(acc), move: clamp(move), spin: clamp(spin),
-    netChance: net, minGap, ringTime: mode.ringTime, stamina: mode.stamina,
+    netChance: net, minGap, ringTime: mode.ringTime,
     reachType, reach,
   };
 }

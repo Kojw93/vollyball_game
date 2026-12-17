@@ -58,6 +58,8 @@ function newMatch(prev) {
     sets: cont ? { ...prev.sets } : { our: 0, opp: 0 },  // 지금까지 이긴 세트 수
     history: cont ? prev.history.slice() : [],           // 끝난 세트 점수 [{ our, opp }, ...]
     flow: [],            // 점수 흐름 (득점한 팀 차례대로)
+    lineupDone: false,   // 이번 세트 선발을 정했는지 (js/core/squad.js)
+    prevStarters: cont && prev.subs ? { our: prev.subs.our.starters, opp: prev.subs.opp.starters } : null,
   };
 }
 function loadMatch() {
@@ -72,6 +74,7 @@ function loadMatch() {
   }
   m.history ||= [];
   m.matchOver ||= null;
+  if (m.lineupDone == null) m.lineupDone = true; // 선발 고르기가 생기기 전에 저장된 경기는 그대로 이어서
   return m;
 }
 const saveMatch = () => save('vb_match_v1', match);

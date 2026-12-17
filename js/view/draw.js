@@ -104,7 +104,8 @@ function draw() {
     const pos = ourPos(i);
     const active = rangeMark && rangeMark.team === 'our' && rangeMark.idx === i;
     if (display.showRecv && ((rangeMark && rangeMark.team === 'our') || oppServing)) drawRanges(pos, p, active);
-    drawPlayer(pos, p, '#2f7cf6', (!inRally() && !oppServing && i === game.serverIdx) || active);
+    drawPlayer(pos, p, isLibero(p) ? LIBERO_COLOR.our : '#2f7cf6', (!inRally() && !oppServing && i === game.serverIdx) || active);
+    if (!inRally()) drawStamina(pos, p);
     if (inRally()) drawFacing(pos, 'our:' + i);
     if (!inRally()) drawPosBadge(pos, posOf(match.rot.our, i));
     drawTags(pos, inRally() ? rallyTags('our:' + i, rt) : []);
@@ -117,7 +118,8 @@ function draw() {
       : oppServing ? i === match.rot.opp[0]
       : !!(game.shot && game.shot.rec && game.shot.rec.receiverIndex === i);
     if (display.showRecv && !oppServing && (!inRally() || (rangeMark && rangeMark.team === 'opp'))) drawRanges(p, game.opp[i], active);
-    drawPlayer(p, p, '#d8344a', active);
+    drawPlayer(p, p, isLibero(game.opp[i]) ? LIBERO_COLOR.opp : '#d8344a', active);
+    if (!inRally()) drawStamina(p, game.opp[i]);
     drawFacing(p, inRally() ? 'opp:' + i : i);
     if (!inRally()) drawPosBadge(p, posOf(match.rot.opp, i));
     const tags = [];
@@ -366,6 +368,17 @@ function drawTarget() {
   }
 }
 
+// 리베로는 다른 색 옷 (실제 규칙)
+const LIBERO_COLOR = { our: '#18a3a8', opp: '#c2621a' };
+// 선수 아래 작은 체력 막대 (절반 아래 노랑, 30% 아래 빨강)
+function drawStamina(pos, p) {
+  const f = Math.max(0, Math.min(1, p.stamina / staminaMax(p)));
+  const w = 0.7, h = 0.09, x = pos.x - w / 2, y = pos.y + 0.42 + 0.62;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fillRect(sx(x), sy(y), w * scale, h * scale + 1);
+  ctx.fillStyle = f < SQUAD_RULES.CPU_SUB_LOW ? '#ff5d5d' : f < SQUAD_RULES.LOW ? '#ffd23f' : '#5fd08a';
+  ctx.fillRect(sx(x), sy(y), w * f * scale, h * scale + 1);
+}
 function drawPlayer(pos, p, color, highlight) {
   const r = 0.42;
   ctx.fillStyle = 'rgba(0,0,0,0.25)';

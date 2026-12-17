@@ -113,3 +113,25 @@ document.getElementById('resetMatch').addEventListener('click', () => {
   if (!confirm('경기를 1세트 0:0 부터 다시 시작할까요?')) return;
   resetMatch();
 });
+
+// ---------- 선수단: 선발 고르기 / 교체 · 리베로 · 작전타임 ----------
+document.getElementById('lineupPanel').addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (el.dataset.lu) setDraft(+el.dataset.lu, +el.value);
+  else if (el.dataset.lulib) setDraftLibero(el.value === '' ? null : +el.value);
+});
+document.getElementById('lineupPanel').addEventListener('click', (ev) => {
+  if (ev.target.closest('[data-ludef]')) draftDefault();
+});
+document.getElementById('squadBox').addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (el.dataset.sub != null && el.value !== '') doSub(+el.dataset.sub, +el.value);
+  else if (el.dataset.opt) setSquadOpt(el.dataset.opt, el.checked);
+});
+document.getElementById('squadBox').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button');
+  if (!b) return;
+  if (b.dataset.libin != null) doLiberoIn(+b.dataset.libin);
+  else if (b.dataset.libout) doLiberoOut();
+  else if (b.dataset.to) doTimeout();
+});
