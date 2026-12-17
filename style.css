@@ -223,3 +223,34 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 #stage { height: min(62vh, 720px); }
 .match-opts { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .match-opts label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+
+/* ---------- 선수단 (선발 · 교체 · 리베로 · 체력) ---------- */
+#lineupPanel { background: rgba(255,255,255,0.04); border: 1px solid var(--accent); border-radius: 8px; padding: 8px; margin: 6px 0; }
+#lineupPanel h3 { margin: 0 0 4px; font-size: 14px; }
+.lu-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; }
+.lu-cell { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.lu-cell select, .lu-lib select { font-size: 12px; max-width: 100%; }
+.lu-lib { font-size: 12px; margin-right: 8px; }
+.lu-err { color: #ff7a7a; font-size: 12px; margin: 4px 0 0; }
+.pos { display: inline-block; min-width: 22px; padding: 0 3px; border-radius: 4px; font-size: 10px; font-weight: 700; text-align: center; color: #0b1526; background: #9fb4cc; }
+.pos-S { background: #ffd23f; } .pos-OH { background: #7fb8ff; } .pos-OP { background: #ff9f5a; }
+.pos-MB { background: #8fe3a5; } .pos-L { background: #f5a3d0; }
+.stam { display: inline-block; width: 54px; height: 7px; background: rgba(255,255,255,0.12); border-radius: 4px; overflow: hidden; vertical-align: middle; }
+.stam i { display: block; height: 100%; background: #5fd08a; }
+.stam.mid i { background: #ffd23f; } .stam.low i { background: #ff5d5d; }
+.stam-n { margin-left: 4px; font-size: 11px; color: var(--muted); }
+.sq-head { font-size: 13px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sq-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
+.sq-table td, .sq-table th { padding: 3px 4px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.sq-table tr.sv td { background: rgba(255,210,63,0.08); }
+.sq-table select { font-size: 12px; }
+#squad h4 { margin: 10px 0 2px; font-size: 13px; }
+.sq-alert { margin: 6px 0; padding: 6px 8px; border-radius: 6px; font-size: 12px; background: rgba(127,184,255,0.1); border: 1px solid rgba(127,184,255,0.4); }
+.sq-alert.must { background: rgba(255,93,93,0.12); border-color: #ff5d5d; }
+.sq-alert.tip { background: rgba(255,210,63,0.08); border-color: rgba(255,210,63,0.5); }
+.sq-news { margin: 6px 0; padding-left: 16px; font-size: 12px; }
+.sq-news li.opp { color: #ffb0b0; } .sq-news li.our { color: #b7d6ff; }
+.sq-opts { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.sq-opps { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; }
+.sq-opp { white-space: nowrap; }
+tr.on-court td { background: rgba(127,184,255,0.06); }

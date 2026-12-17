@@ -286,8 +286,9 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     // 공격수: 토스가 가는 자리에 가장 가까운 선수 (토스한 선수 빼고)
     const tHit = tSet + st.flight;
     const spotF = TOSS_RULES.SPOTS[st.side];
+    //  리베로는 공격을 못 해요 (js/core/squad.js)
     const ai = P.map((r, i) => ({ i, d: dist(flip(A, pos(A, i, tSet)), spotF) }))
-      .filter((o) => o.i !== st.index).sort((a, b) => a.d - b.d)[0].i;
+      .filter((o) => o.i !== st.index && !isLibero(P[o.i])).sort((a, b) => a.d - b.d)[0].i;
     const a = ATTACK_RULES.plan(P[ai], flip(A, pos(A, ai, tSet)), st, rand);
     const ak = key(A, ai);
     const hitR = flip(A, a.hit);

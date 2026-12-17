@@ -29,6 +29,8 @@ const ui = {
   stats() {},                       // 서브 기록
   serverSelect() {},                // 서버 표시
   settings() {},                    // 선수 능력치 표
+  lineup() {},                      // 세트 전 선발 고르기
+  squad() {},                       // 선수단 (교체·리베로·체력·작전타임)
 };
 
 // ---------- 시계 (초) ----------
@@ -38,8 +40,12 @@ const now = () => clock.now();
 
 // ---------- 게임 상태 ----------
 const game = {
-  our: fixPlayers(load('vb_our_v2', clone(DEFAULT_OUR))),
-  opp: load('vb_opp_v2', clone(DEFAULT_OPP)),
+  // 팀마다 14명 명단. 경기장 6명(our/opp)은 명단에서 골라 채워요 (js/core/squad.js syncCourt)
+  roster: { our: fixPlayers(load('vb_our_v2', clone(DEFAULT_OUR))), opp: load('vb_opp_v2', clone(DEFAULT_OPP)) },
+  our: [],              // 우리 팀 경기장 6자리 (자리 번호 = slot)
+  opp: [],              // 상대 팀 경기장 6자리
+  squadOpt: load('vb_squadopt_v1', { autoLibero: false, autoAll: false }), // 리베로 자동 교대 / 우리 팀도 CPU 규칙으로
+  draft: null,          // 세트 전 선발 고르기 { pos: [1~6번 자리 선수], libero }
   pres: null,           // 서브 전 예측 범위 (상대 선수별 원)
   // 상대 팀에 하이볼/바나나 서브를 하는 선수가 있는지 (없으면 그 서브에 더 약해요)
   oppKnows: load('vb_oppknows_v1', { highBall: false, banana: true }),
@@ -66,10 +72,10 @@ const game = {
   autoNext: load('vb_autonext_v1', false), // 결과를 잠깐 보여준 뒤 다음 랠리로 자동 진행
 };
 const isCoach = () => game.play === 'coach';
-if (game.serverIdx >= game.our.length) game.serverIdx = 0;
+if (game.serverIdx >= 6) game.serverIdx = 0;
 // 예전에 저장된 상대 데이터에 커뮤니케이션이 없으면 채우고, 자동으로 위치 잡기
-game.opp.forEach((r, i) => { if (r.comm == null) r.comm = (DEFAULT_OPP[i] || DEFAULT_OPP[0]).comm; });
-fixTossers(game.opp);
+game.roster.opp.forEach((r, i) => { if (r.comm == null) r.comm = (DEFAULT_OPP[i] || DEFAULT_OPP[0]).comm; });
+fixTossers(game.roster.opp);
 const setterIndex = () => game.opp.findIndex((r) => r.setter);
 // 로테이션(js/core/match.js)으로 두 팀의 자리 정하기 (화면 좌표, 선수 번호 순서)
 //  recv = 서브 받을 때 자리 (자동 위치 잡기: 앞줄 3명·뒷줄 3명이 로테이션 순서를 지킴)
@@ -94,8 +100,10 @@ function placeOpp() {
   overlapCache = null;
 }
 const match = loadMatch(); // 점수·서브권·로테이션 (js/core/match.js)
+ensureSquad(match);
+syncCourt('our'); syncCourt('opp');
 placeOpp();
-function savePlayers() { save('vb_our_v2', game.our); }
+function savePlayers() { save('vb_our_v2', game.roster.our); save('vb_opp_v2', game.roster.opp); }
 
 const server = () => game.our[game.serverIdx];
 const serverMem = () => (game.mem[game.serverIdx] ||= { last: null, since: {} });
@@ -113,6 +121,7 @@ function refreshProfile() {
 // ---------- 명령 (화면에서 버튼·터치가 들어오면 이 함수들을 불러요) ----------
 // 코트를 눌렀을 때 (x, y = 코트 좌표, m)
 function tapCourt(x, y) {
+  if (game.phase === 'lineup') return; // 선발 고르는 중
   if (isCoach()) {
     // 감독 모드: 코트를 눌러 ③(구역·목적타 선수)만 고를 수 있어요. 서브는 선수가 알아서 쳐요
     if (game.phase === 'aim') coachTap(x, y);
@@ -135,6 +144,7 @@ function tapCourt(x, y) {
 }
 
 function onAction() {
+  if (game.phase === 'lineup') { confirmLineup(); return; }
   if (isCoach()) {
     if (game.phase === 'aim' && game.order.step === 5) beginCoachServe();
     else if (game.phase === 'result') goNext();
@@ -396,7 +406,6 @@ function finish() {
   const ace = !shot.outcome && shot.rec.grade === '=';
   const newLv = recordServe(p, shot.serveId, { inCourt: !shot.outcome, perfect: shot.timing === 'perfect', ace });
   shot.levelUp = newLv;
-  p.stamina = Math.max(0, p.stamina - game.profile.stamina);
   const mem = serverMem();
   mem.last = { id: shot.serveId, ace };
   for (const id of SERVE_ORDER) {
@@ -428,7 +437,16 @@ function rallyWinner(shot) {
 // 점수 · 서브권 · 로테이션 적용하고 결과 보여주기
 function endPoint() {
   const shot = game.shot;
+  // 체력: 이번 랠리에서 동작한 선수마다 1씩 (서브한 선수 포함), 벤치 선수는 조금 회복
+  const sv = match.serving;
+  const acts = [{ team: sv, i: match.rot[sv][0], kind: 'serve' }];
+  if (shot.tl) acts.push(...(shot.tl.acts || []));
+  else if (shot.rec && shot.rec.touched) acts.push({ team: 'opp', i: shot.rec.receiverIndex, kind: 'receive' });
+  spendStamina(acts);
+  match.news = [];
   shot.point = applyPoint(rallyWinner(shot));
+  savePlayers();
+  ui.squad();
   ui.score();
   ui.result();
   const ours = nextIsOurs();
@@ -456,12 +474,139 @@ const nextIsOurs = () => !match.over && match.serving === 'our';
 // 결과 화면에서 "다음"을 눌렀을 때
 function goNext() {
   if (match.over) { newSet(); return; }
+  // 공이 죽은 동안: CPU 팀 교체·작전타임·리베로 (우리 팀은 자동을 켰을 때만)
+  cpuSquad('opp');
+  if (game.squadOpt.autoAll) cpuSquad('our');
+  else if (game.squadOpt.autoLibero) cpuSquad('our', false);
+  ui.squad();
+  if (liberoMustLeave('our')) { // 리베로는 앞줄·서브 자리에 못 있어요 → 감독이 바꿔야 해요
+    game.blocked = true;
+    saveMatch();
+    game.phaseStart = now();
+    ui.squad();
+    ui.hint('🟨 리베로가 ' + (posOf(match.rot.our, match.libero.our.slot) === 1 ? '서브할 차례' : '앞줄로 가야') +
+      ' 해서 원래 선수와 바꿔야 해요. 아래 선수단에서 "리베로 빼기"를 누르세요');
+    return;
+  }
+  saveMatch();
   nextServe();
 }
 function newSet() {
+  const newGame = !!match.matchOver;
+  // 세트 사이에는 모두 조금 회복, 새 경기는 다 회복한 채로
+  for (const t of ['our', 'opp']) restAll(t, newGame ? 1e9 : SQUAD_RULES.SET_BREAK);
   Object.assign(match, newMatch(match));
   saveMatch();
+  savePlayers();
   nextServe();
+}
+
+// ---------- 세트 전: 선발 고르기 ----------
+//  1~6번 자리에 들어갈 선수와 리베로를 골라요. 처음엔 지난 세트 선발 (첫 세트는 기본 선발)
+function startLineup() {
+  const prev = match.prevStarters;
+  const lu = defaultLineup('our', prev && prev.our);
+  const rot = match.rot.our;
+  game.draft = { pos: rot.map((slot) => lu[slot]), libero: match.libero && match.libero.our.idx != null ? match.libero.our.idx : defaultLiberoOf('our') };
+  game.phase = 'lineup';
+  game.phaseStart = now();
+  ui.button(`${match.setNo}세트 시작 (선발 확정)`, false);
+  ui.hint(`${match.setNo}세트 선발 6명과 리베로를 고르세요 (자리 번호: 앞줄 4·3·2, 뒷줄 5·6·1, 1번이 서버)`);
+  ui.coach();
+  ui.servePick();
+  ui.lineup();
+}
+// 선발 고르기에 문제가 있으면 이유, 없으면 ''
+function lineupProblem(d = game.draft) {
+  const r = game.roster.our;
+  if (!d) return '선발을 고르는 중이 아니에요';
+  if (d.pos.some((i) => i == null || !r[i])) return '6자리를 모두 채워 주세요';
+  if (new Set(d.pos).size !== 6) return '같은 선수를 두 자리에 넣었어요';
+  if (d.pos.some((i) => isLibero(r[i]))) return '리베로는 선발 6명에 못 들어가요';
+  if (d.libero != null && d.pos.includes(d.libero)) return '리베로로 고른 선수가 선발에도 있어요';
+  return '';
+}
+function setDraft(posNo, ri) {
+  if (game.phase !== 'lineup') return;
+  const d = game.draft;
+  const other = d.pos.indexOf(ri);
+  if (other >= 0) d.pos[other] = d.pos[posNo - 1]; // 이미 다른 자리에 있던 선수면 자리 맞바꾸기
+  d.pos[posNo - 1] = ri;
+  ui.lineup();
+}
+function setDraftLibero(ri) {
+  if (game.phase !== 'lineup') return;
+  game.draft.libero = ri;
+  ui.lineup();
+}
+function draftDefault() {
+  if (game.phase !== 'lineup') return;
+  const lu = defaultLineup('our');
+  game.draft = { pos: match.rot.our.map((slot) => lu[slot]), libero: defaultLiberoOf('our') };
+  ui.lineup();
+}
+function confirmLineup() {
+  if (game.phase !== 'lineup') return;
+  const err = lineupProblem();
+  if (err) { ui.hint('⚠ ' + err); return; }
+  const our = [];
+  match.rot.our.forEach((slot, k) => { our[slot] = game.draft.pos[k]; });
+  const prevOpp = match.prevStarters && match.prevStarters.opp;
+  startSquad({ our, opp: defaultLineup('opp', prevOpp) }, { our: game.draft.libero, opp: defaultLiberoOf('opp') });
+  match.lineupDone = true;
+  game.draft = null;
+  game.serverIdx = match.rot.our[0]; // 선수가 바뀌었을 수 있어서 서버 정보를 새로
+  game.serveId = null;
+  game.mem = {}; game.panic = {};
+  refreshProfile();
+  ui.tree();
+  saveMatch();
+  ui.lineup();
+  nextServe();
+}
+
+// ---------- 경기 중: 교체 · 리베로 · 작전타임 (우리 팀) ----------
+//  공이 죽어 있을 때만 (우리 서브 전, 결과 화면)
+const canSquadAct = () => ['aim', 'result'].includes(game.phase) && !match.over && match.lineupDone;
+function afterSquad(err) {
+  if (err) { ui.hint('⚠ ' + err); ui.squad(); return err; }
+  if (!liberoMustLeave('our')) game.blocked = false;
+  placeOpp();
+  const sv = match.rot.our[0];
+  game.serverIdx = sv;
+  game.serveId = null;
+  refreshProfile();
+  ui.tree();
+  ui.serverSelect();
+  saveMatch();
+  savePlayers();
+  ui.squad();
+  const last = match.news[match.news.length - 1];
+  if (last) ui.hint(last.text);
+  // 리베로를 빼서 막혀 있던 다음 랠리로 갈 수 있게
+  if (game.phase === 'result' && !liberoMustLeave('our')) ui.button(nextLabel(), false);
+  return '';
+}
+function doSub(slot, ri) {
+  if (!canSquadAct()) return '공이 죽어 있을 때만 교체할 수 있어요';
+  return afterSquad(substitute('our', slot, ri));
+}
+function doLiberoIn(slot) {
+  if (!canSquadAct()) return '공이 죽어 있을 때만 바꿀 수 있어요';
+  return afterSquad(liberoIn('our', slot));
+}
+function doLiberoOut() {
+  if (!canSquadAct()) return '공이 죽어 있을 때만 바꿀 수 있어요';
+  return afterSquad(liberoOut('our'));
+}
+function doTimeout() {
+  if (!canSquadAct()) return '공이 죽어 있을 때만 작전타임을 부를 수 있어요';
+  return afterSquad(callTimeout('our'));
+}
+function setSquadOpt(k, on) {
+  game.squadOpt[k] = on;
+  save('vb_squadopt_v1', game.squadOpt);
+  ui.squad();
 }
 
 function resetRally() {
@@ -472,7 +617,9 @@ function resetRally() {
 }
 
 function nextServe() {
+  game.blocked = false;
   resetRally();
+  if (!match.lineupDone) { startLineup(); return; } // 세트 시작 전: 선발 고르기
   game.target = null;
   game.order = newOrder();
   game.announce = null;
@@ -513,7 +660,7 @@ function update() {
   if (game.phase === 'oppServe') {
     if (t >= MATCH_RULES.OPP_ANNOUNCE) runOppServe(); // 상대 서브: 누가 무슨 서브를 하는지 보여준 뒤 서브
   } else if (game.phase === 'result') {
-    if (game.autoNext && !match.over && game.shot && t >= MATCH_RULES.AUTO_NEXT) nextServe();
+    if (game.autoNext && !match.over && !game.blocked && game.shot && t >= MATCH_RULES.AUTO_NEXT) goNext();
   } else if (game.phase === 'announce') {
     if (t >= COACH.ANNOUNCE_TIME) startToss(); // 선수 자율: 2초 보여준 뒤 서브
   } else if (game.phase === 'toss') {
@@ -564,7 +711,7 @@ function setServeSlot(slot, id) {
   afterTreeEdit();
 }
 function addSkillPoint() { const p = server(); p.sp = (p.sp || 0) + 1; afterTreeEdit(); }
-function restoreStamina() { server().stamina = 100; afterTreeEdit(); }
+function restoreStamina() { restAll('our', 1e9); afterTreeEdit(); ui.squad(); }
 
 // ---------- 명령: 기록 / 선수 능력치 ----------
 function resetStats() {
@@ -586,23 +733,25 @@ function clampStat(k, raw) {
   return Math.max(ten ? 1 : 0, Math.min(max, v));
 }
 // team = 'our' | 'opp', i = 선수 순서, k = 능력치 이름, v = clampStat 으로 고친 값
+// i = 명단(14명) 순서
 function setPlayerStat(team, i, k, v) {
-  const list = team === 'our' ? game.our : game.opp;
-  list[i][k] = v;
+  game.roster[team][i][k] = v;
   placeOpp(); // 능력치가 바뀌면 두 팀 다 다시 자리 잡기
-  save('vb_opp_v2', game.opp);
   savePlayers();
   refreshProfile();
   ui.settings();
   ui.tree();
 }
 function resetPlayers() {
-  game.our = clone(DEFAULT_OUR);
-  game.opp = clone(DEFAULT_OPP);
-  fixTossers(game.opp);
+  game.roster.our = clone(DEFAULT_OUR);
+  game.roster.opp = clone(DEFAULT_OPP);
+  fixTossers(game.roster.opp);
+  ensureSquad(match);
+  syncCourt('our'); syncCourt('opp');
   placeOpp();
   game.serveId = null; game.mem = {}; game.panic = {};
-  savePlayers(); save('vb_opp_v2', game.opp);
+  savePlayers();
+  ui.squad();
   refreshProfile();
   ui.settings();
   ui.tree();
@@ -610,7 +759,7 @@ function resetPlayers() {
 
 // ---------- 명령: 모드 / 자동 진행 / 세트 처음부터 ----------
 // 서브·랠리 중에는 못 바꿔요
-const canChangeMode = () => ['aim', 'announce', 'result'].includes(game.phase);
+const canChangeMode = () => ['aim', 'announce', 'result', 'lineup'].includes(game.phase);
 
 // 감독 모드(coach) / 선수 모드(player). 바꿀 수 없으면 false
 function setPlayMode(mode) {
@@ -640,6 +789,8 @@ function resetSet() {
 // 경기를 1세트 0:0 부터 다시
 function resetMatch() {
   if (!canChangeMode()) return;
+  for (const t of ['our', 'opp']) restAll(t, 1e9);
+  savePlayers();
   Object.assign(match, newMatch(null));
   saveMatch();
   nextServe();

@@ -171,13 +171,14 @@ function renderSettings() {
   const ourT = document.getElementById('ourTable');
   const num = (i, k, v, max) => `<td><input type="number" data-t="our" data-i="${i}" data-k="${k}" value="${v}" min="0" max="${max}"></td>`;
   const ten = (i, k, v) => `<td><input type="number" data-t="our" data-i="${i}" data-k="${k}" value="${v}" min="1" max="10"></td>`;
-  ourT.innerHTML = '<tr><th>번호</th><th>이름</th><th>정확도</th><th>파워</th><th>키</th><th>윙스팬</th><th>점프력</th><th>타점 (스탠딩/제자리/러닝)</th>' +
+  ourT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>체력</th><th>정확도</th><th>파워</th><th>키</th><th>윙스팬</th><th>점프력</th><th>타점 (스탠딩/제자리/러닝)</th>' +
     OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') + '</tr>' +
-    game.our.map((p, i) => {
+    game.roster.our.map((p, i) => {
       const r = reachOf(p);
-      return `<tr>
+      return `<tr class="${match.lineup.our.includes(i) ? 'on-court' : ''}">
       ${num(i, 'num', p.num, 99)}
       <td><input data-t="our" data-i="${i}" data-k="name" value="${escapeHtml(p.name)}"></td>
+      <td>${posTag(p)}</td><td>${Math.floor(p.stamina)}/${staminaMax(p)}</td>
       ${num(i, 'acc', p.acc, 100)}${num(i, 'pow', p.pow, 100)}
       ${num(i, 'height', p.height, 230)}${num(i, 'wingspan', p.wingspan, 250)}${num(i, 'jump', p.jump, 120)}
       <td class="reach">${r.standing} / ${r.standJump} / ${r.running}</td>
@@ -187,13 +188,14 @@ function renderSettings() {
 
   const oppT = document.getElementById('oppTable');
   const onum = (i, k, v, min, max) => `<td><input type="number" data-t="opp" data-i="${i}" data-k="${k}" value="${v}" min="${min}" max="${max}"></td>`;
-  oppT.innerHTML = '<tr><th>번호</th><th>이름</th><th>서브 정확도</th><th>서브 파워</th>' + OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') +
+  oppT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>체력</th><th>서브 정확도</th><th>서브 파워</th>' + OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') +
     '<th>키</th><th>윙스팬</th><th>점프력</th><th>범위 (리시브/다이빙/인지)</th><th>가진 서브</th></tr>' +
-    game.opp.map((p, i) => {
+    game.roster.opp.map((p, i) => {
       const rg = RULES.receiveRanges(p);
-      return `<tr>
+      return `<tr class="${match.lineup.opp.includes(i) ? 'on-court' : ''}">
       ${onum(i, 'num', p.num, 0, 99)}
       <td><input data-t="opp" data-i="${i}" data-k="name" value="${escapeHtml(p.name)}"></td>
+      <td>${posTag(p)}</td><td>${Math.floor(p.stamina)}/${staminaMax(p)}</td>
       ${onum(i, 'acc', p.acc, 0, 100)}${onum(i, 'pow', p.pow, 0, 100)}
       ${OPP_STATS.map(([k]) => onum(i, k, p[k], 1, 10)).join('')}
       ${onum(i, 'height', p.height, 0, 230)}${onum(i, 'wingspan', p.wingspan, 0, 250)}${onum(i, 'jump', p.jump, 0, 120)}
@@ -312,13 +314,13 @@ function renderCoach() {
   coachPanelEl.hidden = !ordering;
   // 선수 모드에서 쓰는 서브 종류/강도 버튼은 감독 모드에서는 ⑤ 단계에서만 보여요
   // 상대 서브 차례(상대 서브 · 그 랠리 · 다음이 상대 서브인 결과 화면)에는 숨겨요 (js/core/match.js)
-  const oppTurn = game.phase === 'oppServe' || (game.phase === 'rally' && game.shot && game.shot.oppServe)
+  const oppTurn = game.phase === 'oppServe' || game.phase === 'lineup' || (game.phase === 'rally' && game.shot && game.shot.oppServe)
     || (game.phase === 'result' && !nextIsOurs());
   const showPick = !oppTurn && (!coach || (ordering && o.step === 5));
   document.getElementById('servePick').hidden = !showPick;
   document.getElementById('powerPick').hidden = !showPick;
   document.getElementById('serveInfo').hidden = !showPick;
-  btn.hidden = coach && !(ordering && o.step === 5) && game.phase !== 'result';
+  btn.hidden = coach && !(ordering && o.step === 5) && game.phase !== 'result' && game.phase !== 'lineup';
   if (!coach) return;
   if (ordering && o.step === 5) setButton('서브 지시!', false);
   if (!ordering) return;
@@ -355,6 +357,108 @@ function renderCoach() {
   setHint(STEP_HINT[o.step]);
 }
 
+// ---------- 선수단: 세트 전 선발 고르기 ----------
+const lineupEl = document.getElementById('lineupPanel');
+const posTag = (p) => `<span class="pos pos-${p.pos || 'OH'}" title="${POS_LABEL[p.pos] || ''}">${POS_SHORT[p.pos] || '?'}</span>`;
+const pname = (p) => `${p.num}번 ${escapeHtml(p.name)}`;
+// 체력 막대 (절반 아래는 노랑, 30% 아래는 빨강)
+function staminaBar(p) {
+  const f = Math.max(0, p.stamina) / staminaMax(p);
+  const cls = f < SQUAD_RULES.CPU_SUB_LOW ? 'low' : f < SQUAD_RULES.LOW ? 'mid' : '';
+  const mul = fatigueMul(p);
+  return `<span class="stam ${cls}" title="체력 ${Math.floor(p.stamina)}/${staminaMax(p)}"><i style="width:${Math.round(f * 100)}%"></i></span>` +
+    `<small class="stam-n">${Math.floor(p.stamina)}${mul < 1 ? ` · 능력 ${Math.round(mul * 100)}%` : ''}</small>`;
+}
+function renderLineup() {
+  if (game.phase !== 'lineup' || !game.draft) { lineupEl.hidden = true; return; }
+  lineupEl.hidden = false;
+  const r = game.roster.our;
+  const d = game.draft;
+  const field = r.map((p, i) => ({ p, i })).filter(({ p }) => !isLibero(p));
+  const cell = (n) => `<label class="lu-cell"><small>${n}번 자리 · ${POS_NAME[n]}${n === 1 ? ' (서버)' : ''}</small>
+    <select data-lu="${n}">${field.map(({ p, i }) => `<option value="${i}" ${d.pos[n - 1] === i ? 'selected' : ''}>${pname(p)} (${POS_SHORT[p.pos]})</option>`).join('')}</select></label>`;
+  const libs = r.map((p, i) => ({ p, i })).filter(({ p }) => isLibero(p));
+  const err = lineupProblem();
+  lineupEl.innerHTML = `<h3>${match.setNo}세트 선발 고르기</h3>
+    <p class="note">네트 ↑ · 앞줄 4·3·2, 뒷줄 5·6·1. 다른 자리에 있는 선수를 고르면 두 선수 자리가 바뀌어요.</p>
+    <div class="lu-grid">${[4, 3, 2, 5, 6, 1].map(cell).join('')}</div>
+    <label class="lu-lib">리베로 <select data-lulib="1"><option value="">없음</option>
+      ${libs.map(({ p, i }) => `<option value="${i}" ${d.libero === i ? 'selected' : ''}>${pname(p)}</option>`).join('')}</select></label>
+    <button class="small" data-ludef="1">기본 선발로</button>
+    ${err ? `<p class="lu-err">⚠ ${err}</p>` : ''}`;
+}
+
+// ---------- 선수단: 교체 · 리베로 · 체력 · 작전타임 ----------
+const squadEl = document.getElementById('squadBox');
+function renderSquad() {
+  if (!squadEl) return;
+  const r = game.roster.our;
+  const sq = match.subs.our;
+  const lib = match.libero.our;
+  const can = canSquadAct();
+  const toErr = timeoutProblem('our');
+  // 리베로 알림
+  let libBox = '';
+  if (lib.idx != null) {
+    const L = r[lib.idx];
+    if (lib.slot != null && liberoMustLeave('our')) {
+      libBox = `<div class="sq-alert must">🟨 리베로 ${pname(L)}가 ${posOf(match.rot.our, lib.slot) === 1 ? '서브할 차례' : '앞줄로 가야'} 해서
+        원래 선수 ${pname(r[lib.orig])}와 바꿔야 해요. <button class="small" data-libout="1" ${can ? '' : 'disabled'}>리베로 빼기</button></div>`;
+    } else if (lib.slot != null) {
+      libBox = `<div class="sq-alert">🟨 리베로 ${pname(L)}가 ${posOf(match.rot.our, lib.slot)}번 자리에서 ${pname(r[lib.orig])} 대신 뛰고 있어요.
+        <button class="small" data-libout="1" ${can ? '' : 'disabled'}>리베로 빼기</button></div>`;
+    } else {
+      const spots = liberoSpots('our');
+      libBox = spots.length ? `<div class="sq-alert tip">💡 리베로 ${pname(L)}를 넣을 수 있어요:
+        ${spots.map((s) => `<button class="small" data-libin="${s.slot}" ${can ? '' : 'disabled'}>${s.pos}번 자리 ${pname(r[s.ri])}${s.mb ? ' (미들)' : ''} ↔ 리베로</button>`).join(' ')}</div>` : '';
+    }
+  }
+  // 경기장 6자리 (앞줄 4·3·2, 뒷줄 5·6·1)
+  const bySlotPos = (n) => match.rot.our[n - 1];
+  const rows = [4, 3, 2, 5, 6, 1].map((n) => {
+    const slot = bySlotPos(n);
+    const ri = match.lineup.our[slot];
+    const p = r[ri];
+    const opts = r.map((q, i) => ({ q, i })).filter(({ i }) => !subProblem('our', slot, i));
+    const sel = isLibero(p) ? '<small class="note">리베로</small>'
+      : opts.length ? `<select data-sub="${slot}" ${can ? '' : 'disabled'}><option value="">교체 ▾</option>
+        ${opts.map(({ q, i }) => `<option value="${i}">${pname(q)} (${POS_SHORT[q.pos]}, 체력 ${Math.floor(q.stamina)})</option>`).join('')}</select>`
+      : `<small class="note" title="${escapeHtml(subProblem('our', slot, -1) || '')}">교체 불가</small>`;
+    return `<tr class="${slot === game.serverIdx && match.serving === 'our' ? 'sv' : ''}"><td>${n}</td><td>${posTag(p)} ${pname(p)}</td><td>${staminaBar(p)}</td><td>${sel}</td></tr>`;
+  }).join('');
+  // 벤치
+  const on = new Set(match.lineup.our);
+  if (lib.orig != null) on.add(lib.orig);
+  const bench = r.map((p, i) => ({ p, i })).filter(({ i }) => !on.has(i)).map(({ p, i }) => {
+    const tag = isLibero(p) ? '리베로'
+      : sq.starters.includes(i) ? '선발 (자기 자리로만)'
+      : sq.entered.includes(i) ? '이번 세트 교체 사용' : '';
+    return `<tr><td>${posTag(p)} ${pname(p)}</td><td>${staminaBar(p)}</td><td><small class="note">${tag}</small></td></tr>`;
+  }).join('');
+  // 상대 팀 (간단히)
+  const ro = game.roster.opp;
+  const oppRows = [4, 3, 2, 5, 6, 1].map((n) => {
+    const p = ro[match.lineup.opp[match.rot.opp[n - 1]]];
+    return `<span class="sq-opp">${n} ${posTag(p)} ${pname(p)} ${staminaBar(p)}</span>`;
+  }).join('');
+  const newsLines = (match.news || []).map((n) => `<li class="${n.team}">${n.team === 'our' ? '🔵 우리' : '🔴 상대'} ${escapeHtml(n.text)}</li>`).join('');
+  squadEl.innerHTML = `
+    <div class="sq-head"><b>🔵 우리 팀</b> 교체 ${sq.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.our}/${SQUAD_RULES.TIMEOUTS_PER_SET}
+      <button class="small" data-to="1" ${can && !toErr ? '' : 'disabled'} title="${escapeHtml(toErr)}">⏸ 작전타임</button></div>
+    ${newsLines ? `<ul class="sq-news">${newsLines}</ul>` : ''}
+    ${libBox}
+    ${!can && !match.over ? '<p class="note">교체·작전타임은 공이 죽어 있을 때(우리 서브 전, 랠리 결과 화면)만 할 수 있어요.</p>' : ''}
+    <table class="sq-table"><tr><th>자리</th><th>경기장</th><th>체력</th><th></th></tr>${rows}</table>
+    <h4>벤치</h4>
+    <table class="sq-table">${bench}</table>
+    <div class="sq-opts">
+      <label><input type="checkbox" data-opt="autoLibero" ${game.squadOpt.autoLibero ? 'checked' : ''}> 리베로 자동 교대 (뒷줄 미들과)</label>
+      <label><input type="checkbox" data-opt="autoAll" ${game.squadOpt.autoAll ? 'checked' : ''}> 우리 팀 교체·작전타임도 자동 (상대 팀과 같은 규칙)</label>
+    </div>
+    <h4>🔴 상대 팀 · 교체 ${match.subs.opp.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.opp}/${SQUAD_RULES.TIMEOUTS_PER_SET}</h4>
+    <div class="sq-opps">${oppRows}</div>`;
+}
+
 // ---------- 계산 코드의 알림(ui)에 연결 ----------
 Object.assign(ui, {
   hint: setHint,
@@ -368,4 +472,6 @@ Object.assign(ui, {
   stats: renderStats,
   serverSelect: renderServerSelect,
   settings: renderSettings,
+  lineup: renderLineup,
+  squad: () => { renderSquad(); if (document.getElementById('settings').open) renderSettings(); },
 });

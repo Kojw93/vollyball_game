@@ -16,4 +16,5 @@ renderTree();
 renderSettings();
 renderStats();
 nextServe();
+renderSquad();
 loop();
