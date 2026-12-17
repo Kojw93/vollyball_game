@@ -4,8 +4,10 @@
 //    나중에 밸런스(숫자)를 바꿨을 때 결과가 어떻게 달라지는지 빠르게 볼 수 있어요.
 //  - 경기는 5세트 3선승이라, 세트 수를 넉넉히 주면 경기가 끝나고 새 경기가 이어서 시작돼요.
 //  - 우리 서브는 감독 모드 "선수 자율", 상대 서브는 원래대로 상대가 알아서.
-//  사용법:  node tools/simulate.js [세트 수] [시드] [--news]   (한 세트에 10초쯤 걸려요)
+//  사용법:  node tools/simulate.js [세트 수] [시드] [--news] [--our=팀] [--opp=팀]   (한 세트에 10초쯤 걸려요)
 //    --news 를 붙이면 교체·리베로·작전타임 소식을 하나하나 보여줘요
+//    --our=hk --opp=gs 처럼 팀을 고를 수 있어요 (팀 id: hk 흥국생명, gs GS칼텍스, ex 한국도로공사, hd 현대건설,
+//      ibk IBK기업은행, kgc 정관장, soop SOOP, practiceOur·practiceOpp 연습 팀). 안 쓰면 연습 팀끼리
 //    예)    node tools/simulate.js 5        → 5세트
 //           node tools/simulate.js 5 42     → 시드 42 (같은 시드면 결과가 매번 똑같아요)
 // =====================================================================
@@ -13,11 +15,13 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const SETS = Number(process.argv[2]) || 1;
-const SEED = process.argv[3] != null ? Number(process.argv[3]) : null;
+const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const opt = (name) => { const a = process.argv.find((x) => x.startsWith(`--${name}=`)); return a ? a.split('=')[1] : null; };
+const SETS = Number(args[0]) || 1;
+const SEED = args[1] != null ? Number(args[1]) : null;
 
 // index.html 과 같은 순서로 계산 파일만 불러와요
-const CORE = ['storage', 'rules', 'serves', 'tosses', 'attacks', 'rally', 'match', 'coach', 'players', 'squad', 'scene', 'game'];
+const CORE = ['storage', 'rules', 'serves', 'tosses', 'attacks', 'rally', 'match', 'coach', 'players', 'teams', 'squad', 'scene', 'game'];
 const sandbox = { console, performance: { now: () => 0 }, Math: Object.create(Math) };
 if (SEED != null) {
   let s = SEED; // 시드가 있으면 매번 같은 난수
@@ -33,7 +37,16 @@ const run = (code) => vm.runInContext(code, sandbox);
 
 // 시계를 우리가 직접 넘겨요 (기다리지 않고 바로 계산)
 // 우리 팀 교체·작전타임·리베로도 CPU 규칙으로 (js/core/squad.js)
-run('var __t = 0; clock.now = () => __t; game.play = "coach"; game.autoNext = false; game.squadOpt = { autoLibero: true, autoAll: true }; nextServe();');
+run('var __t = 0; clock.now = () => __t; game.play = "coach"; game.autoNext = false; game.squadOpt = { autoLibero: true, autoAll: true };');
+for (const t of ['our', 'opp']) {
+  const id = opt(t);
+  if (!id) continue;
+  if (!run(`teamChoices().some((c) => c.id === ${JSON.stringify(id)})`)) throw new Error('모르는 팀 id: ' + id);
+  run(`chooseTeam(${JSON.stringify(t)}, ${JSON.stringify(id)})`);
+}
+run('nextServe()');
+const NAME = run('({ ...TEAM_NAME })');
+console.log(`🔵 ${NAME.our}  vs  🔴 ${NAME.opp}\n`);
 const DT = 0.05;
 const step = run(`() => { __t += ${DT}; update(); return game.phase; }`);
 const autoServe = run('() => coachAction("auto")');
@@ -43,8 +56,8 @@ const lastRally = run(`() => {
   const s = game.shot, tl = s.tl;
   let team, why;
   if (tl) { team = tl.win ? tl.win.team : null; why = tl.win ? tl.win.reason : '랠리 중단'; }
-  else if (s.outcome) { team = 'opp'; why = '우리 팀 서브 범실 (' + (s.outcome === 'out' ? '아웃' : '네트') + ')'; }
-  else { team = 'our'; why = '우리 팀 서브 에이스'; }
+  else if (s.outcome) { team = 'opp'; why = TEAM_NAME.our + ' 서브 범실 (' + (s.outcome === 'out' ? '아웃' : '네트') + ')'; }
+  else { team = 'our'; why = '서브 에이스'; }
   return { team, why, attacks: tl ? tl.attacks : 0, over: match.over, matchOver: match.matchOver, setNo: match.setNo,
     score: { ...match.score }, sets: { ...match.sets } };
 }`);
@@ -61,17 +74,17 @@ while (setsDone < SETS) {
   if (phase === 'result') {
     const r = lastRally();
     rallies++; attacks += r.attacks;
-    const key = (r.team === 'our' ? '🔵 우리 득점 · ' : r.team === 'opp' ? '🔴 상대 득점 · ' : '') + r.why;
+    const key = (r.team === 'our' ? `🔵 ${NAME.our} 득점 · ` : r.team === 'opp' ? `🔴 ${NAME.opp} 득점 · ` : '') + r.why;
     reasons[key] = (reasons[key] || 0) + 1;
     if (r.over) {
       setsDone++;
-      console.log(`${r.setNo}세트: 우리 ${r.score.our} : ${r.score.opp} 상대  (세트 ${r.sets.our}:${r.sets.opp})`);
+      console.log(`${r.setNo}세트: ${NAME.our} ${r.score.our} : ${r.score.opp} ${NAME.opp}  (세트 ${r.sets.our}:${r.sets.opp})`);
       const sq = run('({ s: { our: match.subs.our.count, opp: match.subs.opp.count }, t: { ...match.timeouts }, ' +
         'st: ["our","opp"].map((t) => match.lineup[t].map((ri) => Math.floor(game.roster[t][ri].stamina)).join("/")) })');
-      console.log(`   교체 우리 ${sq.s.our}·상대 ${sq.s.opp} · 작전타임 우리 ${sq.t.our}·상대 ${sq.t.opp} · 리베로 교대 우리 ${squadNews.our}·상대 ${squadNews.opp}` +
-        ` · 세트 끝 체력 우리 ${sq.st[0]} / 상대 ${sq.st[1]}`);
+      console.log(`   교체 🔵${sq.s.our}·🔴${sq.s.opp} · 작전타임 🔵${sq.t.our}·🔴${sq.t.opp} · 리베로 교대 🔵${squadNews.our}·🔴${squadNews.opp}` +
+        ` · 세트 끝 체력 🔵 ${sq.st[0]} / 🔴 ${sq.st[1]}`);
       squadNews.our = 0; squadNews.opp = 0;
-      if (r.matchOver) console.log(`  → 경기 끝! ${r.matchOver === 'our' ? '우리 팀' : '상대 팀'} 승리 (${r.sets.our}:${r.sets.opp})\n`);
+      if (r.matchOver) console.log(`  → 경기 끝! ${NAME[r.matchOver]} 승리 (${r.sets.our}:${r.sets.opp})\n`);
     }
     next();
     for (const n of run('match.news || []')) {

@@ -17,4 +17,5 @@ renderSettings();
 renderStats();
 nextServe();
 renderSquad();
+renderTeams();
 loop();
