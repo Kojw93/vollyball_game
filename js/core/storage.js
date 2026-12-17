@@ -3,16 +3,93 @@
 //  - 선수 능력치, 점수, 기록 같은 것을 저장하고 다시 불러와요.
 //  - 지금은 브라우저 저장소(localStorage)에 저장해요.
 //    나중에 데이터가 많아지면(리그, 시즌 기록 등) 이 파일만 바꾸면 돼요.
-//  - 저장이 안 되는 곳(화면 없는 테스트 등)에서도 게임은 그대로 돌아가요.
+//  - 저장이 안 되는 곳(화면 없는 테스트, 리그 계산기 등)에서도 게임은 그대로 돌아가요.
+//
+//  세이브 슬롯 (3개)
+//  - 게임 진행(팀, 선수단, 경기 점수, 리그 시즌, 기록, 감독 설정)은 슬롯마다 따로 저장해요.
+//    실제 저장 이름 앞에 "vb_s1:" 처럼 슬롯 번호가 붙어요.
+//  - 화면 설정(보고 있던 메뉴, 코트에 보일 것, 자동 진행 방식 등)은 모든 슬롯이 같이 써요.
+//  - 슬롯을 바꾸면 페이지를 다시 불러와서 그 슬롯 데이터로 시작해요 (js/view/slots.js).
 // =====================================================================
+
+const SLOT_COUNT = 3;
+// 슬롯마다 따로 저장하는 것 (여기 없는 이름은 모든 슬롯이 같이 써요)
+const SLOT_KEYS = [
+  'vb_teams_v1',     // 우리 팀 · 상대 팀 고르기
+  'vb_our_v2',       // 우리 팀 선수단 (능력치 고친 것 포함)
+  'vb_opp_v2',       // 상대 팀 선수단
+  'vb_match_v1',     // 경기 메뉴의 경기 (점수 · 세트 · 로테이션 · 교체)
+  'vb_season_v1',    // 리그 시즌 (일정 · 결과 · 경기별 기록)
+  'vb_lastbox_v1',   // 지난 경기 기록
+  'vb_stats_v1',     // 서브 기록
+  'vb_server_v1',    // 서버
+  'vb_squadopt_v1',  // 리베로 자동 교대 · 우리 팀도 자동
+  'vb_oppknows_v1',  // 상대가 아는 서브
+  'vb_mode_v1',      // 강하게 / 안정적으로
+];
+const SLOT_KEY_SET = new Set(SLOT_KEYS);
+const ACTIVE_SLOT_KEY = 'vb_slot_v1';
+const slotPrefix = (n) => `vb_s${n}:`;
+const slotTimeKey = (n) => `${slotPrefix(n)}time`; // 마지막으로 저장한 시각
+
+function rawGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+function rawSet(key, v) { try { localStorage.setItem(key, v); } catch (e) { /* 무시 */ } }
+function rawDel(key) { try { localStorage.removeItem(key); } catch (e) { /* 무시 */ } }
+const okSlot = (n) => Number.isInteger(n) && n >= 1 && n <= SLOT_COUNT;
+
+// 지금 쓰는 슬롯 번호 (1~3). 페이지를 여는 동안은 바뀌지 않아요
+const activeSlot = (() => {
+  const n = Number(rawGet(ACTIVE_SLOT_KEY));
+  return okSlot(n) ? n : 1;
+})();
+// 실제 저장 이름: 슬롯 데이터면 앞에 슬롯 번호를 붙여요
+const storeKey = (key, slot = activeSlot) => (SLOT_KEY_SET.has(key) ? slotPrefix(slot) + key : key);
 
 function load(key, fallback) {
   try {
-    const v = localStorage.getItem(key);
+    const v = rawGet(storeKey(key));
     return v ? JSON.parse(v) : fallback;
   } catch (e) { return fallback; }
 }
+let savesOff = false; // 슬롯을 바꾸거나 지우는 중 (다시 불러오기 직전): 더 저장하지 않아요
 function save(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 무시 */ }
+  if (savesOff) return;
+  try {
+    rawSet(storeKey(key), JSON.stringify(value));
+    if (SLOT_KEY_SET.has(key)) rawSet(slotTimeKey(activeSlot), String(Date.now()));
+  } catch (e) { /* 무시 */ }
 }
 const clone = (o) => JSON.parse(JSON.stringify(o));
+
+// 다른 슬롯 데이터 읽기 (슬롯 목록 요약용)
+function slotLoad(n, key, fallback = null) {
+  try {
+    const v = rawGet(storeKey(key, n));
+    return v ? JSON.parse(v) : fallback;
+  } catch (e) { return fallback; }
+}
+const slotSavedAt = (n) => Number(rawGet(slotTimeKey(n))) || 0;
+const slotUsed = (n) => SLOT_KEYS.some((k) => rawGet(storeKey(k, n)) != null);
+function stopSaving() { savesOff = true; }
+// 슬롯 바꾸기: 다음에 페이지를 열 때 그 슬롯으로 시작해요 (바로 다시 불러와야 해요)
+function setActiveSlot(n) { if (okSlot(n)) rawSet(ACTIVE_SLOT_KEY, String(n)); }
+// 슬롯 지우기 (그 슬롯은 처음 상태로)
+function clearSlot(n) {
+  if (!okSlot(n)) return;
+  for (const k of SLOT_KEYS) rawDel(storeKey(k, n));
+  rawDel(slotTimeKey(n));
+}
+
+// 슬롯이 생기기 전에 저장된 게임은 슬롯 1로 옮겨요 (한 번만)
+function migrateToSlots() {
+  if (typeof localStorage === 'undefined' || rawGet(ACTIVE_SLOT_KEY) != null) return;
+  const old = SLOT_KEYS.filter((k) => rawGet(k) != null);
+  if (old.length && !slotUsed(1)) {
+    for (const k of old) rawSet(storeKey(k, 1), rawGet(k));
+    rawSet(slotTimeKey(1), String(Date.now()));
+  }
+  for (const k of old) rawDel(k);
+  rawDel('vb_pstats_v1'); // 예전 누적 기록 (지금은 안 써요)
+  rawSet(ACTIVE_SLOT_KEY, '1');
+}
+migrateToSlots();

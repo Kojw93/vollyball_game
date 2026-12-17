@@ -1,0 +1,29 @@
+// =====================================================================
+//  세이브 슬롯 요약 (슬롯 고르기 화면에 보여줄 내용)
+//  - 실제 저장·불러오기는 js/core/storage.js, 화면은 js/view/slots.js 가 해요.
+// =====================================================================
+
+// 슬롯 하나 요약: { n, active, used, savedAt, teams:{our,opp}, season, match }
+function slotSummary(n) {
+  const out = { n, active: n === activeSlot, used: slotUsed(n), savedAt: slotSavedAt(n), teams: null, season: null, match: null };
+  if (!out.used) return out;
+  const t = { ...DEFAULT_TEAMS, ...slotLoad(n, 'vb_teams_v1', {}) };
+  out.teams = { our: teamInfo(t.our).name, opp: teamInfo(t.opp).name };
+  const s = slotLoad(n, 'vb_season_v1', null);
+  if (s && Array.isArray(s.days)) {
+    try {
+      const row = s.my && standings(s).find((r) => r.id === s.my);
+      out.season = {
+        name: s.name, my: s.my ? teamInfo(s.my).name : null, rank: row && row.played ? row.rank : null, // 아직 안 했으면 순위 없음
+        played: gamesPlayed(s), total: gamesTotal(s), over: !nextGame(s), pending: !!s.pending,
+      };
+    } catch (e) { out.season = null; } // 망가진 저장은 요약만 빼요
+  }
+  const m = slotLoad(n, 'vb_match_v1', null);
+  if (m && m.score && m.sets) {
+    out.match = { setNo: m.setNo || 1, score: m.score, sets: m.sets, over: !!m.matchOver,
+      started: (m.setNo || 1) > 1 || m.score.our + m.score.opp > 0 };
+  }
+  return out;
+}
+const allSlots = () => Array.from({ length: SLOT_COUNT }, (_, i) => slotSummary(i + 1));
