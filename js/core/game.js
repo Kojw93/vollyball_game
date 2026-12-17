@@ -32,12 +32,14 @@ const ui = {
   lineup() {},                      // 세트 전 선발 고르기
   teams() {},                       // 팀 고르기
   squad() {},                       // 선수단 (교체·리베로·체력·작전타임)
+  autoPlay() {},                    // 자동 진행 버튼·상태
 };
 
 // ---------- 시계 (초) ----------
 //  보통은 진짜 시간. 테스트에서는 clock.now 를 바꿔서 시간을 마음대로 넘길 수 있어요.
-const clock = { now: () => performance.now() / 1000 };
-const now = () => clock.now();
+//  skip = 앞으로 건너뛴 시간 (자동 진행 "결과만 보기"에서 시간을 빨리 넘길 때 늘어나요)
+const clock = { now: () => performance.now() / 1000, skip: 0 };
+const now = () => clock.now() + clock.skip;
 
 // ---------- 게임 상태 ----------
 const savedTeams = load('vb_teams_v1', { ...DEFAULT_TEAMS });
@@ -73,8 +75,10 @@ const game = {
   announce: null,       // 선수 자율: 선수가 고른 서브 글자
   pending: null,        // 상대 서브: 곧 넣을 서브 (js/core/match.js)
   autoNext: load('vb_autonext_v1', false), // 결과를 잠깐 보여준 뒤 다음 랠리로 자동 진행
+  autoPlay: null,       // 자동 진행 중이면 { scope, fast, ... } (아래 "자동 진행")
 };
-const isCoach = () => game.play === 'coach';
+// 자동 진행 중에는 선수 모드여도 감독 모드처럼 선수가 알아서 서브해요
+const isCoach = () => game.play === 'coach' || !!game.autoPlay;
 if (game.serverIdx >= 6) game.serverIdx = 0;
 applyTeamNames(game.teams);
 const setterIndex = () => game.opp.findIndex((r) => r.setter);
@@ -122,6 +126,7 @@ function refreshProfile() {
 // ---------- 명령 (화면에서 버튼·터치가 들어오면 이 함수들을 불러요) ----------
 // 코트를 눌렀을 때 (x, y = 코트 좌표, m)
 function tapCourt(x, y) {
+  if (game.autoPlay) return; // 자동 진행 중에는 결정을 대신 해요
   if (game.phase === 'lineup') return; // 선발 고르는 중
   if (isCoach()) {
     // 감독 모드: 코트를 눌러 ③(구역·목적타 선수)만 고를 수 있어요. 서브는 선수가 알아서 쳐요
@@ -145,6 +150,7 @@ function tapCourt(x, y) {
 }
 
 function onAction() {
+  if (game.autoPlay) return; // 자동 진행 중에는 결정을 대신 해요
   if (game.phase === 'lineup') { confirmLineup(); return; }
   if (isCoach()) {
     if (game.phase === 'aim' && game.order.step === 5) beginCoachServe();
@@ -477,7 +483,7 @@ function goNext() {
   if (match.over) { newSet(); return; }
   // 공이 죽은 동안: CPU 팀 교체·작전타임·리베로 (우리 팀은 자동을 켰을 때만)
   cpuSquad('opp');
-  if (game.squadOpt.autoAll) cpuSquad('our');
+  if (game.squadOpt.autoAll || game.autoPlay) cpuSquad('our'); // 자동 진행 중에는 우리 팀도 CPU 규칙으로
   else if (game.squadOpt.autoLibero) cpuSquad('our', false);
   ui.squad();
   if (liberoMustLeave('our')) { // 리베로는 앞줄·서브 자리에 못 있어요 → 감독이 바꿔야 해요
@@ -657,6 +663,7 @@ function extend(a, b, len) {
 
 // ---------- 매 프레임 업데이트 ----------
 function update() {
+  if (game.autoPlay) autoTick(); // 자동 진행: 우리 차례 결정을 대신 해요
   const t = now() - game.phaseStart;
   if (game.phase === 'oppServe') {
     if (t >= MATCH_RULES.OPP_ANNOUNCE) runOppServe(); // 상대 서브: 누가 무슨 서브를 하는지 보여준 뒤 서브
@@ -680,7 +687,7 @@ function update() {
 
 // ---------- 명령: 서브 종류 / 세기 고르기 ----------
 // 서브 종류를 고를 수 있을 때: 우리 서브 차례 (결과 화면이면 다음이 우리 서브일 때만)
-const canChoose = () => game.phase === 'aim' || (game.phase === 'result' && nextIsOurs());
+const canChoose = () => !game.autoPlay && (game.phase === 'aim' || (game.phase === 'result' && nextIsOurs()));
 
 function chooseServe(id) {
   if (!canChoose()) return;
@@ -758,7 +765,7 @@ function resetPlayers() {
 
 // ---------- 명령: 모드 / 자동 진행 / 세트 처음부터 ----------
 // 서브·랠리 중에는 못 바꿔요
-const canChangeMode = () => ['aim', 'announce', 'result', 'lineup'].includes(game.phase);
+const canChangeMode = () => !game.autoPlay && ['aim', 'announce', 'result', 'lineup'].includes(game.phase);
 
 // 감독 모드(coach) / 선수 모드(player). 바꿀 수 없으면 false
 function setPlayMode(mode) {
@@ -819,4 +826,85 @@ function chooseTeam(team, id) {
   ui.settings(); ui.tree(); ui.squad(); ui.teams();
   nextServe();
   return true;
+}
+
+// ---------- 명령: 자동 진행 (내가 결정하지 않고 시뮬레이션으로) ----------
+//  scope: 'rally' 이번 랠리 / 'set' 이번 세트 / 'match' 이번 경기
+//  fast: false = 직접 관전 (보통 속도로 보여줘요), true = 결과만 보기 (시간을 빨리 넘겨서 끝난 결과만)
+//  우리 팀 결정은 이렇게 대신 해요 (임시):
+//   선발 = 지난 세트 선발(첫 세트는 기본 선발) 그대로 · 우리 서브 = 감독 모드 "선수 자율"
+//   교체·리베로·작전타임 = 상대 팀과 같은 CPU 규칙 (js/core/squad.js cpuSquad)
+const AUTO_PLAY = {
+  WATCH_NEXT: 1.5, // 직접 관전: 결과를 이만큼(초) 보여준 뒤 다음 랠리
+  FAST_DT: 0.05,   // 결과만 보기: 한 번에 넘기는 시간(초). tools/simulate.js 와 같아요
+};
+const AUTO_SCOPE_NAME = { rally: '이번 랠리', set: '이번 세트', match: '이번 경기' };
+// 우리 선수 모드에서 직접 타이밍을 맞추는 중에는 시작할 수 없어요
+const canStartAuto = () => !game.autoPlay && !(game.phase === 'toss' && !isCoach());
+function startAutoPlay(scope, fast) {
+  if (!AUTO_SCOPE_NAME[scope] || !canStartAuto()) return false;
+  // 결과 화면에서 시작하면 방금 끝난 랠리는 빼고 "다음 랠리부터" 세요
+  game.autoPlay = { scope, fast: !!fast, shot0: game.phase === 'result' ? game.shot : null, stopping: false };
+  if (game.phase === 'aim') nextServe(); // 감독 모드 화면으로 다시 (선수 모드였어도)
+  ui.autoPlay();
+  return true;
+}
+// 멈추기: 공이 죽어 있으면 바로, 랠리 중이면 이번 랠리가 끝나면 멈춰요
+function stopAutoPlay() {
+  const ap = game.autoPlay;
+  if (!ap) return;
+  if (['aim', 'lineup', 'result'].includes(game.phase)) { endAutoPlay(false); return; }
+  ap.scope = 'rally'; ap.shot0 = null; ap.stopping = true;
+  ui.autoPlay();
+}
+// 자동 진행이 다 끝났는지 (결과 화면에서)
+function autoDone(ap) {
+  if (!game.shot || game.shot === ap.shot0) return false; // 아직 새 랠리를 안 했어요
+  if (ap.scope === 'rally') return true;
+  if (ap.scope === 'set') return !!match.over;
+  return !!match.matchOver;
+}
+function endAutoPlay(finished) {
+  const ap = game.autoPlay;
+  game.autoPlay = null;
+  game.phaseStart = now(); // "다음 랠리 자동 진행"이 켜져 있어도 결과를 다시 3초 보여줘요
+  if (game.phase === 'aim') nextServe(); // 선수 모드였으면 선수 모드 화면으로
+  else if (game.phase === 'lineup') startLineup();
+  else if (game.phase === 'result') { ui.coach(); ui.servePick(); ui.button(nextLabel(), false); }
+  ui.autoPlay();
+  const head = finished ? `⏹ 자동 진행 끝 (${AUTO_SCOPE_NAME[ap.scope]})` : '⏹ 자동 진행을 멈췄어요';
+  const sets = match.over && match.history && match.history.length
+    ? ' · 세트 ' + match.history.map((h) => `${h.our}:${h.opp}`).join(', ') : '';
+  if (game.phase === 'result') ui.hint(`${head}${sets}. ` + (match.over ? overHint() : '버튼이나 코트를 누르면 다음 랠리로 가요'));
+  else ui.hint(head);
+}
+// 매 프레임: 우리 차례인 결정을 대신 하고, 다 끝났으면 멈춰요
+function autoTick() {
+  const ap = game.autoPlay;
+  const ph = game.phase;
+  if (ph === 'lineup') {
+    if (ap.stopping) { endAutoPlay(false); return; }
+    confirmLineup();
+    if (game.phase === 'lineup') endAutoPlay(false); // 선발에 문제가 있으면 (안내는 confirmLineup 이 보여줘요)
+  } else if (ph === 'aim') {
+    if (ap.stopping) { endAutoPlay(false); return; }
+    coachAction('auto'); // 감독 모드 "선수 자율"
+  } else if (ph === 'result') {
+    if (autoDone(ap)) { endAutoPlay(!ap.stopping); return; }
+    if (now() - game.phaseStart < (ap.fast ? 0 : AUTO_PLAY.WATCH_NEXT)) return;
+    goNext();
+    if (game.blocked) { // 리베로가 앞줄·서브 자리로 가야 하면 빼요
+      doLiberoOut();
+      if (game.blocked) { endAutoPlay(false); return; }
+      goNext();
+    }
+  }
+}
+// 결과만 보기: 진짜 시간을 기다리지 않고 시계를 넘겨요. ms = 이번에 쓸 시간(밀리초), 화면이 멈추지 않게 조금씩
+function autoFastForward(ms) {
+  const end = Date.now() + ms;
+  while (game.autoPlay && game.autoPlay.fast && Date.now() < end) {
+    clock.skip += AUTO_PLAY.FAST_DT;
+    update();
+  }
 }

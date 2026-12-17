@@ -221,6 +221,11 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 .sb-info { margin: 4px 0 0; font-size: 12px; color: var(--text); text-align: center; }
 .sb-sp { color: var(--accent); }
 #stage { height: min(62vh, 720px); }
+#autoBox { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; margin-top: 8px; font-size: 13px; color: var(--muted); }
+#autoBox.on { padding: 8px; border-radius: 10px; background: var(--panel); color: var(--accent); }
+#autoBox select { font: inherit; font-size: 13px; padding: 5px 6px; border-radius: 8px; border: 1px solid #2d4262; background: var(--panel); color: var(--text, #fff); }
+#autoBox button.stop { color: #fff; border-color: var(--bad); background: var(--bad); }
+#autoBox button:disabled { opacity: 0.5; cursor: default; }
 .match-opts { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .match-opts label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 
@@ -262,3 +267,27 @@ tr.on-court td { background: rgba(127,184,255,0.06); }
 .tm-info { margin: 4px 0; padding-left: 16px; font-size: 12px; }
 small.cap { color: #ffd23f; font-weight: 700; }
 small.inj { color: #ff7a7a; }
+
+/* ---------- 메뉴(탭) ---------- */
+#tabs {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; max-width: 520px; margin: 0 auto 8px; padding: 0 8px;
+  background: var(--bg); border-bottom: 1px solid #2d4262;
+}
+#tabs button {
+  position: relative; flex: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 6px 2px 7px; font: inherit; font-size: 16px; line-height: 1.1;
+  background: none; border: none; border-bottom: 3px solid transparent; color: var(--muted); cursor: pointer;
+}
+#tabs button span { font-size: 11px; white-space: nowrap; }
+#tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+#tabs .badge { position: absolute; top: 4px; right: 22%; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+/* 표가 넓은 메뉴(선수단·능력치)는 PC에서 넓게 */
+body.wide header, body.wide #tabs, body.wide main { max-width: 960px; }
+.panel { background: var(--panel); border-radius: 12px; padding: 12px 14px; margin-top: 4px; }
+.panel + .panel { margin-top: 12px; }
+#layers { margin-top: 8px; font-size: 13px; color: var(--muted); }
+#layers summary { font-weight: 500; }
+#squadAlert:empty { display: none; }
+#squadAlert .sq-alert { text-align: left; }

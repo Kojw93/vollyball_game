@@ -183,6 +183,16 @@ const RULES = {
   //  (같은 줄 안에서 왼쪽→오른쪽 순서, 같은 칸에서 앞줄이 뒷줄보다 네트 쪽)
   autoPosition(receivers) {
     const aw = receivers.map((r) => this.receiveRanges(r).aware);
+    // 같은 범위들이면 답이 늘 같아서, 한 번 계산한 자리는 기억해 두고 다시 써요 (계산이 꽤 오래 걸려서)
+    const key = aw.join(',');
+    const memo = this._posMemo || (this._posMemo = new Map());
+    if (memo.has(key)) return memo.get(key).map((q) => ({ ...q }));
+    const res = this._autoPosition(aw);
+    if (memo.size > 500) memo.clear();
+    memo.set(key, res);
+    return res.map((q) => ({ ...q }));
+  },
+  _autoPosition(aw) {
     const pts = [];
     for (let x = 0.25; x < this.COURT_W; x += 0.5) for (let y = 0.25; y < this.NET_Y; y += 0.5) pts.push([x, y]);
     const score = (pos) => {
@@ -190,7 +200,8 @@ const RULES = {
       for (const [x, y] of pts) {
         let n = 0, near = 99;
         for (let i = 0; i < pos.length; i++) {
-          const d = Math.hypot(x - pos[i].x, y - pos[i].y);
+          const dx = x - pos[i].x, dy = y - pos[i].y;
+          const d = Math.sqrt(dx * dx + dy * dy); // Math.hypot 보다 훨씬 빨라요
           if (d <= aw[i]) n++;
           near = Math.min(near, d);
         }
