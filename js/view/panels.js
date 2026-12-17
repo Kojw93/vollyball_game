@@ -499,12 +499,13 @@ function showTab(name) {
   save('vb_tab_v1', name);
   document.querySelectorAll('.tab-page').forEach((el) => { el.hidden = el.dataset.page !== name; });
   document.querySelectorAll('#tabs [data-tab]').forEach((el) => el.classList.toggle('on', el.dataset.tab === name));
-  document.body.classList.toggle('wide', name === 'stat' || name === 'squad' || name === 'rec');
+  document.body.classList.toggle('wide', name === 'stat' || name === 'squad' || name === 'rec' || name === 'league');
   if (name === 'game') resize(); // 숨어 있던 코트 크기 다시 맞추기
   if (name === 'stat') renderSettings();
   if (name === 'squad') renderSquad();
   if (name === 'team') renderTeams();
   if (name === 'rec') renderRecords();
+  if (name === 'league') renderLeague();
   window.scrollTo(0, 0);
 }
 
@@ -542,11 +543,11 @@ function recTable(lines, crown) {
   </table></div>`;
 }
 // 한 경기 기록 (box = { teams, p: { our, opp } })
-function recMatch(box, info) {
+function recMatch(box, info, tags = { our: '🔵', opp: '🔴' }) {
   if (!box) return '<p class="note">아직 기록이 없어요. 경기를 하면 랠리마다 기록이 쌓여요.</p>';
   const nm = (side) => escapeHtml(teamInfo(box.teams[side]).name);
   return `<p class="note">${info}</p>` + ['our', 'opp'].map((side) =>
-    `<h3 class="rec-team">${side === 'our' ? '🔵' : '🔴'} ${nm(side)}</h3>${recTable(box.p[side], true)}`).join('');
+    `<h3 class="rec-team">${tags[side]} ${nm(side)}</h3>${recTable(box.p[side], true)}`).join('');
 }
 function renderRecords() {
   document.querySelectorAll('[data-recview]').forEach((b) => b.classList.toggle('on', b.dataset.recview === recView));

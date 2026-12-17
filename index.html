@@ -26,6 +26,7 @@
     <button data-tab="game" class="on">🏐<span>경기</span></button>
     <button data-tab="squad">👥<span>선수단</span><i class="badge" hidden></i></button>
     <button data-tab="team">🏆<span>팀</span></button>
+    <button data-tab="league">🗓️<span>리그</span></button>
     <button data-tab="serve">🎯<span>서브</span></button>
     <button data-tab="rec">📊<span>기록</span></button>
     <button data-tab="stat">⚙️<span>능력치</span></button>
@@ -119,6 +120,13 @@
       </section>
     </div>
 
+    <div class="tab-page" data-page="league" hidden>
+      <section id="league" class="panel">
+        <h2>정규리그</h2>
+        <div id="leagueBody"></div>
+      </section>
+    </div>
+
     <div class="tab-page" data-page="rec" hidden>
       <section id="records" class="panel">
         <h2>선수별 기록</h2>
@@ -169,7 +177,7 @@
         <h2>하는 방법</h2>
         <h3>메뉴</h3>
         <ol>
-          <li>위쪽 메뉴로 화면을 바꿔요: <b>경기</b>(코트·점수) · <b>선수단</b>(교체·리베로·체력·작전타임) · <b>팀</b>(팀 고르기) · <b>서브</b>(스킬 트리·기록) · <b>기록</b>(선수별 KOVO식 기록: 이번 경기·지난 경기·누적) · <b>능력치</b>(선수 능력치 바꾸기) · <b>도움말</b>.</li>
+          <li>위쪽 메뉴로 화면을 바꿔요: <b>경기</b>(코트·점수) · <b>선수단</b>(교체·리베로·체력·작전타임) · <b>팀</b>(팀 고르기) · <b>리그</b>(정규리그: 순위표·일정·경기별 기록, 지금은 CPU끼리) · <b>서브</b>(스킬 트리·기록) · <b>기록</b>(선수별 KOVO식 기록: 이번 경기·지난 경기·누적) · <b>능력치</b>(선수 능력치 바꾸기) · <b>도움말</b>.</li>
           <li>리베로를 꼭 빼야 할 때는 경기 화면에도 알림이 뜨고, 선수단 메뉴에 빨간 점이 생겨요.</li>
           <li>코트에 보일 원·범위는 경기 화면 아래 <b>코트에 보일 것</b>을 열어서 골라요.</li>
         </ol>
@@ -255,12 +263,14 @@
   <script src="js/core/teams.js"></script>
   <script src="js/core/squad.js"></script>
   <script src="js/core/stats.js"></script>
+  <script src="js/core/league.js"></script>
   <script src="js/core/scene.js"></script>
   <script src="js/core/game.js"></script>
   <!-- 화면 (그리기, 글자·버튼, 누르기): 그래픽을 바꿀 때는 이쪽만 -->
   <script src="js/view/draw.js"></script>
   <script src="js/view/panels.js"></script>
   <script src="js/view/input.js"></script>
+  <script src="js/view/league.js"></script>
   <!-- 시작 -->
   <script src="js/main.js"></script>
 </body>

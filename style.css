@@ -300,6 +300,19 @@ body.wide header, body.wide #tabs, body.wide main { max-width: 960px; }
 .rec-help { margin: 12px 0; font-size: 13px; color: var(--muted); }
 .rec-help li { margin: 4px 0; }
 .crown { color: var(--accent); font-size: 11px; }
+/* 리그 */
+.lg-head { margin: 4px 0 8px; }
+.lg-ctrl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.lg-ctrl .stop { color: #fff; border-color: var(--bad); background: var(--bad); }
+.lg-run { color: var(--accent); font-size: 13px; }
+.lg-day { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 13px; }
+.lg-dno { color: var(--muted); width: 3.2em; }
+.lg-game { padding: 4px 8px; border-radius: 8px; border: 1px solid #2d4262; background: transparent; color: var(--muted); font: inherit; font-size: 13px; }
+.lg-game.played { color: var(--text); cursor: pointer; }
+.lg-game.played.on { border-color: var(--accent); }
+.lg-bye { color: var(--muted); font-size: 12px; }
+.lg-box { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 10px; }
+.note.bad { color: var(--bad); }
 .panel { background: var(--panel); border-radius: 12px; padding: 12px 14px; margin-top: 4px; }
 .panel + .panel { margin-top: 12px; }
 #layers { margin-top: 8px; font-size: 13px; color: var(--muted); }

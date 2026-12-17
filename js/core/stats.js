@@ -165,3 +165,29 @@ function statTable(lines) {
 const tripleCrown = (L) => L.t.back.k >= STAT_RULES.TRIPLE && L.blk >= STAT_RULES.TRIPLE && L.ace >= STAT_RULES.TRIPLE;
 
 if (typeof module !== 'undefined') module.exports = { STAT_RULES, ATK_TYPES, statTable, tripleCrown, emptyLine };
+
+// ---------- 짧게 저장하기 (리그 경기별 기록) ----------
+//  선수 한 줄 = [등번호, 뛴 세트 수, 숫자들..., 공격 종류별 시도·성공...] 이름·포지션은 팀 명단에서 다시 찾아요
+const PACK_KEYS = ['sv', 'ace', 'svE', 'atk', 'kill', 'atkE', 'atkB', 'blkA', 'blk', 'blkE', 'digA', 'dig', 'setA', 'set', 'setE', 'rec', 'recOk', 'recE'];
+function packBox(box) {
+  const side = (lines) => Object.values(lines).map((L) => [L.num, L.sets.length, ...PACK_KEYS.map((k) => L[k]),
+    ...ATK_TYPES.flatMap(([k]) => [L.t[k].a, L.t[k].k])]);
+  return { teams: { ...box.teams }, p: { our: side(box.p.our), opp: side(box.p.opp) } };
+}
+const rosterCache = {};
+function unpackBox(pk) {
+  const side = (rows, id) => {
+    const roster = (rosterCache[id] ||= buildTeam(id).roster);
+    const out = {};
+    for (const row of rows) {
+      const p = roster.find((r) => r.num === row[0]) || { num: row[0], name: '?', pos: '' };
+      const L = emptyLine(p);
+      L.sets = row[1];
+      PACK_KEYS.forEach((k, j) => { L[k] = row[2 + j]; });
+      ATK_TYPES.forEach(([k], j) => { L.t[k] = { a: row[2 + PACK_KEYS.length + j * 2], k: row[3 + PACK_KEYS.length + j * 2] }; });
+      out[p.num] = L;
+    }
+    return out;
+  };
+  return { teams: { ...pk.teams }, p: { our: side(pk.p.our, pk.teams.our), opp: side(pk.p.opp, pk.teams.opp) } };
+}
