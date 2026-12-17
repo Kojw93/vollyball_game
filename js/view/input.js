@@ -101,6 +101,7 @@ document.getElementById('teamBox').addEventListener('change', (ev) => {
   if (!el.dataset.team) return;
   const started = match.setNo > 1 || match.score.our + match.score.opp > 0;
   if (started && !confirm('팀을 바꾸면 지금 경기가 사라지고 1세트 0:0부터 새로 시작해요. 바꿀까요?')) { renderTeams(); return; }
+  if (teamLocked()) { alert('리그 경기 중에는 팀을 못 바꿔요. 경기를 끝내면 다시 바꿀 수 있어요.'); renderTeams(); return; }
   if (!chooseTeam(el.dataset.team, el.value)) ui.hint('⚠ 서브·랠리 중에는 팀을 못 바꿔요');
   renderTeams();
   el.blur();

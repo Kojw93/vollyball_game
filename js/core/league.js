@@ -8,6 +8,10 @@
 //  - 순위: 승점 → 승수 → 세트 득실률 → 점수 득실률 (실제 V-리그)
 //  - 경기 계산은 경기 화면과 똑같은 랠리 시뮬레이션이에요 (simMatchNow). 화면이 멈추지 않게
 //    브라우저에서는 따로 도는 계산기(js/sim-worker.js)에서 불러요.
+//  - 우리 팀(my)을 고르면 우리 경기는 경기 메뉴에서 해요 (직접 하기 / 자동 진행 / 결과만 보기).
+//    우리 경기는 그날 마지막 경기로 두고, 다른 두 경기를 먼저 계산한 뒤 우리 경기 차례에서 멈춰요.
+//    경기가 끝나면(match.matchOver) 결과와 선수별 기록이 리그에 들어가요 (leagueMatchDone).
+//    우리 팀을 안 고르면(my = null) CPU끼리 리그예요.
 //  - 시즌은 이 브라우저에 저장돼요 (vb_season_v1). 세이브 슬롯은 다음 작업에서.
 // =====================================================================
 
@@ -55,14 +59,65 @@ function makeSchedule(teamIds, rounds = LEAGUE_RULES.ROUNDS, rand = Math.random)
   return days;
 }
 
-// 새 시즌 (CPU끼리)
-function newSeason(rand = Math.random) {
+// 새 시즌. my = 우리 팀 id (null 이면 CPU끼리)
+function newSeason(my = null, rand = Math.random) {
   const teams = TEAM_DATA.map((t) => t.id);
-  return { name: '2026-27 시즌', teams, rounds: LEAGUE_RULES.ROUNDS, days: makeSchedule(teams, LEAGUE_RULES.ROUNDS, rand) };
+  const days = makeSchedule(teams, LEAGUE_RULES.ROUNDS, rand);
+  // 우리 경기는 그날 마지막에 (다른 경기를 먼저 계산하고 우리 차례에서 멈추게)
+  if (my) for (const d of days) d.games.sort((a, b) => isMine(a, my) - isMine(b, my));
+  return { name: '2026-27 시즌', teams, my, rounds: LEAGUE_RULES.ROUNDS, days, pending: null };
 }
+const isMine = (g, my) => (g.home === my || g.away === my ? 1 : 0);
 let season = load('vb_season_v1', null);
 const saveSeason = () => save('vb_season_v1', season);
-function startSeason() { season = newSeason(); saveSeason(); return season; }
+function startSeason(my = null) { season = newSeason(my); saveSeason(); return season; }
+// 다음 경기가 우리 경기인지 (우리가 직접 해야 하는 경기)
+const isOurGame = (n, s = season) => !!(n && s && s.my && isMine(n.game, s.my));
+// 지금 경기 메뉴에서 하고 있는 리그 경기 { day, gi } (없으면 null)
+const leaguePending = () => (season && season.pending) || null;
+
+// 우리 경기를 경기 메뉴에 열기: 우리 팀 vs 상대 팀, 1세트 0:0 부터 (두 팀 다 체력 다 회복)
+//  우리 팀은 능력치를 고친 게 있으면 그대로 써요 (같은 팀이면 다시 불러오지 않아요)
+let leagueSetup = false; // 리그 경기를 여는 중 (이때만 팀을 바꿀 수 있어요)
+function openLeagueGame() {
+  const n = nextGame();
+  if (!isOurGame(n) || !canChangeMode()) return false;
+  const other = n.game.home === season.my ? n.game.away : n.game.home;
+  leagueSetup = true;
+  try {
+    if (game.teams.our !== season.my) chooseTeam('our', season.my);
+    else restAll('our', 1e9);
+    chooseTeam('opp', other); // 경기도 1세트 0:0 으로 새로
+  } finally { leagueSetup = false; }
+  season.pending = { day: n.day, gi: n.gi };
+  game.leagueJustDone = false;
+  saveSeason();
+  ui.score();
+  ui.league();
+  return true;
+}
+// 리그 경기 중에는 팀을 못 바꿔요 (js/core/game.js chooseTeam)
+const teamLocked = () => !!leaguePending() && !leagueSetup;
+
+// 경기 메뉴의 경기가 끝났을 때 (js/core/game.js endPoint). 리그 경기였으면 결과를 넣어요
+function leagueMatchDone() {
+  const p = leaguePending();
+  if (!p || !match.matchOver) return;
+  const g = season.days[p.day].games[p.gi];
+  const home = g.home === season.my ? 'our' : 'opp'; // 화면의 우리 쪽이 홈인지
+  const away = otherTeam(home);
+  const box = packBox(match.box);
+  g.res = {
+    sets: { h: match.sets[home], a: match.sets[away] },
+    hist: match.history.map((s) => [s[home], s[away]]),
+    box: { teams: { our: g.home, opp: g.away }, p: { our: box.p[home], opp: box.p[away] } }, // 홈 = our 쪽
+    mine: true,
+  };
+  season.pending = null;
+  game.leagueJustDone = true;
+  saveSeason();
+  ui.league();
+}
 
 // 아직 안 한 다음 경기 { day(경기일 번호), gi(그날 몇 번째 경기), game } (없으면 null = 시즌 끝)
 function nextGame(s = season) {

@@ -31,6 +31,7 @@ const ui = {
   settings() {},                    // 선수 능력치 표
   lineup() {},                      // 세트 전 선발 고르기
   teams() {},                       // 팀 고르기
+  league() {},                      // 리그 (순위표·일정)
   squad() {},                       // 선수단 (교체·리베로·체력·작전타임)
   autoPlay() {},                    // 자동 진행 버튼·상태
 };
@@ -454,6 +455,7 @@ function endPoint() {
   const winner = rallyWinner(shot);
   if (winner) recordRally(shot); // 선수별 기록 (js/core/stats.js). 랠리 중단이면 안 세요
   shot.point = applyPoint(winner);
+  if (match.matchOver) leagueMatchDone(); // 리그 경기였으면 결과를 리그에 (js/core/league.js)
   savePlayers();
   ui.squad();
   ui.score();
@@ -475,7 +477,8 @@ function nextLabel() {
   return nextIsOurs() ? '다음 랠리 (우리 서브)' : '다음 랠리 (상대 서브)';
 }
 const overHint = () => (match.matchOver
-  ? '경기가 끝났어요! 버튼을 누르면 새 경기(1세트)를 시작해요'
+  ? (game.leagueJustDone ? '🗓️ 리그 경기가 끝났어요! 결과가 리그 순위표에 들어갔어요. 리그 메뉴에서 다음 경기로 가세요'
+    : '경기가 끝났어요! 버튼을 누르면 새 경기(1세트)를 시작해요')
   : `${match.setNo}세트가 끝났어요! 버튼을 누르면 ${match.setNo + 1}세트를 시작해요`);
 
 // 다음 서브가 우리 서브인지 (세트가 끝났으면 아니에요)
@@ -504,7 +507,7 @@ function newSet() {
   const newGame = !!match.matchOver;
   // 세트 사이에는 모두 조금 회복, 새 경기는 다 회복한 채로
   for (const t of ['our', 'opp']) restAll(t, newGame ? 1e9 : SQUAD_RULES.SET_BREAK);
-  if (newGame) { closeBox(match); clearBox(); } // 끝난 경기 기록은 "지난 경기"와 누적으로
+  if (newGame) { closeBox(match); clearBox(); game.leagueJustDone = false; } // 끝난 경기 기록은 "지난 경기"와 누적으로
   Object.assign(match, newMatch(match));
   saveMatch();
   savePlayers();
@@ -811,7 +814,7 @@ function resetMatch() {
 // team = 'our' | 'opp', id = 팀 id (js/core/teams.js). 명단이 통째로 바뀌어서 경기는 1세트 0:0 부터 새로 해요.
 // 서브·랠리 중에는 못 바꿔요 (false)
 function chooseTeam(team, id) {
-  if (!canChangeMode()) return false;
+  if (!canChangeMode() || teamLocked()) return false; // 리그 경기 중에는 못 바꿔요
   game.teams[team] = id;
   save('vb_teams_v1', game.teams);
   const t = buildTeam(id);

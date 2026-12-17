@@ -313,9 +313,17 @@ body.wide header, body.wide #tabs, body.wide main { max-width: 960px; }
 .lg-bye { color: var(--muted); font-size: 12px; }
 .lg-box { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 10px; }
 .note.bad { color: var(--bad); }
+.lg-our { margin: 8px 0; padding: 10px; border-radius: 10px; background: rgba(255,210,63,0.08); border: 1px solid var(--accent); line-height: 1.9; }
+.lg-pick { display: inline-flex; gap: 6px; align-items: center; margin-right: 8px; }
+.lg-pick select { font: inherit; padding: 4px 6px; border-radius: 8px; background: var(--panel); color: var(--text); border: 1px solid #2d4262; }
+.lg-table tr.mine td { background: rgba(255,210,63,0.12); }
+.lg-game.mine { border-color: var(--accent); }
+.sb-league { margin: 2px 0; font-size: 12px; color: var(--accent); text-align: center; }
 .panel { background: var(--panel); border-radius: 12px; padding: 12px 14px; margin-top: 4px; }
 .panel + .panel { margin-top: 12px; }
 #layers { margin-top: 8px; font-size: 13px; color: var(--muted); }
 #layers summary { font-weight: 500; }
 #squadAlert:empty { display: none; }
 #squadAlert .sq-alert { text-align: left; }
+li.bad { color: var(--bad); }
+.lg-ctrl button:disabled, .lg-our button:disabled { opacity: 0.45; cursor: default; }

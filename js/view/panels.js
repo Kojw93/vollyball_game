@@ -109,6 +109,13 @@ const setLine = () => {
   const s = match.sets, w = match.matchOver || (s.our >= s.opp ? 'our' : 'opp');
   return `${s[w]}:${s[otherTeam(w)]}`;
 };
+// 리그 경기면 점수판에 몇 라운드 경기인지
+function leagueLine() {
+  const p = leaguePending();
+  if (!p) return '';
+  const d = season.days[p.day];
+  return `<p class="sb-league">🗓️ 리그 ${d.round}라운드 ${dayInRound(season, p.day)}번째 경기일</p>`;
+}
 function renderScore() {
   const m = match;
   const s = m.score;
@@ -133,7 +140,7 @@ function renderScore() {
       <div class="sb-mid"><b>${m.setNo}세트</b>${m.setNo >= MATCH_RULES.MAX_SETS ? ' (15점)' : ''}<br>세트 ${m.sets.our}:${m.sets.opp}</div>
       <div class="sb-team opp"><b class="sb-pts">${s.opp}</b>${serveBall('opp')}<span class="sb-name">${escapeHtml(TEAM_NAME.opp)} 🔴</span></div>
     </div>
-    <p class="sb-info">${info}</p>
+    ${leagueLine()}<p class="sb-info">${info}</p>
     ${past ? `<p class="sb-sets">${past}</p>` : ''}`;
   scoreEl.className = m.over ? 'over-' + m.over : '';
 }
@@ -474,7 +481,7 @@ function renderTeams() {
   if (!teamEl) return;
   const choices = teamChoices();
   const pick = (team) => `<label class="tm-pick">${team === 'our' ? '🔵 우리 팀' : '🔴 상대 팀'}
-    <select data-team="${team}">
+    <select data-team="${team}" ${teamLocked() ? 'disabled' : ''}>
       ${choices.map((c) => `<option value="${c.id}" ${game.teams[team] === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
     </select></label>`;
   // 팀 정보: 정식 이름, 감독, 포지션별 인원
@@ -482,7 +489,7 @@ function renderTeams() {
     const t = teamInfo(game.teams[team]);
     const r = game.roster[team];
     const cnt = Object.keys(POS_LABEL).map((pos) => `${POS_SHORT[pos]} ${r.filter((p) => p.pos === pos).length}`).join(' · ');
-    return `<li><b>${escapeHtml(t.full)}</b>${t.coach ? ` · 감독 ${escapeHtml(t.coach)}` : ''} · ${r.length}명 (${cnt})</li>`;
+    return `${teamLocked() && team === 'our' ? '<li class="bad">🗓️ 리그 경기 중이라 팀을 바꿀 수 없어요</li>' : ''}<li><b>${escapeHtml(t.full)}</b>${t.coach ? ` · 감독 ${escapeHtml(t.coach)}` : ''} · ${r.length}명 (${cnt})</li>`;
   };
   teamEl.innerHTML = `<div class="tm-row">${pick('our')}${pick('opp')}</div>
     <ul class="tm-info">${info('our')}${info('opp')}</ul>
@@ -607,4 +614,5 @@ Object.assign(ui, {
   teams: renderTeams,
   squad: () => { renderSquad(); if (currentTab === 'stat') renderSettings(); },
   autoPlay: renderAutoPlay,
+  league: () => { if (currentTab === 'league') renderLeague(); renderTeams(); },
 });
