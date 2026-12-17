@@ -133,6 +133,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   const pos = (team, i, t) => tlPos(tl, key(team, i), t);
   const who = (team, i) => { const p = teams[team].players[i]; return `${p.num}번 ${p.name}`; };
   const log = (team, text) => tl.log.push({ team, text });
+  // 선수 동작 기록 (체력·기록용): kind = 'receive' | 'dig' | 'toss' | 'attack' | 'block'
+  const act = (team, i, kind) => (tl.acts ||= []).push({ team, i, kind });
   const mark = (m) => tl.marks.push(m);
   const ball = (s) => { tl.balls.push(s); tl.lastBall = s; return s; };
 
@@ -189,6 +191,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       return;
     }
 
+    act(D, plan.idx, serve ? 'receive' : 'dig');
     const g = plan.grade;
     const gl = RULES.GRADES[g] ? RULES.GRADES[g].label : '';
     mark({ type: 'tag', key: key(D, plan.idx), t0: tC, t1: tC + 0.9, text: `${what} ${g}` });
@@ -261,6 +264,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       return;
     }
     const st = set;
+    act(A, st.index, 'toss');
     const sk = key(A, st.index);
     mark({ type: 'face', key: sk, t0: t + st.go, t1: tSet + 0.3, dir: flipDir(A, st.facing) });
     mark({ type: 'text', t0: tSet - 0.25, t1: tSet + st.flight, follow: sk, dy: -1.35, box: true,
@@ -291,6 +295,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
     // 블록: 앞줄 3명 중 토스 쪽 선수 + 가운데 선수가 공격수 앞으로 (반대쪽 선수는 그대로)
     const blk = moveBlockers(D, hitR, tSet, tHit);
+    act(A, ai, 'attack');
 
     if (a.none) {
       mark({ type: 'text', t0: tHit - 0.1, t1: tHit + 1.0, follow: ak, dy: -1.35, text: '공격 못 함 → 넘기기', color: '#ff7a7a' });
@@ -311,7 +316,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
     // 블록에 뛴 선수는 수비가 늦어요
     const delays = {};
-    blk.inBlock.forEach((i) => { delays[i] = R.BLOCK_DELAY; });
+    blk.inBlock.forEach((i) => { delays[i] = R.BLOCK_DELAY; act(D, i, 'block'); });
     blk.inBlock.forEach((i) => mark({ type: 'tag', key: key(D, i), t0: tHit - 0.1, t1: tHit + 0.7, text: '🙌 블록' }));
     const n = blk.inBlock.length;
     const DP = teams[D].players;

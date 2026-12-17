@@ -350,6 +350,7 @@ function startRally(shot, g, cp) {
     opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef },
     our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef },
   };
+  tl.acts = [{ team: 'opp', i: shot.rec.receiverIndex, kind: 'receive' }]; // 선수 동작 기록 (js/core/rally.js act)
   const rb = rallyBuilder(teams, tl);
   if (g === '/') {
     // 리시브가 바로 우리 코트로 넘어옴 → 우리 팀이 받아서 공격
