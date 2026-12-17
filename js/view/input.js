@@ -115,6 +115,18 @@ playSelectEl.addEventListener('change', () => {
 });
 
 // ---------- 자동 진행 / 세트·경기 처음부터 ----------
+// 자동 진행 (이번 랠리 / 세트 / 경기), 직접 관전 / 결과만 보기, 멈추기
+document.getElementById('autoBox').addEventListener('click', (e) => {
+  const el = e.target.closest('[data-auto]');
+  if (el) { startAutoPlay(el.dataset.auto, autoView.fast); el.blur(); }
+});
+document.getElementById('autoView').addEventListener('change', (e) => {
+  autoView.fast = e.target.value === 'fast';
+  save('vb_autoview_v1', e.target.value);
+  e.target.blur();
+});
+document.getElementById('autoStop').addEventListener('click', (e) => { stopAutoPlay(); e.target.blur(); });
+
 const autoNextEl = document.getElementById('autoNext');
 autoNextEl.checked = game.autoNext;
 autoNextEl.addEventListener('change', () => {

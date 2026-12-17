@@ -221,6 +221,11 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 .sb-info { margin: 4px 0 0; font-size: 12px; color: var(--text); text-align: center; }
 .sb-sp { color: var(--accent); }
 #stage { height: min(62vh, 720px); }
+#autoBox { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; margin-top: 8px; font-size: 13px; color: var(--muted); }
+#autoBox.on { padding: 8px; border-radius: 10px; background: var(--panel); color: var(--accent); }
+#autoBox select { font: inherit; font-size: 13px; padding: 5px 6px; border-radius: 8px; border: 1px solid #2d4262; background: var(--panel); color: var(--text, #fff); }
+#autoBox button.stop { color: #fff; border-color: var(--bad); background: var(--bad); }
+#autoBox button:disabled { opacity: 0.5; cursor: default; }
 .match-opts { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .match-opts label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 

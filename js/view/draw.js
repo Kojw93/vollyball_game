@@ -138,6 +138,23 @@ function draw() {
 
   drawAnnounce(); // 선수 자율: 고른 서브 글자
   drawOppAnnounce(); // 상대 서브: 누가 무슨 서브
+  if (game.autoPlay && game.autoPlay.fast) drawFastCover(W, H); // 결과만 보기: 코트를 가리고 점수만
+}
+
+// 결과만 보기로 넘기는 중: 코트를 어둡게 가리고 지금 점수
+function drawFastCover(W, H) {
+  ctx.fillStyle = 'rgba(10,16,28,0.82)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 20px sans-serif';
+  ctx.fillText('결과만 보기로 진행 중…', W / 2, H / 2 - 40);
+  ctx.font = '700 30px sans-serif';
+  ctx.fillText(`${match.setNo}세트  ${match.score.our} : ${match.score.opp}`, W / 2, H / 2 + 4);
+  ctx.font = '15px sans-serif';
+  ctx.fillStyle = '#b8c6da';
+  ctx.fillText(`세트 ${TEAM_NAME.our} ${match.sets.our} : ${match.sets.opp} ${TEAM_NAME.opp}`, W / 2, H / 2 + 42);
 }
 
 // 로테이션 자리 번호 (1~6) 작은 동그라미: 서브 전에만 보여요

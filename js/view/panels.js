@@ -12,6 +12,7 @@ function setButton(text, disabled, cls = '') {
   btn.textContent = text;
   btn.disabled = disabled;
   btn.className = cls;
+  renderAutoPlay(); // 단계가 바뀌면 자동 진행 버튼을 누를 수 있는지도 바뀌어요
 }
 function setHint(text) { hint.textContent = text; }
 
@@ -310,7 +311,7 @@ const STEP_HINT = {
 function renderCoach() {
   const coach = isCoach();
   const o = game.order;
-  const ordering = coach && game.phase === 'aim';
+  const ordering = coach && game.phase === 'aim' && !game.autoPlay; // 자동 진행 중에는 지시 화면을 숨겨요
   coachPanelEl.hidden = !ordering;
   // 선수 모드에서 쓰는 서브 종류/강도 버튼은 감독 모드에서는 ⑤ 단계에서만 보여요
   // 상대 서브 차례(상대 서브 · 그 랠리 · 다음이 상대 서브인 결과 화면)에는 숨겨요 (js/core/match.js)
@@ -320,7 +321,7 @@ function renderCoach() {
   document.getElementById('servePick').hidden = !showPick;
   document.getElementById('powerPick').hidden = !showPick;
   document.getElementById('serveInfo').hidden = !showPick;
-  btn.hidden = coach && !(ordering && o.step === 5) && game.phase !== 'result' && game.phase !== 'lineup';
+  btn.hidden = !!game.autoPlay || coach && !(ordering && o.step === 5) && game.phase !== 'result' && game.phase !== 'lineup';
   if (!coach) return;
   if (ordering && o.step === 5) setButton('서브 지시!', false);
   if (!ordering) return;
@@ -506,6 +507,28 @@ function showTab(name) {
   window.scrollTo(0, 0);
 }
 
+// ---------- 자동 진행 버튼 ----------
+//  자동 진행 중에는 시작 버튼 대신 "멈추기"와 진행 상황을 보여줘요
+const autoView = { fast: load('vb_autoview_v1', 'watch') === 'fast' }; // 직접 관전 / 결과만 보기 (화면 설정)
+function renderAutoPlay() {
+  const ap = game.autoPlay;
+  const box = document.getElementById('autoBox');
+  box.classList.toggle('on', !!ap);
+  box.querySelectorAll('[data-auto]').forEach((b) => {
+    b.hidden = !!ap;
+    b.disabled = !canStartAuto();
+  });
+  document.getElementById('autoView').hidden = !!ap;
+  document.getElementById('autoView').value = autoView.fast ? 'fast' : 'watch';
+  const stop = document.getElementById('autoStop');
+  stop.hidden = !ap;
+  stop.disabled = !!(ap && ap.stopping);
+  stop.textContent = ap && ap.stopping ? '이번 랠리 끝나면 멈춰요' : '⏹ 멈추기';
+  const label = box.querySelector('.auto-label');
+  label.textContent = ap ? `▶ ${AUTO_SCOPE_NAME[ap.scope]} 자동 진행 중 (${ap.fast ? '결과만 보기' : '직접 관전'})` : '자동 진행';
+  document.getElementById('actionBtn').hidden = !!ap;
+}
+
 // ---------- 계산 코드의 알림(ui)에 연결 ----------
 Object.assign(ui, {
   hint: setHint,
@@ -522,4 +545,5 @@ Object.assign(ui, {
   lineup: renderLineup,
   teams: renderTeams,
   squad: () => { renderSquad(); if (currentTab === 'stat') renderSettings(); },
+  autoPlay: renderAutoPlay,
 });

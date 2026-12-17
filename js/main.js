@@ -5,6 +5,8 @@
 // =====================================================================
 
 function loop() {
+  // 결과만 보기: 한 프레임에 30ms 정도씩 시간을 빨리 넘겨요 (화면이 멈추지 않게)
+  if (game.autoPlay && game.autoPlay.fast) autoFastForward(30);
   update();
   draw();
   requestAnimationFrame(loop);
@@ -18,5 +20,6 @@ renderStats();
 nextServe();
 renderSquad();
 renderTeams();
+renderAutoPlay();
 showTab(currentTab); // 지난번에 보던 메뉴
 loop();
