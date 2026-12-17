@@ -510,12 +510,14 @@ function showTab(name) {
   document.querySelectorAll('.tab-page').forEach((el) => { el.hidden = el.dataset.page !== name; });
   document.querySelectorAll('#tabs [data-tab]').forEach((el) => el.classList.toggle('on', el.dataset.tab === name));
   document.body.classList.toggle('wide', name === 'stat' || name === 'squad' || name === 'rec' || name === 'league');
+  document.getElementById('slotBtn').classList.toggle('on', name === 'save');
   if (name === 'game') resize(); // 숨어 있던 코트 크기 다시 맞추기
   if (name === 'stat') renderSettings();
   if (name === 'squad') renderSquad();
   if (name === 'team') renderTeams();
   if (name === 'rec') renderRecords();
   if (name === 'league') renderLeague();
+  if (name === 'save') renderSlots();
   window.scrollTo(0, 0);
 }
 
