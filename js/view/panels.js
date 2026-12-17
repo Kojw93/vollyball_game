@@ -34,10 +34,10 @@ function renderResult() {
     headColor = w.team === 'our' ? '#7fb8ff' : w.team === 'opp' ? '#ff7a7a' : '#cfd6e0';
     endY = tl.lastBall ? tl.lastBall.to.y : 9;
   } else if (s.outcome) {
-    head = `${TEAM_ICON.opp} 상대 팀 득점 · 서브 범실 (${s.outcome === 'out' ? '아웃' : '네트'})`;
+    head = `${TEAM_ICON.opp} ${TEAM_NAME.opp} 득점 · 서브 범실 (${s.outcome === 'out' ? '아웃' : '네트'})`;
     headColor = GRADE_COLOR.E; endY = s.landing.y;
   } else if (!tl) {
-    head = `${TEAM_ICON.our} 우리 팀 득점 · 서브 에이스!`;
+    head = `${TEAM_ICON.our} ${TEAM_NAME.our} 득점 · 서브 에이스!`;
     headColor = GRADE_COLOR['=']; endY = s.landing.y;
   } else {
     const w = tl.win || { team: null, reason: '랠리 중단' };
@@ -95,7 +95,7 @@ function pointLines(add) {
   } else if (pt.over) {
     add(`🏁 ${match.setNo}세트 끝! ${TEAM_NAME[pt.over]} 승리 (세트 ${match.sets.our}:${match.sets.opp})`, pt.over === 'our' ? '#7fb8ff' : '#ff7a7a', true);
   } else if (pt.sideOut) {
-    add(`🔄 사이드아웃! ${TEAM_NAME[team]}이 서브권을 가져오고 한 칸 로테이션 → 새 서버 ${nextSv.num}번 ${nextSv.name}`, '#eef3fa');
+    add(`🔄 사이드아웃! ${TEAM_NAME[team]} 서브권 가져옴, 한 칸 로테이션 → 새 서버 ${nextSv.num}번 ${nextSv.name}`, '#eef3fa');
   } else {
     add(`🏐 ${TEAM_NAME[team]} 서브권 유지 → ${nextSv.num}번 ${nextSv.name} 한 번 더 서브`, '#eef3fa');
   }
@@ -128,9 +128,9 @@ function renderScore() {
   const past = m.history.map((h, i) => `<span class="${h.our > h.opp ? 'w-our' : 'w-opp'}">${i + 1}세트 ${h.our}:${h.opp}</span>`).join('');
   scoreEl.innerHTML = `
     <div class="sb-row">
-      <div class="sb-team our"><span class="sb-name">🔵 우리 팀</span>${serveBall('our')}<b class="sb-pts">${s.our}</b></div>
+      <div class="sb-team our"><span class="sb-name">🔵 ${escapeHtml(TEAM_NAME.our)}</span>${serveBall('our')}<b class="sb-pts">${s.our}</b></div>
       <div class="sb-mid"><b>${m.setNo}세트</b>${m.setNo >= MATCH_RULES.MAX_SETS ? ' (15점)' : ''}<br>세트 ${m.sets.our}:${m.sets.opp}</div>
-      <div class="sb-team opp"><b class="sb-pts">${s.opp}</b>${serveBall('opp')}<span class="sb-name">상대 팀 🔴</span></div>
+      <div class="sb-team opp"><b class="sb-pts">${s.opp}</b>${serveBall('opp')}<span class="sb-name">${escapeHtml(TEAM_NAME.opp)} 🔴</span></div>
     </div>
     <p class="sb-info">${info}</p>
     ${past ? `<p class="sb-sets">${past}</p>` : ''}`;
@@ -212,8 +212,8 @@ function renderSettings() {
   const tossLine = (team, st) => st ? `<b>${team} 세터: ${st.num}번 ${escapeHtml(st.name)}</b> (토스 능력 ${st.toss}) ·
     가진 토스: ${TOSS_ORDER.filter((id) => !TOSSES[id].attack && TOSS_RULES.owns(st, id))
       .map((id) => `${TOSSES[id].name} ${stars(TOSS_RULES.level(st, id))}`).join(', ')}<br>` : '';
-  document.getElementById('tossSkills').innerHTML = `<p class="note">${tossLine('우리 팀', game.our.find((r) => r.setter))}
-    ${tossLine('상대 팀', game.opp[setterIndex()])}
+  document.getElementById('tossSkills').innerHTML = `<p class="note">${tossLine(TEAM_NAME.our, game.our.find((r) => r.setter))}
+    ${tossLine(TEAM_NAME.opp, game.opp[setterIndex()])}
     세터 덤프(투 어택)는 아직 없어요. 토스 스킬 레벨업도 나중에.</p>`;
 }
 
@@ -360,7 +360,9 @@ function renderCoach() {
 // ---------- 선수단: 세트 전 선발 고르기 ----------
 const lineupEl = document.getElementById('lineupPanel');
 const posTag = (p) => `<span class="pos pos-${p.pos || 'OH'}" title="${POS_LABEL[p.pos] || ''}">${POS_SHORT[p.pos] || '?'}</span>`;
-const pname = (p) => `${p.num}번 ${escapeHtml(p.name)}`;
+const pname = (p) => `${p.num}번 ${escapeHtml(p.name)}${p.captain ? ` <small class="cap">${p.captain}</small>` : ''}${p.injured ? ' <small class="inj">부상</small>' : ''}`;
+// <option> 안에는 태그를 못 넣어서 글자만
+const pnameText = (p) => `${p.num}번 ${escapeHtml(p.name)}${p.captain ? ` (${p.captain})` : ''}${p.injured ? ' (부상)' : ''}`;
 // 체력 막대 (절반 아래는 노랑, 30% 아래는 빨강)
 function staminaBar(p) {
   const f = Math.max(0, p.stamina) / staminaMax(p);
@@ -376,14 +378,14 @@ function renderLineup() {
   const d = game.draft;
   const field = r.map((p, i) => ({ p, i })).filter(({ p }) => !isLibero(p));
   const cell = (n) => `<label class="lu-cell"><small>${n}번 자리 · ${POS_NAME[n]}${n === 1 ? ' (서버)' : ''}</small>
-    <select data-lu="${n}">${field.map(({ p, i }) => `<option value="${i}" ${d.pos[n - 1] === i ? 'selected' : ''}>${pname(p)} (${POS_SHORT[p.pos]})</option>`).join('')}</select></label>`;
+    <select data-lu="${n}">${field.map(({ p, i }) => `<option value="${i}" ${d.pos[n - 1] === i ? 'selected' : ''}>${pnameText(p)} (${POS_SHORT[p.pos]})</option>`).join('')}</select></label>`;
   const libs = r.map((p, i) => ({ p, i })).filter(({ p }) => isLibero(p));
   const err = lineupProblem();
   lineupEl.innerHTML = `<h3>${match.setNo}세트 선발 고르기</h3>
     <p class="note">네트 ↑ · 앞줄 4·3·2, 뒷줄 5·6·1. 다른 자리에 있는 선수를 고르면 두 선수 자리가 바뀌어요.</p>
     <div class="lu-grid">${[4, 3, 2, 5, 6, 1].map(cell).join('')}</div>
     <label class="lu-lib">리베로 <select data-lulib="1"><option value="">없음</option>
-      ${libs.map(({ p, i }) => `<option value="${i}" ${d.libero === i ? 'selected' : ''}>${pname(p)}</option>`).join('')}</select></label>
+      ${libs.map(({ p, i }) => `<option value="${i}" ${d.libero === i ? 'selected' : ''}>${pnameText(p)}</option>`).join('')}</select></label>
     <button class="small" data-ludef="1">기본 선발로</button>
     ${err ? `<p class="lu-err">⚠ ${err}</p>` : ''}`;
 }
@@ -422,7 +424,7 @@ function renderSquad() {
     const opts = r.map((q, i) => ({ q, i })).filter(({ i }) => !subProblem('our', slot, i));
     const sel = isLibero(p) ? '<small class="note">리베로</small>'
       : opts.length ? `<select data-sub="${slot}" ${can ? '' : 'disabled'}><option value="">교체 ▾</option>
-        ${opts.map(({ q, i }) => `<option value="${i}">${pname(q)} (${POS_SHORT[q.pos]}, 체력 ${Math.floor(q.stamina)})</option>`).join('')}</select>`
+        ${opts.map(({ q, i }) => `<option value="${i}">${pnameText(q)} (${POS_SHORT[q.pos]}, 체력 ${Math.floor(q.stamina)})</option>`).join('')}</select>`
       : `<small class="note" title="${escapeHtml(subProblem('our', slot, -1) || '')}">교체 불가</small>`;
     return `<tr class="${slot === game.serverIdx && match.serving === 'our' ? 'sv' : ''}"><td>${n}</td><td>${posTag(p)} ${pname(p)}</td><td>${staminaBar(p)}</td><td>${sel}</td></tr>`;
   }).join('');
@@ -441,9 +443,9 @@ function renderSquad() {
     const p = ro[match.lineup.opp[match.rot.opp[n - 1]]];
     return `<span class="sq-opp">${n} ${posTag(p)} ${pname(p)} ${staminaBar(p)}</span>`;
   }).join('');
-  const newsLines = (match.news || []).map((n) => `<li class="${n.team}">${n.team === 'our' ? '🔵 우리' : '🔴 상대'} ${escapeHtml(n.text)}</li>`).join('');
+  const newsLines = (match.news || []).map((n) => `<li class="${n.team}">${n.team === 'our' ? '🔵' : '🔴'} ${escapeHtml(TEAM_NAME[n.team])} ${escapeHtml(n.text)}</li>`).join('');
   squadEl.innerHTML = `
-    <div class="sq-head"><b>🔵 우리 팀</b> 교체 ${sq.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.our}/${SQUAD_RULES.TIMEOUTS_PER_SET}
+    <div class="sq-head"><b>🔵 ${escapeHtml(TEAM_NAME.our)}</b> 교체 ${sq.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.our}/${SQUAD_RULES.TIMEOUTS_PER_SET}
       <button class="small" data-to="1" ${can && !toErr ? '' : 'disabled'} title="${escapeHtml(toErr)}">⏸ 작전타임</button></div>
     ${newsLines ? `<ul class="sq-news">${newsLines}</ul>` : ''}
     ${libBox}
@@ -455,8 +457,30 @@ function renderSquad() {
       <label><input type="checkbox" data-opt="autoLibero" ${game.squadOpt.autoLibero ? 'checked' : ''}> 리베로 자동 교대 (뒷줄 미들과)</label>
       <label><input type="checkbox" data-opt="autoAll" ${game.squadOpt.autoAll ? 'checked' : ''}> 우리 팀 교체·작전타임도 자동 (상대 팀과 같은 규칙)</label>
     </div>
-    <h4>🔴 상대 팀 · 교체 ${match.subs.opp.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.opp}/${SQUAD_RULES.TIMEOUTS_PER_SET}</h4>
+    <h4>🔴 ${escapeHtml(TEAM_NAME.opp)} · 교체 ${match.subs.opp.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.opp}/${SQUAD_RULES.TIMEOUTS_PER_SET}</h4>
     <div class="sq-opps">${oppRows}</div>`;
+}
+
+// ---------- 팀 고르기 ----------
+const teamEl = document.getElementById('teamBox');
+function renderTeams() {
+  if (!teamEl) return;
+  const choices = teamChoices();
+  const pick = (team) => `<label class="tm-pick">${team === 'our' ? '🔵 우리 팀' : '🔴 상대 팀'}
+    <select data-team="${team}">
+      ${choices.map((c) => `<option value="${c.id}" ${game.teams[team] === c.id ? 'selected' : ''}>${escapeHtml(c.id.startsWith('practice') ? c.full : c.name)}</option>`).join('')}
+    </select></label>`;
+  // 팀 정보: 정식 이름, 감독, 포지션별 인원
+  const info = (team) => {
+    const t = teamInfo(game.teams[team]);
+    const r = game.roster[team];
+    const cnt = Object.keys(POS_LABEL).map((pos) => `${POS_SHORT[pos]} ${r.filter((p) => p.pos === pos).length}`).join(' · ');
+    return `<li><b>${escapeHtml(t.full)}</b>${t.coach ? ` · 감독 ${escapeHtml(t.coach)}` : ''} · ${r.length}명 (${cnt})</li>`;
+  };
+  teamEl.innerHTML = `<div class="tm-row">${pick('our')}${pick('opp')}</div>
+    <ul class="tm-info">${info('our')}${info('opp')}</ul>
+    <p class="note">실제 팀 명단은 2026-12-17 기준 (번호·이름·포지션). 능력치·키는 아직 포지션별 임시값이라 같은 포지션이면 실력이 똑같아요.
+      팀을 바꾸면 경기가 1세트 0:0부터 새로 시작해요. 서브·랠리 중에는 못 바꿔요.</p>`;
 }
 
 // ---------- 계산 코드의 알림(ui)에 연결 ----------
@@ -473,5 +497,6 @@ Object.assign(ui, {
   serverSelect: renderServerSelect,
   settings: renderSettings,
   lineup: renderLineup,
+  teams: renderTeams,
   squad: () => { renderSquad(); if (document.getElementById('settings').open) renderSettings(); },
 });

@@ -193,7 +193,7 @@ function buildOppServe(o) {
     tl.lastBall = s2;
     tl.marks.push({ type: 'x', t0: flight + 0.5, t1: 99, x: np.x, y: np.y - 0.8, color: '#ffffff' });
     tl.log.push({ team: 'opp', text: '서브가 네트에 걸렸어요' });
-    tl.win = { team: 'our', reason: '상대 서브 범실 (네트)' };
+    tl.win = { team: 'our', reason: `${TEAM_NAME.opp} 서브 범실 (네트)` };
     tl.end = flight + 0.5 + RALLY_RULES.END_SHOW;
   } else {
     const teams = {

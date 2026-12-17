@@ -30,6 +30,7 @@ const ui = {
   serverSelect() {},                // 서버 표시
   settings() {},                    // 선수 능력치 표
   lineup() {},                      // 세트 전 선발 고르기
+  teams() {},                       // 팀 고르기
   squad() {},                       // 선수단 (교체·리베로·체력·작전타임)
 };
 
@@ -39,9 +40,11 @@ const clock = { now: () => performance.now() / 1000 };
 const now = () => clock.now();
 
 // ---------- 게임 상태 ----------
+const savedTeams = load('vb_teams_v1', { ...DEFAULT_TEAMS });
 const game = {
-  // 팀마다 14명 명단. 경기장 6명(our/opp)은 명단에서 골라 채워요 (js/core/squad.js syncCourt)
-  roster: { our: fixPlayers(load('vb_our_v2', clone(DEFAULT_OUR))), opp: load('vb_opp_v2', clone(DEFAULT_OPP)) },
+  teams: savedTeams,    // 두 팀이 어느 팀인지 (팀 id, js/core/teams.js)
+  // 팀마다 선수 명단 (연습 팀 14명, 실제 팀은 선수단 전체). 경기장 6명(our/opp)은 명단에서 골라 채워요 (js/core/squad.js syncCourt)
+  roster: { our: loadRoster('our', savedTeams.our), opp: loadRoster('opp', savedTeams.opp) },
   our: [],              // 우리 팀 경기장 6자리 (자리 번호 = slot)
   opp: [],              // 상대 팀 경기장 6자리
   squadOpt: load('vb_squadopt_v1', { autoLibero: false, autoAll: false }), // 리베로 자동 교대 / 우리 팀도 CPU 규칙으로
@@ -73,9 +76,7 @@ const game = {
 };
 const isCoach = () => game.play === 'coach';
 if (game.serverIdx >= 6) game.serverIdx = 0;
-// 예전에 저장된 상대 데이터에 커뮤니케이션이 없으면 채우고, 자동으로 위치 잡기
-game.roster.opp.forEach((r, i) => { if (r.comm == null) r.comm = (DEFAULT_OPP[i] || DEFAULT_OPP[0]).comm; });
-fixTossers(game.roster.opp);
+applyTeamNames(game.teams);
 const setterIndex = () => game.opp.findIndex((r) => r.setter);
 // 로테이션(js/core/match.js)으로 두 팀의 자리 정하기 (화면 좌표, 선수 번호 순서)
 //  recv = 서브 받을 때 자리 (자동 위치 잡기: 앞줄 3명·뒷줄 3명이 로테이션 순서를 지킴)
@@ -743,9 +744,7 @@ function setPlayerStat(team, i, k, v) {
   ui.tree();
 }
 function resetPlayers() {
-  game.roster.our = clone(DEFAULT_OUR);
-  game.roster.opp = clone(DEFAULT_OPP);
-  fixTossers(game.roster.opp);
+  for (const t of ['our', 'opp']) game.roster[t] = buildTeam(game.teams[t]).roster;
   ensureSquad(match);
   syncCourt('our'); syncCourt('opp');
   placeOpp();
@@ -794,4 +793,30 @@ function resetMatch() {
   Object.assign(match, newMatch(null));
   saveMatch();
   nextServe();
+}
+
+// ---------- 명령: 팀 고르기 ----------
+// team = 'our' | 'opp', id = 팀 id (js/core/teams.js). 명단이 통째로 바뀌어서 경기는 1세트 0:0 부터 새로 해요.
+// 서브·랠리 중에는 못 바꿔요 (false)
+function chooseTeam(team, id) {
+  if (!canChangeMode()) return false;
+  game.teams[team] = id;
+  save('vb_teams_v1', game.teams);
+  const t = buildTeam(id);
+  game.roster[team] = t.roster;
+  DEFAULT_LINEUP[team] = t.lineup;
+  DEFAULT_LIBERO[team] = t.libero;
+  applyTeamNames(game.teams);
+  savePlayers();
+  Object.assign(match, newMatch(null), squadFields(
+    { our: defaultLineup('our'), opp: defaultLineup('opp') },
+    { our: defaultLiberoOf('our'), opp: defaultLiberoOf('opp') }));
+  syncCourt('our'); syncCourt('opp');
+  game.serverIdx = match.rot.our[0];
+  game.serveId = null; game.mem = {}; game.panic = {};
+  saveMatch();
+  refreshProfile();
+  ui.settings(); ui.tree(); ui.squad(); ui.teams();
+  nextServe();
+  return true;
 }

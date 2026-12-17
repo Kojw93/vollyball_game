@@ -88,7 +88,8 @@ js/core/            ── 계산 (화면을 몰라요) ──
   rally.js          랠리 (블록, 수비, 반격) 계산과 숫자
   match.js          경기 (5세트 3선승, 점수, 로테이션, 상대 서브)
   coach.js          감독 모드 지시 (9구역, 세부 지시, 선수 자율)
-  players.js        기본 선수 명단 (팀당 14명, 포지션, 임시 후보)
+  players.js        연습 팀 선수 명단 (팀당 14명, 포지션, 임시 후보), 포지션별 임시 능력치
+  teams.js          V-리그 여자부 7개 팀 실제 선수 명단 (2026-27), 팀 고르기
   squad.js          선수단: 선발, 교체, 리베로, 체력, 작전타임, CPU 교체 규칙
   storage.js        저장 / 불러오기 (지금은 브라우저 저장소)
   scene.js          지금 이 순간 선수·공이 어디 있는지, 어디를 보는지
@@ -108,6 +109,7 @@ tools/simulate.js   화면 없이 계산만으로 경기 돌려보기
 ```
 node tools/simulate.js 3      # 3세트 (한 세트에 10초쯤)
 node tools/simulate.js 3 42   # 시드 42: 같은 시드면 결과가 매번 똑같아요
+node tools/simulate.js 5 42 --our=hk --opp=gs   # 흥국생명 vs GS칼텍스 (팀 id는 js/core/teams.js)
 ```
 
 선수 능력치는 게임 화면 아래 **선수 능력치 바꾸기** 에서도 바꿀 수 있어요.

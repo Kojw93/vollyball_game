@@ -254,3 +254,11 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 .sq-opps { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; }
 .sq-opp { white-space: nowrap; }
 tr.on-court td { background: rgba(127,184,255,0.06); }
+
+/* ---------- 팀 고르기 ---------- */
+.tm-row { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 6px 0; }
+.tm-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.tm-pick select { font-size: 13px; }
+.tm-info { margin: 4px 0; padding-left: 16px; font-size: 12px; }
+small.cap { color: #ffd23f; font-weight: 700; }
+small.inj { color: #ff7a7a; }
