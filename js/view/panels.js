@@ -112,7 +112,10 @@ const setLine = () => {
 // 리그 경기면 점수판에 몇 라운드 경기인지
 function leagueLine() {
   const p = leaguePending();
-  if (!p) return '';
+  if (!p) {
+    if (match.leagueDone) return '<p class="sb-league">🗓️ 리그 경기 끝 (결과가 리그에 들어갔어요)</p>';
+    return season && season.my ? '<p class="sb-league practice">연습 경기 · 리그 기록에 안 들어가요</p>' : '';
+  }
   const d = season.days[p.day];
   return `<p class="sb-league">🗓️ 리그 ${d.round}라운드 ${dayInRound(season, p.day)}번째 경기일</p>`;
 }
@@ -615,4 +618,5 @@ Object.assign(ui, {
   squad: () => { renderSquad(); if (currentTab === 'stat') renderSettings(); },
   autoPlay: renderAutoPlay,
   league: () => { if (currentTab === 'league') renderLeague(); renderTeams(); },
+  goLeague: () => showTab('league'),
 });

@@ -90,7 +90,7 @@ function openLeagueGame() {
     chooseTeam('opp', other); // 경기도 1세트 0:0 으로 새로
   } finally { leagueSetup = false; }
   season.pending = { day: n.day, gi: n.gi };
-  game.leagueJustDone = false;
+  match.leagueDone = false;
   saveSeason();
   ui.score();
   ui.league();
@@ -114,7 +114,8 @@ function leagueMatchDone() {
     mine: true,
   };
   season.pending = null;
-  game.leagueJustDone = true;
+  match.leagueDone = true; // 경기 화면의 "다음" 버튼이 새 연습 경기 대신 리그로 돌아가요
+  saveMatch();
   saveSeason();
   ui.league();
 }

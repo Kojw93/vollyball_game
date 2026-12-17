@@ -327,3 +327,4 @@ body.wide header, body.wide #tabs, body.wide main { max-width: 960px; }
 #squadAlert .sq-alert { text-align: left; }
 li.bad { color: var(--bad); }
 .lg-ctrl button:disabled, .lg-our button:disabled { opacity: 0.45; cursor: default; }
+.sb-league.practice { color: var(--muted); }

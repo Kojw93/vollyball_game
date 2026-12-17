@@ -78,7 +78,7 @@ function renderLeague() {
     ctrl = `<div class="lg-ctrl">
       <button class="small" data-lg="day" ${n && !ours ? '' : 'disabled'}>다음 경기일</button>
       <button class="small" data-lg="round" ${n && !ours ? '' : 'disabled'}>이번 라운드 끝까지</button>
-      <button class="small" data-lg="season" ${n && !ours ? '' : 'disabled'}>시즌 끝까지</button>
+      <button class="small" data-lg="season" ${n && !ours ? '' : 'disabled'}>${season.my ? '다음 우리 경기까지' : '시즌 끝까지'}</button>
       <button class="link" data-lg="new">새 시즌</button></div>`;
     if (season.my) ctrl += '<p class="note">우리 경기 차례가 오면 멈춰요. 같은 날 다른 두 경기는 먼저 계산해요.</p>';
   }
