@@ -339,3 +339,12 @@ li.bad { color: var(--bad); }
 .slot-btns { display: flex; gap: 6px; margin-top: 6px; }
 button.small.danger { color: var(--bad); border-color: var(--bad); }
 .slot-btns button:disabled { opacity: 0.45; cursor: default; }
+/* 연습 경기 / 리그 경기 */
+.ctx-pick { display: flex; gap: 6px; margin-bottom: 6px; }
+.ctx-pick button { flex: 1; }
+.ctx-pick button.on { color: #1b1300; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.lg-post { border: 1px solid #2d4262; border-radius: 10px; padding: 4px 12px 8px; margin-bottom: 8px; }
+.lg-post ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.8; }
+.lg-st { display: inline-block; min-width: 6.5em; font-weight: 700; }
+.lg-post b.mine { color: var(--accent); }
+.lg-dno.wide { width: auto; min-width: 5.5em; }

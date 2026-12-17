@@ -26,7 +26,8 @@ function runLeague(scope) {
   if (leagueRun.on || !season) return;
   const n = nextGame();
   if (!n) return;
-  Object.assign(leagueRun, { on: true, scope, stop: false, error: '', startDay: n.day, startRound: season.days[n.day].round });
+  const d = season.days[n.day];
+  Object.assign(leagueRun, { on: true, scope, stop: false, error: '', startDay: n.day, startRound: dayKey(d), startPost: !!d.post });
   leagueRound = null;
   leagueStep();
 }
@@ -34,7 +35,8 @@ function leagueStep() {
   const n = nextGame();
   const done = !n || leagueRun.stop || isOurGame(n) // 우리 경기 차례면 멈춰요
     || (leagueRun.scope === 'day' && n.day !== leagueRun.startDay)
-    || (leagueRun.scope === 'round' && season.days[n.day].round !== leagueRun.startRound);
+    || (leagueRun.scope === 'round' && dayKey(season.days[n.day]) !== leagueRun.startRound)
+    || (leagueRun.scope === 'season' && !!season.days[n.day].post !== leagueRun.startPost); // 정규리그 → 봄배구로 넘어갈 때 멈춰요
   if (done) { Object.assign(leagueRun, { on: false, cur: null }); renderLeague(); return; }
   leagueRun.cur = n;
   renderLeague();
@@ -51,7 +53,8 @@ function onSimDone(e) {
   leagueStep();
 }
 
-const tname = (id) => escapeHtml(teamInfo(id).name);
+const tname = (id) => (id ? escapeHtml(teamInfo(id).name) : '?');
+const dayKey = (d) => d.post || d.round; // "이번 라운드 끝까지"의 단위 (봄배구는 시리즈)
 const setsText = (hist) => hist.map(([h, a]) => `${h}:${a}`).join(', ');
 const fmtRate = (v) => (v === Infinity ? 'MAX' : v.toFixed(3));
 
@@ -64,10 +67,12 @@ function renderLeague() {
   }
   const played = gamesPlayed(), total = gamesTotal();
   const n = nextGame();
-  const where = (d) => `${season.days[d].round}라운드 ${dayInRound(season, d)}번째 경기일`;
+  const where = (d) => dayName(season, d);
   const st = standings();
   const myRow = season.my && st.find((r) => r.id === season.my);
-  let head = `<p class="lg-head"><b>${escapeHtml(season.name)}</b> · ${myRow ? `우리 팀 <b>${tname(season.my)}</b> (${myRow.rank}위) · ` : 'CPU끼리 · '}${played}/${total}경기 · ${n ? '다음: ' + where(n.day) : '🏁 정규리그 끝!'}</p>`;
+  const P = season.post;
+  const status = P && P.champion ? `🏆 ${tname(P.champion)} 우승!` : n ? '다음: ' + where(n.day) : '🏁 시즌 끝!';
+  let head = `<p class="lg-head"><b>${escapeHtml(season.name)}</b> · ${myRow ? `우리 팀 <b>${tname(season.my)}</b> (${myRow.rank}위) · ` : 'CPU끼리 · '}정규리그 ${played}/${total}경기 · ${status}</p>`;
   const ours = !leagueRun.on && isOurGame(n);
   let ctrl;
   if (leagueRun.on) {
@@ -75,10 +80,12 @@ function renderLeague() {
     ctrl = `<div class="lg-ctrl"><span class="lg-run">⏳ 계산 중: ${c ? `${where(c.day)} · ${tname(c.game.home)} vs ${tname(c.game.away)} (${played + 1}/${total})` : ''}</span>
       <button class="small stop" data-lg="stop" ${leagueRun.stop ? 'disabled' : ''}>${leagueRun.stop ? '이 경기 끝나면 멈춰요' : '⏹ 멈추기'}</button></div>`;
   } else {
+    const inPost = !!P;
+    const can = n && !ours ? '' : 'disabled';
     ctrl = `<div class="lg-ctrl">
-      <button class="small" data-lg="day" ${n && !ours ? '' : 'disabled'}>다음 경기일</button>
-      <button class="small" data-lg="round" ${n && !ours ? '' : 'disabled'}>이번 라운드 끝까지</button>
-      <button class="small" data-lg="season" ${n && !ours ? '' : 'disabled'}>${season.my ? '다음 우리 경기까지' : '시즌 끝까지'}</button>
+      <button class="small" data-lg="day" ${can}>${inPost ? '다음 경기' : '다음 경기일'}</button>
+      <button class="small" data-lg="round" ${can}>${inPost ? '이번 시리즈 끝까지' : '이번 라운드 끝까지'}</button>
+      <button class="small" data-lg="season" ${can}>${season.my ? '다음 우리 경기까지' : inPost ? '봄배구 끝까지' : '정규리그 끝까지'}</button>
       <button class="link" data-lg="new">새 시즌</button></div>`;
     if (season.my) ctrl += '<p class="note">우리 경기 차례가 오면 멈춰요. 같은 날 다른 두 경기는 먼저 계산해요.</p>';
   }
@@ -105,23 +112,44 @@ function renderLeague() {
   // 일정 (라운드 하나씩)
   const curRound = n ? season.days[n.day].round : season.rounds;
   const showR = leagueRound || curRound;
-  const rounds = Array.from({ length: season.rounds }, (_, k) => k + 1)
-    .map((r) => `<button class="small ${r === showR ? 'on' : ''}" data-lg-round="${r}">${r}R</button>`).join('');
+  const rounds = Array.from({ length: season.rounds + (P ? 1 : 0) }, (_, k) => k + 1)
+    .map((r) => `<button class="small ${r === showR ? 'on' : ''}" data-lg-round="${r}">${r > season.rounds ? '🌸 봄배구' : r + 'R'}</button>`).join('');
   const days = season.days.map((d, di) => ({ d, di })).filter(({ d }) => d.round === showR).map(({ d, di }) => {
     const games = d.games.map((g, gi) => (g.res
       ? `<button class="lg-game played ${isMine(g, season.my) ? 'mine' : ''} ${leagueSel && leagueSel.day === di && leagueSel.gi === gi ? 'on' : ''}" data-lg-game="${di}:${gi}">${tname(g.home)} <b>${g.res.sets.h}:${g.res.sets.a}</b> ${tname(g.away)}</button>`
       : `<span class="lg-game ${isMine(g, season.my) ? 'mine' : ''}">${tname(g.home)} vs ${tname(g.away)}</span>`)).join('');
-    return `<div class="lg-day"><span class="lg-dno">${dayInRound(season, di)}일차</span>${games}<span class="lg-bye">휴식: ${tname(d.bye)}</span></div>`;
+    if (d.post) return `<div class="lg-day"><span class="lg-dno wide">${POST_RULES.STAGES[d.post].short} ${d.no}차전</span>${games}</div>`;
+    return `<div class="lg-day"><span class="lg-dno">${dayInRound(season, di)}일차</span>${games}${d.bye ? `<span class="lg-bye">휴식: ${tname(d.bye)}</span>` : ''}</div>`;
   }).join('');
   const sched = `<h3>일정 · 결과 <small class="note">(결과를 누르면 그 경기 선수별 기록)</small></h3>
     <div class="rec-pick">${rounds}</div>${days}`;
 
-  el.innerHTML = head + ctrl + table + box + sched;
+  el.innerHTML = head + ctrl + postBracket() + table + box + sched;
+}
+
+// 봄배구 대진 (정규리그가 끝나면 보여요)
+function postBracket() {
+  const P = season.post;
+  if (!P) return '';
+  const rank = (id) => P.seeds.indexOf(id) + 1;
+  const team = (id) => (id ? `${rank(id)}위 <b class="${id === season.my ? 'mine' : ''}">${tname(id)}</b>` : '<span class="note">(기다리는 중)</span>');
+  const rows = ['semi', 'po', 'final'].map((stage) => {
+    const R = POST_RULES.STAGES[stage];
+    const fmt = R.wins === 1 ? '단판' : `${R.wins * 2 - 1}판 ${R.wins}선승`;
+    if (stage === 'semi' && !P.semi) {
+      return `<li><span class="lg-st">${R.name}</span> <span class="note">안 열려요 (3·4위 승점 차가 ${POST_RULES.SEMI_GAP}점보다 커서 3위가 플레이오프로 바로)</span></li>`;
+    }
+    const x = postSeries(season, stage);
+    const score = x.b && x.played ? ` <b>${x.win[x.a]} : ${x.win[x.b]}</b>` : '';
+    const done = x.winner ? ` → <b>${tname(x.winner)}</b> ${stage === 'final' ? '🏆 우승' : '진출'}` : '';
+    return `<li><span class="lg-st">${R.name}</span> <small class="note">${fmt}</small> ${team(x.a)} vs ${team(x.b)}${score}${done}</li>`;
+  }).join('');
+  return `<div class="lg-post"><h3>🌸 봄배구 <small class="note">(정규리그 1위는 챔피언결정전 직행 · 3·4위가 승점 ${POST_RULES.SEMI_GAP}점 차 이내면 준플레이오프)</small></h3><ul>${rows}</ul></div>`;
 }
 
 // 새 시즌: 우리 팀 고르기 (없으면 CPU끼리)
 function newSeasonForm() {
-  return `<p class="note">7개 팀이 6라운드 동안 서로 붙는 정규리그예요 (한 팀 36경기, 전체 126경기).
+  return `<p class="note">7개 팀이 6라운드 동안 서로 붙는 정규리그예요 (한 팀 36경기, 전체 126경기). 정규리그가 끝나면 상위 팀끼리 봄배구(포스트시즌)를 해요.
     우리 팀을 고르면 우리 경기는 경기 메뉴에서 직접 하거나 자동 진행·결과만 보기로 하고, 다른 경기는 CPU가 계산해요.
     경기는 모두 경기 화면과 같은 랠리 시뮬레이션이에요.</p>
     <label class="lg-pick">우리 팀 <select id="lgMy">
@@ -147,13 +175,10 @@ function ourGameBox(n, where) {
     <button class="small" data-lg="quick">결과만 보기</button>
     <p class="note">경기 하러 가면 경기 메뉴에서 직접 하거나 자동 진행 버튼을 쓸 수 있어요.</p></div>`;
 }
-// 우리 경기 열기 (경기 메뉴에서 하던 연습 경기는 사라져요)
+// 우리 경기 열기 (경기 메뉴가 리그 경기 쪽으로 바뀌어요. 하던 연습 경기는 따로 저장돼 있어요)
 function startOurGame() {
-  if (leaguePending()) return true;
   if (!canChangeMode()) { alert('지금 경기 메뉴에서 랠리가 진행 중이에요. 끝난 뒤에 다시 눌러 주세요.'); return false; }
-  const m = match;
-  const started = m.setNo > 1 || m.score.our + m.score.opp > 0;
-  if (started && !m.matchOver && !confirm('경기 메뉴에서 하던 경기가 사라지고 리그 경기를 시작해요. 괜찮을까요?')) return false;
+  if (leaguePending()) return setGameCtx('league');
   return openLeagueGame();
 }
 
@@ -180,7 +205,7 @@ document.getElementById('league').addEventListener('click', (e) => {
     leagueSel = null; leagueRound = null; leagueRun.error = '';
     renderLeague();
   } else if (act === 'play') { if (startOurGame()) showTab('game'); }
-  else if (act === 'go') showTab('game');
+  else if (act === 'go') { if (startOurGame()) showTab('game'); }
   else if (act === 'quick') {
     if (!startOurGame()) return;
     startAutoPlay('match', true); // 경기 메뉴의 "이번 경기 · 결과만 보기"와 같아요

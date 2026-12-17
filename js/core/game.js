@@ -816,6 +816,37 @@ function resetMatch() {
   nextServe();
 }
 
+// ---------- 명령: 연습 경기 ↔ 리그 경기 ----------
+//  경기 메뉴의 경기는 연습 경기와 리그 경기를 따로 저장해요 (js/core/storage.js).
+//  바꾸면 그쪽에 저장된 두 팀·선수단·점수를 다시 불러와요. 서브·랠리 중에는 못 바꿔요 (false)
+const gameCtx = () => storeCtx;
+function setGameCtx(ctx) {
+  if (ctx === storeCtx) return true;
+  if (!canChangeMode()) return false;
+  setStoreCtx(ctx);
+  loadGameState();
+  return true;
+}
+// 저장된 경기 메뉴 상태 다시 불러오기 (페이지를 처음 열 때와 같아요)
+function loadGameState() {
+  game.teams = loadTeams();
+  game.roster = { our: loadRoster('our', game.teams.our), opp: loadRoster('opp', game.teams.opp) };
+  applyTeamNames(game.teams);
+  for (const k of Object.keys(match)) delete match[k];
+  Object.assign(match, loadMatch());
+  ensureSquad(match);
+  syncCourt('our'); syncCourt('opp');
+  game.serverIdx = load('vb_server_v1', 0);
+  if (!(game.serverIdx >= 0 && game.serverIdx < 6)) game.serverIdx = 0;
+  lastBox = load('vb_lastbox_v1', null);
+  Object.assign(game, { draft: null, pres: null, serveId: null, profile: null, mem: {}, panic: {}, history: [],
+    target: null, shot: null, auto: null, announce: null, pending: null, phase: 'aim' });
+  placeOpp();
+  refreshProfile();
+  ui.settings(); ui.tree(); ui.squad(); ui.teams(); ui.league();
+  nextServe();
+}
+
 // ---------- 명령: 팀 고르기 ----------
 // team = 'our' | 'opp', id = 팀 id (js/core/teams.js). 명단이 통째로 바뀌어서 경기는 1세트 0:0 부터 새로 해요.
 // 서브·랠리 중에는 못 바꿔요 (false)

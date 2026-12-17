@@ -16,6 +16,7 @@ function slotSummary(n) {
       out.season = {
         name: s.name, my: s.my ? teamInfo(s.my).name : null, rank: row && row.played ? row.rank : null, // 아직 안 했으면 순위 없음
         played: gamesPlayed(s), total: gamesTotal(s), over: !nextGame(s), pending: !!s.pending,
+        post: !!s.post, champion: s.post && s.post.champion ? teamInfo(s.post.champion).name : null,
       };
     } catch (e) { out.season = null; } // 망가진 저장은 요약만 빼요
   }

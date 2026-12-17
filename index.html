@@ -37,6 +37,10 @@
   <main>
     <!-- 화면은 메뉴(탭)마다 나눠요. 한 번에 한 페이지만 보여요 (js/view/input.js showTab) -->
     <div class="tab-page" data-page="game">
+      <div id="ctxPick" class="ctx-pick">
+        <button class="small" data-ctx="practice">🏐 연습 경기</button>
+        <button class="small" data-ctx="league">🗓️ 리그 경기</button>
+      </div>
       <div id="scoreBoard"></div>
       <div id="stage">
         <div id="courtWrap">
@@ -75,6 +79,7 @@
       <details id="layers">
         <summary>코트에 보일 것 (원 · 범위)</summary>
         <div id="recvLegend">
+        <label><input type="checkbox" id="flipCourt"> 세트마다 코트 바꾸기 (실제처럼)</label>
         <label><input type="checkbox" id="showRecv"> 리시브 원 보기</label>
         <label><input type="checkbox" data-layer="pre"><i class="lg pre"></i>서브 전 예측</label>
         <label><input type="checkbox" data-layer="post"><i class="lg post"></i>낙하 예상</label>
@@ -187,7 +192,9 @@
         <ol>
           <li>위쪽 메뉴로 화면을 바꿔요: <b>경기</b>(코트·점수) · <b>선수단</b>(교체·리베로·체력·작전타임) · <b>팀</b>(팀 고르기) · <b>리그</b>(정규리그: 우리 팀을 고르거나 CPU끼리. 순위표·일정·경기별 기록. 우리 경기는 경기 메뉴에서 하고, 리그 경기 중에는 팀을 못 바꿔요) · <b>서브</b>(스킬 트리·기록) · <b>기록</b>(선수별 KOVO식 기록: 이번 경기·지난 경기·시즌) · <b>능력치</b>(선수 능력치 바꾸기) · <b>도움말</b>.</li>
           <li>리베로를 꼭 빼야 할 때는 경기 화면에도 알림이 뜨고, 선수단 메뉴에 빨간 점이 생겨요.</li>
-          <li>코트에 보일 원·범위는 경기 화면 아래 <b>코트에 보일 것</b>을 열어서 골라요.</li>
+          <li>코트에 보일 원·범위는 경기 화면 아래 <b>코트에 보일 것</b>을 열어서 골라요. 거기서 <b>세트마다 코트 바꾸기</b>를 켜면 실제처럼 세트마다(5세트는 8점에) 우리 팀이 위·아래로 바뀌어요 (화면만 바뀌고 계산은 같아요).</li>
+          <li>경기 메뉴 위쪽 <b>🏐 연습 경기 / 🗓️ 리그 경기</b>: 두 경기는 따로 저장돼요. 연습 경기는 팀 메뉴에서 두 팀을 언제든 골라 할 수 있고 리그 기록에 안 들어가요. 리그 경기는 리그가 팀을 정하고, 바꿔도 하던 연습 경기는 그대로 남아 있어요.</li>
+          <li><b>봄배구</b>(포스트시즌, 2026-27 여자부 규칙): 정규리그가 끝나면 1위는 챔피언결정전 직행. 3·4위가 승점 3점 차 이내면 준플레이오프 단판(3위 홈), 아니면 3위가 플레이오프로 바로. 플레이오프는 2위와 3판 2선승(2위 홈 1·3차전), 챔피언결정전은 1위와 5판 3선승(1위 홈 1·2·5차전). 봄배구 결과는 순위표·시즌 기록에 안 들어가요.</li>
           <li>맨 위 <b>💾 슬롯</b> 버튼: <b>세이브 슬롯 3개</b>. 팀·선수단·경기 점수·리그 시즌·기록·감독 설정은 슬롯마다 따로 저장돼요 (화면 설정은 같이 써요). 다른 슬롯을 불러오면 페이지를 다시 열어서 그 슬롯으로 시작해요. 슬롯이 생기기 전에 하던 게임은 슬롯 1에 들어 있어요.</li>
         </ol>
         <h3>경기 (세트 · 점수 · 로테이션)</h3>
