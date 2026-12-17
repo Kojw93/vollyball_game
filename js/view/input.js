@@ -88,6 +88,9 @@ document.querySelectorAll('#recvLegend input[data-layer]').forEach((el) => {
     el.blur();
   });
 });
+const flipEl = document.getElementById('flipCourt');
+flipEl.checked = display.flip;
+flipEl.addEventListener('change', () => { display.flip = flipEl.checked; save('vb_flip_v1', display.flip); });
 const showRecvEl = document.getElementById('showRecv');
 showRecvEl.checked = display.showRecv;
 showRecvEl.addEventListener('change', () => {
@@ -101,7 +104,7 @@ document.getElementById('teamBox').addEventListener('change', (ev) => {
   if (!el.dataset.team) return;
   const started = match.setNo > 1 || match.score.our + match.score.opp > 0;
   if (started && !confirm('팀을 바꾸면 지금 경기가 사라지고 1세트 0:0부터 새로 시작해요. 바꿀까요?')) { renderTeams(); return; }
-  if (teamLocked()) { alert('리그 경기 중에는 팀을 못 바꿔요. 경기를 끝내면 다시 바꿀 수 있어요.'); renderTeams(); return; }
+  if (teamLocked()) { alert('경기 메뉴가 리그 경기라서 팀은 리그가 정해요. 경기 메뉴에서 연습 경기로 바꾸면 고를 수 있어요.'); renderTeams(); return; }
   if (!chooseTeam(el.dataset.team, el.value)) ui.hint('⚠ 서브·랠리 중에는 팀을 못 바꿔요');
   renderTeams();
   el.blur();
@@ -178,4 +181,21 @@ document.getElementById('squadBox').addEventListener('click', (ev) => {
 // 경기 화면의 리베로 알림 ("리베로 빼기" 버튼)
 document.getElementById('squadAlert').addEventListener('click', (ev) => {
   if (ev.target.closest('[data-libout]')) doLiberoOut();
+});
+
+// 연습 경기 / 리그 경기 (경기 메뉴). 두 경기는 따로 저장돼서 바꿔도 지워지지 않아요
+document.getElementById('ctxPick').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ctx]');
+  if (!b || b.dataset.ctx === gameCtx()) return;
+  if (!canChangeMode()) { alert('서브·랠리·자동 진행 중에는 못 바꿔요. 공이 죽은 뒤에 눌러 주세요.'); return; }
+  if (b.dataset.ctx === 'practice') { setGameCtx('practice'); return; }
+  // 리그 경기: 진행 중이거나 끝난 리그 경기가 있으면 그걸 보여주고, 없으면 다음 우리 경기를 열어요
+  if (leaguePending()) { setGameCtx('league'); return; }
+  if (isOurGame(nextGame())) {
+    if (confirm('다음 우리 리그 경기를 열까요? (하던 연습 경기는 그대로 저장돼 있어요)')) openLeagueGame();
+    return;
+  }
+  if (slotLoad(activeSlot, 'vb_match_v1', null, 'league')) { setGameCtx('league'); return; } // 지난 리그 경기 보기
+  alert('지금 할 우리 리그 경기가 없어요. 리그 메뉴에서 시즌을 진행해 주세요.');
+  showTab('league');
 });

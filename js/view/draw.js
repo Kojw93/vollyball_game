@@ -19,7 +19,18 @@ const display = {
   showRecv: load('vb_showrecv_v1', true), // 리시브 원들을 화면에 보여줄지 (전체 켜기/끄기)
   // 범위별로 보여줄지: 서브 전 예측, 낙하 예상, 리시브 범위, 다이빙 범위, 수비 인지 범위, 겹친 곳, 토스 공격 자리, 공격 목표
   layers: { pre: true, post: true, rng: true, dive: true, aware: true, mc: true, toss: true, atk: true, ...load('vb_layers_v1', {}) },
+  flip: load('vb_flip_v1', false), // 세트마다 코트 바꾸기 (켜면 실제처럼 우리 팀이 위·아래로 바뀌어요)
 };
+// 지금 코트가 바뀌어 있는지 (우리 팀이 위쪽): 2·4세트, 5세트는 한 팀이 8점을 내면 바꿔요
+//  계산(js/core)은 늘 우리 팀이 아래인 좌표 그대로이고, 화면에 그릴 때만 180° 돌려요
+let flipped = false;
+function courtFlipped() {
+  if (!display.flip) return false;
+  const m = match;
+  let f = (m.setNo - 1) % 2 === 1;
+  if (m.setNo >= MATCH_RULES.MAX_SETS && Math.max(m.score.our, m.score.opp) >= 8) f = !f;
+  return f;
+}
 
 const canvas = document.getElementById('court');
 const ctx = canvas.getContext('2d');
@@ -38,18 +49,26 @@ function resize() {
   canvas.height = Math.round(vh * scale * dpr);
 }
 
-// 미터 → 화면 픽셀
-const sx = (x) => (x - VIEW.x0) * scale;
-const sy = (y) => (y - VIEW.y0) * scale;
+// 미터 → 화면 픽셀 (코트가 바뀌어 있으면 코트 가운데를 기준으로 180° 돌려요)
+const sx = (x) => ((flipped ? 9 - x : x) - VIEW.x0) * scale;
+const sy = (y) => ((flipped ? 18 - y : y) - VIEW.y0) * scale;
+// 미터로 정한 네모 (x, y 에서 w, h 만큼) 칠하기·테두리 (돌려도 맞게)
+function rectM(x, y, w, h, stroke = false, pad = 0) {
+  const a = sx(x), b = sx(x + w), c = sy(y), d = sy(y + h);
+  const args = [Math.min(a, b), Math.min(c, d), Math.abs(b - a) + pad, Math.abs(d - c) + pad];
+  stroke ? ctx.strokeRect(...args) : ctx.fillRect(...args);
+}
 // 화면 픽셀 → 미터 (터치한 곳)
 function toCourt(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
-  return { x: (clientX - rect.left) / scale + VIEW.x0, y: (clientY - rect.top) / scale + VIEW.y0 };
+  const x = (clientX - rect.left) / scale + VIEW.x0, y = (clientY - rect.top) / scale + VIEW.y0;
+  return flipped ? { x: 9 - x, y: 18 - y } : { x, y };
 }
 
 // ---------- 그리기 ----------
 // ---------- 그리기 ----------
 function draw() {
+  flipped = courtFlipped();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const W = canvas.width / dpr, H = canvas.height / dpr;
 
@@ -59,12 +78,12 @@ function draw() {
 
   // 코트
   ctx.fillStyle = '#e0894a';
-  ctx.fillRect(sx(0), sy(0), 9 * scale, 18 * scale);
+  rectM(0, 0, 9, 18);
 
   // 라인
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = Math.max(2, scale * 0.08);
-  ctx.strokeRect(sx(0), sy(0), 9 * scale, 18 * scale);
+  rectM(0, 0, 9, 18, true);
   line(0, 6, 9, 6); line(0, 12, 9, 12); // 어택 라인
 
   // 지난 서브 낙하 지점
@@ -82,7 +101,7 @@ function draw() {
   if (game.phase === 'aim' && game.profile && (!isCoach() || game.order.step === 5)) {
     const g = game.profile.minGap;
     ctx.fillStyle = 'rgba(20,30,50,0.35)';
-    ctx.fillRect(sx(0), sy(RULES.NET_Y - g), 9 * scale, g * scale);
+    rectM(0, RULES.NET_Y - g, 9, g);
   }
 
   // 목표 원
@@ -256,7 +275,7 @@ function drawOverlap() {
   const G = OVERLAP_GRID;
   const cells = overlapCells();
   ctx.fillStyle = 'rgba(70,230,110,0.28)';
-  for (const [x, y] of cells) ctx.fillRect(sx(x - G / 2), sy(y - G / 2), G * scale + 0.5, G * scale + 0.5);
+  for (const [x, y] of cells) rectM(x - G / 2, y - G / 2, G, G, false, 0.5);
 }
 
 // 선수 시야 방향 (공 또는 서버 쪽을 봄)
@@ -352,7 +371,7 @@ function circle(x, y, r, fill) {
 function drawNet() {
   const y = sy(RULES.NET_Y), h = scale * 0.35;
   ctx.fillStyle = 'rgba(20,20,20,0.35)';
-  ctx.fillRect(sx(-0.5), y - h / 2, 10 * scale, h);
+  ctx.fillRect(Math.min(sx(-0.5), sx(9.5)), y - h / 2, 10 * scale, h);
   ctx.strokeStyle = 'rgba(255,255,255,0.6)';
   ctx.lineWidth = 1;
   for (let x = -0.5; x <= 9.5; x += 0.25) {
@@ -362,8 +381,7 @@ function drawNet() {
   ctx.lineWidth = Math.max(2, scale * 0.1);
   ctx.beginPath(); ctx.moveTo(sx(-0.5), y - h / 2); ctx.lineTo(sx(9.5), y - h / 2); ctx.stroke();
   ctx.fillStyle = '#ddd';
-  ctx.fillRect(sx(-0.9), y - h, scale * 0.3, h * 2);
-  ctx.fillRect(sx(9.6), y - h, scale * 0.3, h * 2);
+  for (const px of [-0.9, 9.6]) ctx.fillRect(Math.min(sx(px), sx(px + 0.3)), y - h, scale * 0.3, h * 2);
 }
 
 function drawTarget() {
@@ -390,11 +408,12 @@ const LIBERO_COLOR = { our: '#18a3a8', opp: '#c2621a' };
 // 선수 아래 작은 체력 막대 (절반 아래 노랑, 30% 아래 빨강)
 function drawStamina(pos, p) {
   const f = Math.max(0, Math.min(1, p.stamina / staminaMax(p)));
-  const w = 0.7, h = 0.09, x = pos.x - w / 2, y = pos.y + 0.42 + 0.62;
+  const w = 0.7 * scale, h = 0.09 * scale + 1;
+  const left = sx(pos.x) - w / 2, top = Math.min(sy(pos.y + 1.04), sy(pos.y + 1.04 + 0.09)); // 화면에서 왼쪽부터 차요
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
-  ctx.fillRect(sx(x), sy(y), w * scale, h * scale + 1);
+  ctx.fillRect(left, top, w, h);
   ctx.fillStyle = f < SQUAD_RULES.CPU_SUB_LOW ? '#ff5d5d' : f < SQUAD_RULES.LOW ? '#ffd23f' : '#5fd08a';
-  ctx.fillRect(sx(x), sy(y), w * f * scale, h * scale + 1);
+  ctx.fillRect(left, top, w * f, h);
 }
 function drawPlayer(pos, p, color, highlight) {
   const r = 0.42;
@@ -472,11 +491,11 @@ function drawCoachOverlay() {
         const r = zoneRect(z);
         const on = o.zone === z;
         ctx.fillStyle = on ? 'rgba(255,210,63,0.35)' : 'rgba(255,255,255,0.06)';
-        ctx.fillRect(sx(r.x0), sy(r.y0), 3 * scale, 3 * scale);
+        rectM(r.x0, r.y0, 3, 3);
         ctx.strokeStyle = 'rgba(255,255,255,0.55)';
         ctx.lineWidth = 1;
         ctx.setLineDash([4, 4]);
-        ctx.strokeRect(sx(r.x0), sy(r.y0), 3 * scale, 3 * scale);
+        rectM(r.x0, r.y0, 3, 3, true);
         ctx.setLineDash([]);
         ctx.globalAlpha = on ? 1 : 0.7;
         ctx.fillStyle = on ? '#ffd23f' : '#ffffff';

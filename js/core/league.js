@@ -19,6 +19,18 @@ const LEAGUE_RULES = {
   ROUNDS: 6,
   POINTS: { '3:0': [3, 0], '3:1': [3, 0], '3:2': [2, 1] }, // 세트 점수 → [이긴 팀 승점, 진 팀 승점]
 };
+// 봄배구 (포스트시즌, 2026-27 V-리그 여자부 규칙)
+//  1위는 챔피언결정전 직행. 3위와 4위가 승점 3점 차 이내면 준플레이오프 단판 (3위 홈).
+//  플레이오프: 2위 vs 3위(또는 준PO 승자) 3판 2선승. 챔피언결정전: 1위 vs PO 승자 5판 3선승.
+//  home: 몇 차전을 누구 홈에서 하는지 (a = 순위가 높은 팀, b = 낮은 팀)
+const POST_RULES = {
+  SEMI_GAP: 3,
+  STAGES: {
+    semi: { name: '준플레이오프', short: '준PO', wins: 1, home: ['a'] },
+    po: { name: '플레이오프', short: 'PO', wins: 2, home: ['a', 'b', 'a'] },
+    final: { name: '챔피언결정전', short: '챔프전', wins: 3, home: ['a', 'a', 'b', 'b', 'a'] },
+  },
+};
 
 // 섞기 (일정의 팀 순서)
 function shuffled(a, rand = Math.random) {
@@ -75,6 +87,8 @@ function startSeason(my = null) { season = newSeason(my); saveSeason(); return s
 const isOurGame = (n, s = season) => !!(n && s && s.my && isMine(n.game, s.my));
 // 지금 경기 메뉴에서 하고 있는 리그 경기 { day, gi } (없으면 null)
 const leaguePending = () => (season && season.pending) || null;
+// 경기 메뉴가 리그 경기 쪽인지 (js/core/storage.js storeCtx)
+const inLeagueCtx = () => storeCtx === 'league';
 
 // 우리 경기를 경기 메뉴에 열기: 우리 팀 vs 상대 팀, 1세트 0:0 부터 (두 팀 다 체력 다 회복)
 //  우리 팀은 능력치를 고친 게 있으면 그대로 써요 (같은 팀이면 다시 불러오지 않아요)
@@ -82,6 +96,7 @@ let leagueSetup = false; // 리그 경기를 여는 중 (이때만 팀을 바꿀
 function openLeagueGame() {
   const n = nextGame();
   if (!isOurGame(n) || !canChangeMode()) return false;
+  if (!setGameCtx('league')) return false; // 연습 경기는 그대로 두고 리그 경기 쪽으로
   const other = n.game.home === season.my ? n.game.away : n.game.home;
   leagueSetup = true;
   try {
@@ -96,13 +111,13 @@ function openLeagueGame() {
   ui.league();
   return true;
 }
-// 리그 경기 중에는 팀을 못 바꿔요 (js/core/game.js chooseTeam)
-const teamLocked = () => !!leaguePending() && !leagueSetup;
+// 리그 경기 쪽에서는 팀을 리그가 정해요 (js/core/game.js chooseTeam). 연습 경기에서는 언제든 골라요
+const teamLocked = () => inLeagueCtx() && !leagueSetup;
 
 // 경기 메뉴의 경기가 끝났을 때 (js/core/game.js endPoint). 리그 경기였으면 결과를 넣어요
 function leagueMatchDone() {
   const p = leaguePending();
-  if (!p || !match.matchOver) return;
+  if (!p || !match.matchOver || !inLeagueCtx()) return; // 연습 경기는 리그에 안 들어가요
   const g = season.days[p.day].games[p.gi];
   const home = g.home === season.my ? 'our' : 'opp'; // 화면의 우리 쪽이 홈인지
   const away = otherTeam(home);
@@ -114,6 +129,7 @@ function leagueMatchDone() {
     mine: true,
   };
   season.pending = null;
+  advancePost(season);
   match.leagueDone = true; // 경기 화면의 "다음" 버튼이 새 연습 경기 대신 리그로 돌아가요
   saveMatch();
   saveSeason();
@@ -129,8 +145,11 @@ function nextGame(s = season) {
   }
   return null;
 }
-const gamesPlayed = (s = season) => s.days.reduce((n, d) => n + d.games.filter((g) => g.res).length, 0);
-const gamesTotal = (s = season) => s.days.reduce((n, d) => n + d.games.length, 0);
+// 정규리그 경기 수 (봄배구는 빼요)
+const regularDays = (s) => s.days.filter((d) => !d.post);
+const gamesPlayed = (s = season) => regularDays(s).reduce((n, d) => n + d.games.filter((g) => g.res).length, 0);
+const gamesTotal = (s = season) => regularDays(s).reduce((n, d) => n + d.games.length, 0);
+const regularDone = (s = season) => regularDays(s).every((d) => d.games.every((g) => g.res));
 // 라운드 안에서 몇 번째 경기일인지 (1부터)
 function dayInRound(s, d) {
   let k = 0;
@@ -141,7 +160,61 @@ function dayInRound(s, d) {
 // 경기 결과 넣기. res = simMatchNow 가 돌려준 값
 function recordGame(s, day, gi, res) {
   s.days[day].games[gi].res = res;
+  advancePost(s);
   saveSeason();
+}
+
+// ---------- 봄배구 ----------
+//  봄배구 경기는 경기일(days) 뒤에 한 경기씩 붙여요: { round, post: 'semi'|'po'|'final', no: 몇 차전, games: [한 경기], bye: null }
+//  그래서 다음 경기 찾기·계산·우리 경기 열기는 정규리그와 똑같이 돌아가요.
+// 시리즈 상태 { stage, a, b, win: { 팀 id: 이긴 수 }, played, winner }
+function postSeries(s, stage) {
+  const P = s.post, R = POST_RULES.STAGES[stage];
+  if (!P || (stage === 'semi' && !P.semi)) return null;
+  const [s1, s2, s3, s4] = P.seeds;
+  let a, b;
+  if (stage === 'semi') { a = s3; b = s4; }
+  else if (stage === 'po') { a = s2; b = P.semi ? postWinner(s, 'semi') : s3; }
+  else { a = s1; b = postWinner(s, 'po'); }
+  const win = { [a]: 0 }; if (b) win[b] = 0;
+  let played = 0;
+  for (const d of s.days) {
+    if (d.post !== stage) continue;
+    const g = d.games[0];
+    if (!g.res) continue;
+    played++;
+    const w = g.res.sets.h > g.res.sets.a ? g.home : g.away;
+    win[w] = (win[w] || 0) + 1;
+  }
+  const winner = b ? [a, b].find((t) => win[t] >= R.wins) || null : null;
+  return { stage, a, b, win, played, winner };
+}
+const postWinner = (s, stage) => { const x = postSeries(s, stage); return x ? x.winner : null; };
+const postStages = (s) => (s.post && s.post.semi ? ['semi', 'po', 'final'] : ['po', 'final']);
+// 정규리그가 끝났으면 봄배구 대진을 정하고, 끝난 경기가 있으면 다음 경기를 붙여요
+function advancePost(s) {
+  if (!s || !regularDone(s)) return;
+  if (!s.post) {
+    const st = standings(s);
+    s.post = { seeds: st.slice(0, 4).map((r) => r.id), semi: st[2].pts - st[3].pts <= POST_RULES.SEMI_GAP, champion: null };
+  }
+  if (s.post.champion || nextGame(s)) return; // 우승 팀이 나왔거나 아직 안 한 경기가 있어요
+  for (const stage of postStages(s)) {
+    const x = postSeries(s, stage);
+    if (x.winner) continue;
+    const R = POST_RULES.STAGES[stage];
+    const home = R.home[x.played] === 'a' ? x.a : x.b;
+    s.days.push({ round: s.rounds + 1, post: stage, no: x.played + 1, bye: null,
+      games: [{ home, away: home === x.a ? x.b : x.a, res: null }] });
+    return;
+  }
+  s.post.champion = postWinner(s, 'final');
+}
+// 경기일 이름 (정규리그: "1라운드 2번째 경기일", 봄배구: "플레이오프 2차전")
+function dayName(s, d) {
+  const day = s.days[d];
+  if (day.post) return `${POST_RULES.STAGES[day.post].name} ${day.no}차전`;
+  return `${day.round}라운드 ${dayInRound(s, d)}번째 경기일`;
 }
 
 // 승점 (이긴 팀, 진 팀)
@@ -154,6 +227,7 @@ function standings(s = season) {
   const row = {};
   for (const id of s.teams) row[id] = { id, name: teamInfo(id).name, played: 0, pts: 0, w: 0, l: 0, setW: 0, setL: 0, ptW: 0, ptL: 0 };
   for (const d of s.days) {
+    if (d.post) continue; // 봄배구는 순위에 안 들어가요
     for (const g of d.games) {
       if (!g.res) continue;
       const H = row[g.home], A = row[g.away];
@@ -178,6 +252,7 @@ function seasonStats(s = season) {
   const out = {};
   if (!s) return out;
   for (const d of s.days) {
+    if (d.post) continue; // 봄배구 기록은 따로 (정규리그만 더해요)
     for (const g of d.games) {
       if (!g.res) continue;
       const box = unpackBox(g.res.box);
@@ -213,5 +288,8 @@ function simMatchNow(home, away) {
     box: packBox(match.box),
   };
 }
+
+// 봄배구가 생기기 전에 정규리그를 끝낸 시즌이면 대진을 바로 만들어요
+if (season && Array.isArray(season.days) && regularDone(season) && !season.post) { advancePost(season); saveSeason(); }
 
 if (typeof module !== 'undefined') module.exports = { LEAGUE_RULES, makeSchedule, standings, matchPoints };

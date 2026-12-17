@@ -111,13 +111,17 @@ const setLine = () => {
 };
 // 리그 경기면 점수판에 몇 라운드 경기인지
 function leagueLine() {
+  if (!inLeagueCtx()) return '<p class="sb-league practice">연습 경기 · 두 팀을 마음대로 골라요 (팀 메뉴) · 리그 기록에 안 들어가요</p>';
   const p = leaguePending();
   if (!p) {
     if (match.leagueDone) return '<p class="sb-league">🗓️ 리그 경기 끝 (결과가 리그에 들어갔어요)</p>';
-    return season && season.my ? '<p class="sb-league practice">연습 경기 · 리그 기록에 안 들어가요</p>' : '';
+    return '<p class="sb-league practice">지금 할 리그 경기가 없어요 · 리그 메뉴에서 다음 우리 경기를 여세요</p>';
   }
-  const d = season.days[p.day];
-  return `<p class="sb-league">🗓️ 리그 ${d.round}라운드 ${dayInRound(season, p.day)}번째 경기일</p>`;
+  return `<p class="sb-league">${season.days[p.day].post ? '🌸 봄배구' : '🗓️ 리그'} ${dayName(season, p.day)}</p>`;
+}
+// 연습 경기 / 리그 경기 버튼
+function renderCtx() {
+  document.querySelectorAll('#ctxPick [data-ctx]').forEach((b) => b.classList.toggle('on', b.dataset.ctx === gameCtx()));
 }
 function renderScore() {
   const m = match;
@@ -146,6 +150,7 @@ function renderScore() {
     ${leagueLine()}<p class="sb-info">${info}</p>
     ${past ? `<p class="sb-sets">${past}</p>` : ''}`;
   scoreEl.className = m.over ? 'over-' + m.over : '';
+  renderCtx();
 }
 
 // ---------- 기록 ----------
@@ -492,7 +497,7 @@ function renderTeams() {
     const t = teamInfo(game.teams[team]);
     const r = game.roster[team];
     const cnt = Object.keys(POS_LABEL).map((pos) => `${POS_SHORT[pos]} ${r.filter((p) => p.pos === pos).length}`).join(' · ');
-    return `${teamLocked() && team === 'our' ? '<li class="bad">🗓️ 리그 경기 중이라 팀을 바꿀 수 없어요</li>' : ''}<li><b>${escapeHtml(t.full)}</b>${t.coach ? ` · 감독 ${escapeHtml(t.coach)}` : ''} · ${r.length}명 (${cnt})</li>`;
+    return `${teamLocked() && team === 'our' ? '<li class="bad">🗓️ 경기 메뉴가 리그 경기라서 팀은 리그가 정해요. 경기 메뉴에서 연습 경기로 바꾸면 고를 수 있어요</li>' : ''}<li><b>${escapeHtml(t.full)}</b>${t.coach ? ` · 감독 ${escapeHtml(t.coach)}` : ''} · ${r.length}명 (${cnt})</li>`;
   };
   teamEl.innerHTML = `<div class="tm-row">${pick('our')}${pick('opp')}</div>
     <ul class="tm-info">${info('our')}${info('opp')}</ul>

@@ -17,12 +17,12 @@ function slotCard(s) {
     if (s.season) {
       const se = s.season;
       const who = se.my ? `우리 팀 <b>${escapeHtml(se.my)}</b>${se.rank ? ` (${se.rank}위)` : ''}` : 'CPU끼리 리그';
-      lines.push(`🗓️ ${escapeHtml(se.name)} · ${who} · ${se.played}/${se.total}경기${se.over ? ' · 🏁 끝' : ''}${se.pending ? ' · 우리 경기 진행 중' : ''}`);
+      lines.push(`🗓️ ${escapeHtml(se.name)} · ${who} · 정규리그 ${se.played}/${se.total}경기${se.champion ? ` · 🏆 ${escapeHtml(se.champion)} 우승` : se.post ? ' · 🌸 봄배구 중' : ''}${se.pending ? ' · 우리 경기 진행 중' : ''}`);
     } else lines.push('🗓️ 리그 시즌 없음');
     if (s.teams) {
       const m = s.match;
       const score = m && m.started ? ` · ${m.over ? '경기 끝' : `${m.setNo}세트 ${m.score.our}:${m.score.opp}`} (세트 ${m.sets.our}:${m.sets.opp})` : '';
-      lines.push(`🏐 경기 메뉴: ${escapeHtml(s.teams.our)} vs ${escapeHtml(s.teams.opp)}${score}`);
+      lines.push(`🏐 연습 경기: ${escapeHtml(s.teams.our)} vs ${escapeHtml(s.teams.opp)}${score}`);
     }
     if (s.savedAt) lines.push(`<span class="note">마지막 저장 ${fmtSavedAt(s.savedAt)}</span>`);
   }

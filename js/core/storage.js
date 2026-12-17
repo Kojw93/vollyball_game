@@ -10,6 +10,10 @@
 //    실제 저장 이름 앞에 "vb_s1:" 처럼 슬롯 번호가 붙어요.
 //  - 화면 설정(보고 있던 메뉴, 코트에 보일 것, 자동 진행 방식 등)은 모든 슬롯이 같이 써요.
 //  - 슬롯을 바꾸면 페이지를 다시 불러와서 그 슬롯 데이터로 시작해요 (js/view/slots.js).
+//
+//  연습 경기 / 리그 경기 (경기 메뉴)
+//  - 경기 메뉴의 경기(두 팀, 선수단, 점수, 지난 경기 기록, 서버)는 연습 경기와 리그 경기를 따로 저장해요.
+//    리그 경기 쪽은 저장 이름에 "league:"가 더 붙어요. 그래서 리그 경기를 해도 하던 연습 경기가 안 지워져요.
 // =====================================================================
 
 const SLOT_COUNT = 3;
@@ -28,6 +32,9 @@ const SLOT_KEYS = [
   'vb_mode_v1',      // 강하게 / 안정적으로
 ];
 const SLOT_KEY_SET = new Set(SLOT_KEYS);
+// 그중에서 연습 경기 / 리그 경기가 따로 쓰는 것
+const CTX_KEYS = ['vb_teams_v1', 'vb_our_v2', 'vb_opp_v2', 'vb_match_v1', 'vb_lastbox_v1', 'vb_server_v1'];
+const CTX_KEY_SET = new Set(CTX_KEYS);
 const ACTIVE_SLOT_KEY = 'vb_slot_v1';
 const slotPrefix = (n) => `vb_s${n}:`;
 const slotTimeKey = (n) => `${slotPrefix(n)}time`; // 마지막으로 저장한 시각
@@ -42,8 +49,19 @@ const activeSlot = (() => {
   const n = Number(rawGet(ACTIVE_SLOT_KEY));
   return okSlot(n) ? n : 1;
 })();
-// 실제 저장 이름: 슬롯 데이터면 앞에 슬롯 번호를 붙여요
-const storeKey = (key, slot = activeSlot) => (SLOT_KEY_SET.has(key) ? slotPrefix(slot) + key : key);
+const ctxKey = (n) => `${slotPrefix(n)}ctx`;
+// 경기 메뉴가 지금 연습 경기('practice')인지 리그 경기('league')인지
+let storeCtx = rawGet(ctxKey(activeSlot)) === 'league' ? 'league' : 'practice';
+// 실제 저장 이름: 슬롯 데이터면 앞에 슬롯 번호를, 리그 경기 데이터면 "league:"를 붙여요
+function storeKey(key, slot = activeSlot, ctx = storeCtx) {
+  if (!SLOT_KEY_SET.has(key)) return key;
+  return slotPrefix(slot) + (ctx === 'league' && CTX_KEY_SET.has(key) ? 'league:' : '') + key;
+}
+// 연습 경기 ↔ 리그 경기 바꾸기 (저장 이름만 바꿔요. 다시 불러오기는 js/core/game.js loadGameState)
+function setStoreCtx(ctx) {
+  storeCtx = ctx === 'league' ? 'league' : 'practice';
+  rawSet(ctxKey(activeSlot), storeCtx);
+}
 
 function load(key, fallback) {
   try {
@@ -61,23 +79,24 @@ function save(key, value) {
 }
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
-// 다른 슬롯 데이터 읽기 (슬롯 목록 요약용)
-function slotLoad(n, key, fallback = null) {
+// 다른 슬롯 데이터 읽기 (슬롯 목록 요약용, 경기는 연습 경기 쪽)
+function slotLoad(n, key, fallback = null, ctx = 'practice') {
   try {
-    const v = rawGet(storeKey(key, n));
+    const v = rawGet(storeKey(key, n, ctx));
     return v ? JSON.parse(v) : fallback;
   } catch (e) { return fallback; }
 }
 const slotSavedAt = (n) => Number(rawGet(slotTimeKey(n))) || 0;
-const slotUsed = (n) => SLOT_KEYS.some((k) => rawGet(storeKey(k, n)) != null);
+const slotUsed = (n) => SLOT_KEYS.some((k) => rawGet(storeKey(k, n, 'practice')) != null || rawGet(storeKey(k, n, 'league')) != null);
 function stopSaving() { savesOff = true; }
 // 슬롯 바꾸기: 다음에 페이지를 열 때 그 슬롯으로 시작해요 (바로 다시 불러와야 해요)
 function setActiveSlot(n) { if (okSlot(n)) rawSet(ACTIVE_SLOT_KEY, String(n)); }
 // 슬롯 지우기 (그 슬롯은 처음 상태로)
 function clearSlot(n) {
   if (!okSlot(n)) return;
-  for (const k of SLOT_KEYS) rawDel(storeKey(k, n));
+  for (const k of SLOT_KEYS) { rawDel(storeKey(k, n, 'practice')); rawDel(storeKey(k, n, 'league')); }
   rawDel(slotTimeKey(n));
+  rawDel(ctxKey(n));
 }
 
 // 슬롯이 생기기 전에 저장된 게임은 슬롯 1로 옮겨요 (한 번만)
@@ -89,7 +108,29 @@ function migrateToSlots() {
     rawSet(slotTimeKey(1), String(Date.now()));
   }
   for (const k of old) rawDel(k);
+  rawDel(ctxKey(1));
   rawDel('vb_pstats_v1'); // 예전 누적 기록 (지금은 안 써요)
   rawSet(ACTIVE_SLOT_KEY, '1');
 }
 migrateToSlots();
+
+// 연습/리그 경기를 나누기 전에 저장된 슬롯: 진행 중이던 리그 경기는 리그 경기 쪽으로 옮겨요 (한 번만)
+function migrateCtx() {
+  if (typeof localStorage === 'undefined' || rawGet(ctxKey(activeSlot)) != null) return;
+  const get = (k, ctx) => { try { return JSON.parse(rawGet(storeKey(k, activeSlot, ctx))); } catch (e) { return null; } };
+  const season = get('vb_season_v1', 'practice');
+  const m = get('vb_match_v1', 'practice');
+  if (season && season.pending) {
+    for (const k of CTX_KEYS) {
+      const v = rawGet(storeKey(k, activeSlot, 'practice'));
+      if (v != null) rawSet(storeKey(k, activeSlot, 'league'), v);
+    }
+    rawDel(storeKey('vb_match_v1', activeSlot, 'practice')); // 연습 경기는 새로
+    rawDel(storeKey('vb_lastbox_v1', activeSlot, 'practice'));
+    setStoreCtx('league');
+  } else {
+    if (m && m.leagueDone) rawDel(storeKey('vb_match_v1', activeSlot, 'practice')); // 끝난 리그 경기는 연습 경기에 안 남겨요
+    setStoreCtx('practice');
+  }
+}
+migrateCtx();
