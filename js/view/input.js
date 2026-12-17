@@ -116,15 +116,12 @@ playSelectEl.addEventListener('change', () => {
 });
 
 // ---------- 자동 진행 / 세트·경기 처음부터 ----------
-// 선수별 기록: 이번 경기 / 지난 경기 / 누적, 누적 지우기, 경기 화면에서 기록 열기
+// 선수별 기록: 이번 경기 / 지난 경기 / 시즌(팀 고르기), 경기 화면에서 기록 열기
 document.getElementById('records').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-recteam]');
+  if (t) { recTeam = t.dataset.recteam; renderRecords(); return; }
   const b = e.target.closest('[data-recview]');
   if (b) { recView = b.dataset.recview; save('vb_recview_v1', recView); renderRecords(); }
-});
-document.getElementById('clearCareer').addEventListener('click', () => {
-  if (!confirm('누적 기록을 모두 지울까요? 되돌릴 수 없어요.')) return;
-  clearCareer();
-  renderRecords();
 });
 document.getElementById('openRecords').addEventListener('click', () => { recView = 'now'; save('vb_recview_v1', recView); showTab('rec'); });
 

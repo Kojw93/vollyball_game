@@ -173,6 +173,24 @@ function standings(s = season) {
   return list;
 }
 
+// 시즌 선수별 기록: { 팀 id: { games: 경기 수, p: { 등번호: 기록 줄 } } } (끝난 경기를 모두 더해요)
+function seasonStats(s = season) {
+  const out = {};
+  if (!s) return out;
+  for (const d of s.days) {
+    for (const g of d.games) {
+      if (!g.res) continue;
+      const box = unpackBox(g.res.box);
+      for (const side of ['our', 'opp']) {
+        const team = (out[box.teams[side]] ||= { games: 0, p: {} });
+        team.games++;
+        for (const [num, L] of Object.entries(box.p[side])) team.p[num] = addLine(team.p[num] || {}, L);
+      }
+    }
+  }
+  return out;
+}
+
 // ---------- 경기 하나 계산 (경기 화면과 같은 랠리 시뮬레이션) ----------
 //  지금 불러온 게임 상태(game, match)를 그대로 써서 계산하므로, 화면이 있는 페이지에서는 부르지 마세요.
 //  js/sim-worker.js(따로 도는 계산기)나 tools/ 의 Node 시뮬레이터에서만 불러요.

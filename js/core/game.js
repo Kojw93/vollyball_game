@@ -510,7 +510,7 @@ function newSet() {
   const newGame = !!match.matchOver;
   // 세트 사이에는 모두 조금 회복, 새 경기는 다 회복한 채로
   for (const t of ['our', 'opp']) restAll(t, newGame ? 1e9 : SQUAD_RULES.SET_BREAK);
-  if (newGame) { closeBox(match); clearBox(); } // 끝난 경기 기록은 "지난 경기"와 누적으로
+  if (newGame) { closeBox(match); clearBox(); } // 끝난 경기 기록은 "지난 경기"로
   Object.assign(match, newMatch(match));
   if (newGame) match.leagueDone = false;
   saveMatch();

@@ -520,7 +520,9 @@ function showTab(name) {
 }
 
 // ---------- 선수별 기록 (js/core/stats.js) ----------
-let recView = load('vb_recview_v1', 'now'); // 이번 경기(now) / 지난 경기(last) / 누적(career)
+let recView = load('vb_recview_v1', 'now'); // 이번 경기(now) / 지난 경기(last) / 시즌(season)
+if (recView === 'career') recView = 'season';
+let recTeam = null; // 시즌 기록에서 보고 있는 팀 (null = 우리 팀 또는 1위 팀)
 // 기록표 하나 (lines = { 등번호: 기록 줄 }, crown = 트리플크라운 표시할지)
 function recTable(lines, crown) {
   const tb = statTable(lines);
@@ -572,9 +574,14 @@ function renderRecords() {
     el.innerHTML = b ? recMatch(b, `${escapeHtml(teamInfo(b.teams.our).name)} ${b.sets.our} : ${b.sets.opp} ${escapeHtml(teamInfo(b.teams.opp).name)}${setLine(b.history)}`)
       : '<p class="note">지난 경기가 없어요. 경기를 끝까지 하고 새 경기를 시작하면 여기로 와요.</p>';
   } else {
-    const ids = TEAM_DATA.map((t) => t.id).filter((id) => careerStats[id]);
-    el.innerHTML = ids.length ? ids.map((id) => `<h3 class="rec-team">${escapeHtml(teamInfo(id).name)} · ${careerStats[id].games}경기</h3>${recTable(careerStats[id].p, false)}`).join('')
-      : '<p class="note">누적 기록이 없어요. 경기를 끝까지 하고 새 경기를 시작하면 더해져요.</p>';
+    const ss = seasonStats();
+    if (!season || !gamesPlayed()) { el.innerHTML = '<p class="note">리그 시즌 경기가 아직 없어요. 리그 메뉴에서 시즌을 진행하면 경기마다 더해져요.</p>'; return; }
+    const order = standings().map((r) => r.id);
+    const id = recTeam && ss[recTeam] ? recTeam : (season.my && ss[season.my] ? season.my : order.find((x) => ss[x]));
+    const pick = order.map((x) => `<button class="small ${x === id ? 'on' : ''}" data-recteam="${x}" ${ss[x] ? '' : 'disabled'}>${escapeHtml(teamInfo(x).name)}</button>`).join('');
+    el.innerHTML = `<p class="note">${escapeHtml(season.name)} · 리그에서 끝난 경기를 모두 더한 기록이에요 (우리 경기 + CPU 경기). 순위 순서로 팀을 골라요.</p>
+      <div class="rec-pick wrap">${pick}</div>
+      <h3 class="rec-team">${escapeHtml(teamInfo(id).name)} · ${ss[id].games}경기</h3>${recTable(ss[id].p, false)}`;
   }
 }
 
