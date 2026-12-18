@@ -319,23 +319,49 @@ const STEP_HINT = {
   5: '⑤ 서브 종류와 강도를 고르고 서브!',
 };
 
+// 코트 위 경기 지시 창 두 개 (index.html #serveOverlay · #recvOverlay)
+//  - 우리 서브: 서브 지시 창을 우리 코트 쪽에 (상대 코트를 보면서 고르게)
+//  - 상대 서브 전: 리시브 후 공격 · 수비 대형 창을 상대 코트 쪽에 (우리 코트를 보면서 고르게)
+//  코트가 바뀌어 있으면(우리 팀이 위) 위·아래도 바꿔요
+const serveOvEl = document.getElementById('serveOverlay');
+const recvOvEl = document.getElementById('recvOverlay');
+function placeOverlays() {
+  const up = courtFlipped(); // 우리 팀이 위쪽
+  serveOvEl.classList.toggle('ov-top', up);
+  serveOvEl.classList.toggle('ov-bottom', !up);
+  recvOvEl.classList.toggle('ov-top', !up);
+  recvOvEl.classList.toggle('ov-bottom', up);
+}
+
+// 수비 대형 버튼 한 줄 (설명은 full 일 때만 글로, 아니면 버튼에 마우스를 올리면)
+function defRow(full) {
+  const ds = match.defSys.our;
+  return `<div class="ov-row"><span class="ov-lab">🛡 수비 대형</span>${DEF_SYSTEM_IDS.map((id) =>
+    `<button class="pick${ds === id ? ' on' : ''}" data-def="${id}">${DEF_SYSTEMS[id].label}</button>`).join('')}</div>` +
+    (full ? `<p class="note">${escapeHtml(DEF_SYSTEMS[ds].desc)}</p>` : '');
+}
+
 function renderCoach() {
   const coach = isCoach();
   const o = game.order;
-  const ordering = coach && game.phase === 'aim' && !game.autoPlay; // 자동 진행 중에는 지시 화면을 숨겨요
+  const ap = !!game.autoPlay; // 자동 진행 중에는 지시 창을 숨겨요
+  const ordering = coach && game.phase === 'aim' && !ap;
+  const waiting = game.phase === 'oppServe' && game.oppWait && !ap; // 상대 서브 전 고르는 중
+  placeOverlays();
+  // 우리 서브 지시 창: 서브 고르는 동안만 (감독 모드 ①~⑤, 선수 모드는 서브 종류·강도)
+  serveOvEl.hidden = !(game.phase === 'aim' && !ap);
   coachPanelEl.hidden = !ordering;
-  // 선수 모드에서 쓰는 서브 종류/강도 버튼은 감독 모드에서는 ⑤ 단계에서만 보여요
-  // 상대 서브 차례(상대 서브 · 그 랠리 · 다음이 상대 서브인 결과 화면)에는 숨겨요 (js/core/match.js)
-  const oppTurn = game.phase === 'oppServe' || game.phase === 'lineup' || (game.phase === 'rally' && game.shot && game.shot.oppServe)
-    || (game.phase === 'result' && !nextIsOurs());
-  const showPick = !oppTurn && (!coach || (ordering && o.step === 5));
+  const showPick = !ap && game.phase === 'aim' && (!coach || o.step === 5);
   document.getElementById('servePick').hidden = !showPick;
   document.getElementById('powerPick').hidden = !showPick;
   document.getElementById('serveInfo').hidden = !showPick;
-  btn.hidden = !!game.autoPlay || coach && !(ordering && o.step === 5) && game.phase !== 'result' && game.phase !== 'lineup';
-  // 공이 죽어 있을 때: 수비 대형은 늘, 리시브 후 공격은 우리가 서브를 받을 차례에만
-  const dead = game.phase === 'aim' || game.phase === 'result' || game.phase === 'oppServe';
-  renderAtkOrder(dead && !game.autoPlay && !match.over, oppTurn);
+  // 서브 지시 창 ①단계(선수 모드는 늘)에서도 수비 대형을 바꿀 수 있어요 (서브 다음에 우리가 수비하니까)
+  const defEl = document.getElementById('serveDef');
+  defEl.hidden = !(game.phase === 'aim' && !ap && (!coach || o.step === 1));
+  if (!defEl.hidden) defEl.innerHTML = defRow(false);
+  // 상대 서브 전 창
+  renderAtkOrder(waiting);
+  btn.hidden = ap || coach && !(ordering && o.step === 5) && game.phase !== 'result' && game.phase !== 'lineup' && !waiting;
   if (!coach) return;
   if (ordering && o.step === 5) setButton('서브 지시!', false);
   if (!ordering) return;
@@ -353,6 +379,8 @@ function renderCoach() {
       parts.push(ds.length ? ds.join(', ') : '세부 지시 없음');
     }
     path = `<p class="coach-path">${parts.join(' › ')} <button class="link" data-act="restart">처음부터</button></p>`;
+  } else {
+    path = `<p class="coach-path">🎯 ${server().num}번 ${escapeHtml(server().name)} 서브</p>`;
   }
   let rows = '';
   if (o.step === 1) {
@@ -372,32 +400,29 @@ function renderCoach() {
   setHint(STEP_HINT[o.step]);
 }
 
-// ---------- 우리가 서브를 받을 때: 리시브 후 공격 지시 (js/core/attacks.js PLAYS) ----------
+// ---------- 상대 서브 전: 리시브 후 공격 지시 (js/core/attacks.js PLAYS) · 수비 대형 ----------
 const atkPanelEl = document.getElementById('atkPanel');
 let atkCoachOpen = false; // '감독 지시'를 눌러서 유형 버튼을 펼친 상태 (화면에서만)
-function renderAtkOrder(show, atkTurn) {
-  atkPanelEl.hidden = !show;
+function renderAtkOrder(show) {
+  recvOvEl.hidden = !show;
   if (!show) return;
-  const ds = match.defSys.our;
-  const defHtml = `<p class="coach-path">🛡 수비 대형</p>
-    <div class="pick-row">${DEF_SYSTEM_IDS.map((id) => `<button class="pick${ds === id ? ' on' : ''}" data-def="${id}" title="${escapeHtml(DEF_SYSTEMS[id].desc)}">${DEF_SYSTEMS[id].label}</button>`).join('')}</div>
-    <p class="note">${escapeHtml(DEF_SYSTEMS[ds].desc)}. 서브 직후 선수들이 전문 자리로 바꿔 서요 (세터·아포짓 오른쪽, 미들 가운데, 아웃사이드 왼쪽).</p>`;
-  if (!atkTurn) { atkPanelEl.innerHTML = defHtml; return; }
+  const pd = game.pending;
+  document.getElementById('recvHead').innerHTML = pd
+    ? `🔴 다음 상대 서브 · ${escapeHtml(pd.who)} · ${escapeHtml(pd.what)}` : '🔴 다음 상대 서브';
   const cur = match.atkOrder.our;
   const coachOn = !!cur || atkCoachOpen;
   const b = (val, text, on, small = '', why = '') =>
     `<button class="pick${on ? ' on' : ''}" data-atk="${val}" ${why ? `disabled title="${escapeHtml(why)}"` : ''}>${small ? `<small>${escapeHtml(small)}</small>` : ''}${text}</button>`;
-  let html = `<p class="coach-path">🏐 리시브 후 공격</p>
-    <div class="pick-row">${b('auto', '선수 자율', !coachOn, '세터가 알아서')}${b('coach', '감독 지시', coachOn, '내가 정함')}</div>`;
+  let html = `<div class="ov-row"><span class="ov-lab">🏐 리시브 후 공격</span>${b('auto', '선수 자율', !coachOn)}${b('coach', '감독 지시', coachOn)}</div>`;
   if (coachOn) {
     const list = atkOrderChoices();
-    html += `<div class="pick-grid four">${list.map((c) => b(c.id, c.name, cur === c.id, c.why ? '이번 로테이션 ✕' : '', c.why)).join('')}</div>`;
+    html += `<div class="pick-grid four">${list.map((c) => b(c.id, c.why ? `${c.name} ✕` : c.name, cur === c.id, '', c.why)).join('')}</div>`;
     const sel = list.find((c) => c.id === cur);
     html += `<p class="note">${!cur ? '공격 유형을 골라 주세요. 바꿀 때까지 계속 써요.'
       : sel && sel.why ? `⚠ ${escapeHtml(sel.why)} → 이번엔 선수 자율로 해요`
-      : '리시브가 나쁘면 선수가 알아서 오픈으로 바꿔요. 수비 후 반격은 선수 자율이에요.'}</p>`;
+      : '리시브가 나쁘면 오픈으로 바꿔요 · 수비 후 반격은 선수 자율'}</p>`;
   }
-  atkPanelEl.innerHTML = html + defHtml;
+  atkPanelEl.innerHTML = html + defRow(true);
 }
 atkPanelEl.addEventListener('click', (ev) => {
   const de = ev.target.closest('[data-def]');
@@ -408,6 +433,10 @@ atkPanelEl.addEventListener('click', (ev) => {
   if (v === 'auto') { atkCoachOpen = false; setAtkOrder(null); }
   else if (v === 'coach') { atkCoachOpen = true; renderCoach(); }
   else setAtkOrder(v);
+});
+document.getElementById('serveDef').addEventListener('click', (ev) => {
+  const de = ev.target.closest('[data-def]');
+  if (de) setDefSys(de.dataset.def);
 });
 
 // ---------- 선수단: 세트 전 선발 고르기 ----------

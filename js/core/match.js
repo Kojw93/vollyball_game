@@ -227,14 +227,32 @@ function buildOppServe(o) {
   return { oppServe: true, tl, serveId: prof.id, mode: prof.mode, timing: auto.timing, outcome, effects, info: o };
 }
 
+// 상대 서브 차례: 먼저 우리 감독이 리시브 후 공격 · 수비 대형을 고르고 "서브 받기"를 눌러야 서브해요 (oppWait)
+//  자동 진행 중이면 기다리지 않아요. "다음 랠리 자동 진행"이 켜져 있으면 AUTO_NEXT 초 뒤 저절로 넘어가요 (js/core/game.js update)
 function startOppServe() {
   game.pending = pickOppServe();
   game.phase = 'oppServe';
   game.phaseStart = now();
-  ui.button('...', true);
-  ui.hint(`상대 서브: ${game.pending.who} · ${game.pending.what}`);
+  game.oppWait = !game.autoPlay;
+  if (game.oppWait) {
+    ui.button('서브 받기 ▶', false);
+    ui.hint(game.autoNext ? `리시브 후 공격 · 수비 대형을 고르세요 (${MATCH_RULES.AUTO_NEXT}초 뒤 저절로 서브해요)`
+      : '리시브 후 공격 · 수비 대형을 고르고 "서브 받기"를 누르세요');
+  } else oppAnnounce();
   ui.coach();
   ui.servePick();
+}
+// 고르기 끝: 상대가 누가 무슨 서브를 하는지 보여준 뒤(OPP_ANNOUNCE 초) 서브해요
+function oppReady() {
+  if (game.phase !== 'oppServe' || !game.oppWait) return;
+  game.oppWait = false;
+  game.phaseStart = now();
+  oppAnnounce();
+  ui.coach();
+}
+function oppAnnounce() {
+  ui.button('...', true);
+  ui.hint(`상대 서브: ${game.pending.who} · ${game.pending.what}`);
 }
 function runOppServe() {
   game.shot = buildOppServe(game.pending);

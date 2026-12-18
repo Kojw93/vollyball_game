@@ -182,14 +182,14 @@ td.reach { font-size: 11px; color: var(--muted); white-space: nowrap; }
 [hidden] { display: none !important; }
 header { flex-wrap: wrap; }
 .head-picks { display: flex; gap: 10px; }
-#coachPanel { margin-bottom: 4px; }
+#coachPanel { margin-bottom: 0; }
 .coach-path { margin: 0 0 6px; font-size: 12px; color: var(--accent); }
 button.link { background: none; border: none; color: var(--muted); text-decoration: underline; font: inherit; font-size: 12px; cursor: pointer; padding: 0 4px; }
 .pick-grid { display: grid; gap: 6px; margin-bottom: 6px; }
 .pick-grid.three { grid-template-columns: repeat(3, 1fr); }
 .pick-grid.two { grid-template-columns: repeat(2, 1fr); }
 .pick-grid.four { grid-template-columns: repeat(4, 1fr); }
-#atkPanel { margin-bottom: 6px; }
+#atkPanel { margin-bottom: 0; }
 
 /* 결과 상자: 모든 줄이 같은 글자 크기, 길면 줄바꿈 + 상자 안에서 스크롤 */
 #resultBox {
@@ -223,6 +223,7 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 .sb-info { margin: 4px 0 0; font-size: 12px; color: var(--text); text-align: center; }
 .sb-sp { color: var(--accent); }
 #stage { height: min(62vh, 720px); }
+#controlsMore { text-align: center; }
 #autoBox { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; margin-top: 8px; font-size: 13px; color: var(--muted); }
 #autoBox.on { padding: 8px; border-radius: 10px; background: var(--panel); color: var(--accent); }
 #autoBox select { font: inherit; font-size: 13px; padding: 5px 6px; border-radius: 8px; border: 1px solid #2d4262; background: var(--panel); color: var(--text, #fff); }
@@ -397,3 +398,47 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 #speedBox button:disabled { opacity: 0.35; cursor: default; }
 #speedBox.paused [data-speed="pause"] { background: var(--accent); color: #111; border-color: var(--accent); }
 #speedLabel { min-width: 34px; text-align: center; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* 코트 위 경기 지시 창 (js/view/panels.js renderCoach)
+   네트는 코트 그림 높이의 49.2% 자리 (화면 영역 y -3m ~ 21.4m 중 9m). 창은 네트 바로 옆에 붙어서 자기 코트 쪽으로 커져요.
+   폰에서는 코트 그림보다 조금 넓게 (화면 너비까지) 써서 버튼이 덜 좁아요 */
+.court-ov {
+  position: absolute; z-index: 1; /* 속도 버튼(#speedBox)이 위에 보여요. 아래 버튼 칸(#controls, z-index 2)이 겹치면 그 밑으로 */
+  left: 50%; transform: translateX(-50%);
+  width: min(calc(100vw - 16px), 460px);
+  max-height: calc(50.8% - 8px); overflow-y: auto; overscroll-behavior: contain;
+  background: rgba(10,18,32,0.9); border: 1px solid #3c5a85; border-radius: 12px;
+  padding: 6px 8px; text-align: center;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+}
+.court-ov.ov-bottom { top: calc(49.2% + 6px); }
+.court-ov.ov-top { bottom: calc(50.8% + 6px); max-height: calc(50.8% - 52px); } /* 오른쪽 위 속도 버튼을 안 가리게 */
+#serveOverlay { border-color: rgba(127,184,255,0.7); }
+#recvOverlay { border-color: rgba(255,122,122,0.7); }
+.court-ov .coach-path { margin: 0 0 5px; }
+.court-ov .pick-row, .court-ov .pick-grid { margin-bottom: 5px; }
+.court-ov .pick { padding: 5px 3px; }
+.court-ov .note { margin: 0 0 5px; font-size: 11px; line-height: 1.35; }
+.court-ov #serveInfo { margin: 0 0 4px; }
+.court-ov > :last-child, .court-ov #atkPanel > :last-child, .court-ov #serveDef > :last-child { margin-bottom: 0; }
+.ov-head { margin: 0 0 6px; font-size: 12px; color: #ffc6c6; }
+.ov-row { display: flex; gap: 5px; align-items: stretch; margin-bottom: 5px; }
+.ov-row .pick { padding: 6px 3px; }
+.ov-lab { flex: 0 0 auto; width: 5.6em; display: flex; align-items: center; justify-content: flex-start; text-align: left; font-size: 11px; line-height: 1.25; color: var(--accent); }
+#serveDef .ov-row { margin: 2px 0 0; }
+#serveDef .pick { padding: 4px 3px; font-size: 12px; }
+
+/* 수비 대형 그림 (js/view/defpic.js): 🛡 버튼에 마우스를 올리면 (폰은 누르면) */
+#defTip {
+  position: absolute; z-index: 20; pointer-events: none; max-width: calc(100vw - 12px);
+  background: rgba(10,18,32,0.97); border: 1px solid #9fb0c8; border-radius: 10px;
+  padding: 7px 8px; box-shadow: 0 6px 18px rgba(0,0,0,0.5); text-align: left;
+}
+.dp-head { margin: 0 0 5px; font-size: 12px; }
+.dp-row { display: flex; gap: 6px; justify-content: center; }
+.dp-panel { margin: 0; text-align: center; }
+.dp-panel svg { display: block; }
+.dp-panel figcaption { font-size: 10.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+.dp-legend { margin: 5px 0 0; font-size: 10.5px; color: var(--muted); line-height: 1.45; }
+.dp-blk { display: inline-block; width: 14px; height: 5px; border-radius: 2px; background: #ff7a7a; vertical-align: middle; }
+.dp-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #2f7fe0; border: 1px solid #fff; vertical-align: middle; }

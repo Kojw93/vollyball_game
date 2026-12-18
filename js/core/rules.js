@@ -420,8 +420,10 @@ const RULES = {
     let best = this.bestZone(main, landing, opts.ballAt, T, opts.descent);
 
     // 미스커뮤니케이션: 공이 두 명 이상의 수비 인지 범위가 겹친 곳에 떨어졌을 때
-    if (involved.length >= 2 && best.zone) {
-      const list = involved.map((i) => receivers[i]);
+    //  같이 받으려는 선수끼리만 생겨요. 블록에 뜬 선수(delay > 0)는 이미 블록을 했으니 서로 미룰 일이 없어서 빼요
+    const talkers = involved.filter((i) => !(receivers[i].delay > 0));
+    if (talkers.length >= 2 && best.zone) {
+      const list = talkers.map((i) => receivers[i]);
       const chance = this.miscommChance(list);
       if (rand() < chance) {
         const names = list.map((r) => r.name).join('·');
@@ -430,7 +432,7 @@ const RULES = {
         let type = 'push';
         if (roll < this.MISCOMM_TYPES.collide) type = 'collide';
         else if (roll < this.MISCOMM_TYPES.collide + this.MISCOMM_TYPES.barely && canBarely) type = 'barely';
-        plan.miscomm = { type, chance, names };
+        plan.miscomm = { type, chance, names, who: talkers };
         if (type === 'push') {
           plan.notes.push(`미스커뮤니케이션! ${names} 서로 미루다 리시브 실패`);
           plan.grade = '=';
@@ -440,7 +442,7 @@ const RULES = {
           plan.notes.push(`미스커뮤니케이션! ${names} 동시에 달려들다 충돌 (부상 위험)`);
         } else {
           // 서로 미루다 수비 스텝이 좋은 선수가 늦게 간신히 받음 → 한 단계 나쁜 방법으로 처리
-          const taker = movers.filter((m) => !(m.wf && m.wf.fell)).sort((a, b) => b.r.step - a.r.step)[0];
+          const taker = movers.filter((m) => talkers.includes(m.i) && !(m.wf && m.wf.fell)).sort((a, b) => b.r.step - a.r.step)[0];
           if (taker && taker !== main) setMain(taker);
           best = this.bestZone(main, landing, opts.ballAt, T, opts.descent);
           if (best.zone) {

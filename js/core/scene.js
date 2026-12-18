@@ -186,7 +186,7 @@ function receiverStatus(i) {
   const plan = game.shot && game.shot.rec && game.shot.rec.plan;
   if (!plan) return null;
   const mc = plan.miscomm;
-  if (mc && game.phase !== 'flight' && plan.involved.includes(i)) {
+  if (mc && game.phase !== 'flight' && (mc.who || plan.involved).includes(i)) {
     if (mc.type === 'collide') return '💢 충돌';
     if (mc.type === 'push') return '🙅 미룸';
     if (mc.type === 'barely' && plan.idx === i) return '😰 간신히';

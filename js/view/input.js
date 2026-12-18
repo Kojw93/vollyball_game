@@ -105,7 +105,7 @@ document.querySelectorAll('#recvLegend input[data-layer]').forEach((el) => {
 });
 const flipEl = document.getElementById('flipCourt');
 flipEl.checked = display.flip;
-flipEl.addEventListener('change', () => { display.flip = flipEl.checked; save('vb_flip_v1', display.flip); });
+flipEl.addEventListener('change', () => { display.flip = flipEl.checked; save('vb_flip_v1', display.flip); renderCoach(); });
 const showRecvEl = document.getElementById('showRecv');
 showRecvEl.checked = display.showRecv;
 showRecvEl.addEventListener('change', () => {

@@ -580,7 +580,7 @@ function drawAnnounce() {
 
 // 상대 서브 전: 누가 무슨 서브를 하는지 상대 코트 위에 보여줌
 function drawOppAnnounce() {
-  if (game.phase !== 'oppServe' || !game.pending) return;
+  if (game.phase !== 'oppServe' || !game.pending || game.oppWait) return; // 고르는 중에는 코트 위 고르기 창이 보여요
   const o = game.pending;
   const W = canvas.width / dpr;
   const bx = W * 0.08, bw = W * 0.84, by = sy(1.6), bh = scale * 3.2;

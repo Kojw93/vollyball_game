@@ -71,6 +71,7 @@ while (setsDone < SETS) {
   if (++steps > 5e6) throw new Error('게임이 멈췄어요: ' + phase);
   if (phase === 'aim') { autoServe(); phase = run('game.phase'); continue; }
   if (phase === 'lineup') { run('confirmLineup()'); phase = run('game.phase'); continue; }
+  if (phase === 'oppServe' && run('game.oppWait')) { run('oppReady()'); continue; }
   if (phase === 'result') {
     const r = lastRally();
     rallies++; attacks += r.attacks;
