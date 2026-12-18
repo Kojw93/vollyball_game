@@ -424,12 +424,21 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       // 공에 맞은 블로커 = 공격 지점에 가장 가까운 선수 (임시)
       const touch = blk.inBlock.slice().sort((i, j) => Math.abs(pos(D, i, tHit).x - hitR.x) - Math.abs(pos(D, j, tHit).x - hitR.x))[0];
       if (rand() < R.KILL_CHANCE) {
+        // 블록에 맞고 공격한 팀 쪽으로 바로 떨어지는 공. 사이드라인 밖에 떨어지면 라인 아웃:
+        //  마지막에 만진 건 블록한 팀이라 공격한 팀 득점 (블록 터치아웃). 코트 안이면 블록 득점
+        const lf = { x: a.hit.x + (rand() - 0.5) * 2, y: RULES.NET_Y - (0.5 + rand() * 1.8) };
+        const lr = flip(A, lf);
+        const outLine = lf.x < 0 || lf.x > RULES.COURT_W;
+        ball({ t0: tHit, dur: 0.45, qEnd: 1, from: { ...hitR, h: 3.2 }, to: { ...lr, h: 0 }, arc: 0.3 });
+        if (outLine) {
+          mark({ type: 'text', t0: tHit, t1: tHit + 99, x: hitR.x, y: hitR.y + (D === 'our' ? 1.0 : -1.0), box: true, text: '블록 터치아웃!', color: '#7fd3ff' });
+          mark({ type: 'x', t0: tHit + 0.45, t1: tHit + 99, x: lr.x, y: lr.y, color: '#ffffff' });
+          log(D, `블록에 맞았지만 공이 사이드라인 밖에 떨어짐 → 라인 아웃 (블록 터치아웃, ${TEAM_NAME[A]} 득점)`);
+          end(A, `블록 터치아웃 (${TEAM_NAME[D]} 블록 맞고 라인 밖)`, tHit + 0.45);
+          return;
+        }
         ev({ k: 'blk', team: D, i: touch });
         if (pendAtk) { pendAtk.res = 'blocked'; pendAtk = null; }
-        // 블록 득점 = 공이 공격한 팀 코트 안에 떨어져요 (사이드라인 근처 공격이어도 코트 안으로)
-        const lf = { x: Math.max(0.3, Math.min(RULES.COURT_W - 0.3, a.hit.x + (rand() - 0.5) * 2)), y: RULES.NET_Y - (0.5 + rand() * 1.8) };
-        const lr = flip(A, lf);
-        ball({ t0: tHit, dur: 0.45, qEnd: 1, from: { ...hitR, h: 3.2 }, to: { ...lr, h: 0 }, arc: 0.3 });
         mark({ type: 'text', t0: tHit, t1: tHit + 99, x: hitR.x, y: hitR.y + (D === 'our' ? 1.0 : -1.0), box: true, text: '블록 득점!', color: '#ffd23f' });
         mark({ type: 'x', t0: tHit + 0.45, t1: tHit + 99, x: lr.x, y: lr.y, color: '#ffd23f' });
         log(D, '블록 득점!');
