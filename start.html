@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>배구 감독</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="start.css">
+</head>
+<body class="start-page">
+  <!-- 시작 화면: 새 게임 / 이어하기 (js/view/start.js). 고르면 게임 화면(index.html)으로 가요 -->
+  <main id="start">
+    <h1 class="st-logo">🏐 배구 감독</h1>
+    <div id="startBody"></div>
+  </main>
+
+  <!-- 슬롯 요약에 필요한 계산 파일만 불러와요 -->
+  <script src="js/core/storage.js"></script>
+  <script src="js/core/teams.js"></script>
+  <script src="js/core/league.js"></script>
+  <script src="js/core/slots.js"></script>
+  <script src="js/view/slots.js"></script>
+  <script src="js/view/start.js"></script>
+</body>
+</html>

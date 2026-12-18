@@ -1,74 +1,36 @@
 // =====================================================================
-//  처음 화면 (리그 / 연습 경기 고르기)
-//  - 페이지를 열면 먼저 이 화면이 나와요. 고른 쪽으로 들어가면 그쪽 메뉴만 보여요.
+//  게임 화면의 모드 (리그 / 연습 경기)
+//  - 게임 화면(index.html) 쪽이에요. 시작 화면은 따로 된 페이지(start.html, js/view/start.js)예요.
+//  - 시작 화면에서 고른 쪽(리그 / 연습 경기)의 메뉴만 보여요.
 //    연습 경기: 처음 · 경기 · 선수단 · 팀 · 서브 · 기록 · 능력치 · 도움말
 //    리그:     처음 · 리그 · 경기 · 선수단 · 서브 · 기록 · 능력치 · 도움말
 //    (메뉴 버튼의 data-modes 로 정해요. 없으면 둘 다에 보여요)
-//  - 리그/연습 경기를 고르면 그 종류의 세이브 슬롯을 골라요. 슬롯 하나에는 하나만 저장돼요 (js/view/slots.js).
 //  - 리그에서 지금 할 우리 경기가 없으면 경기 메뉴에 코트 대신 안내(leagueGate)를 보여줘요.
 // =====================================================================
 
 const MODE_NAME = { practice: '🏐 연습 경기', league: '🗓️ 리그' };
 let leagueEndOpen = false; // 방금 끝난 리그 경기 결과를 경기 메뉴에서 보고 있는지 (메뉴를 떠나면 false)
 
-// 메뉴 버튼·제목을 지금 모드에 맞게 (showTab 이 불러요)
+// 메뉴 버튼·제목을 지금 모드에 맞게
 function applyMode() {
-  document.body.classList.toggle('at-home', !appMode); // 모드·서버 고르기는 리그·연습 경기에 들어가야 보여요
-  document.body.dataset.mode = appMode || '';
-  document.getElementById('modeTitle').textContent = appMode ? MODE_NAME[appMode] : '🏐 배구 감독';
-  document.getElementById('tabs').hidden = currentTab === 'home';
+  document.body.dataset.mode = appMode;
+  document.getElementById('modeTitle').textContent = `${MODE_NAME[appMode]} · 슬롯 ${activeSlot}`;
   document.querySelectorAll('#tabs [data-tab]').forEach((b) => {
     const modes = b.dataset.modes ? b.dataset.modes.split(' ') : null;
-    b.hidden = appMode ? !!modes && !modes.includes(appMode) : !['home', 'help'].includes(b.dataset.tab);
+    b.hidden = !!modes && !modes.includes(appMode);
   });
 }
 
-// 리그 / 연습 경기로 들어가기 (지금 슬롯이 그 종류일 때만. 아니면 슬롯 고르기로)
-function enterMode(m) {
-  if (slotType(activeSlot) !== m) { pickSlotFor(m); return; } // js/view/slots.js
-  appMode = m;
-  showTab(MODE_HOME_TAB[m]);
+// 게임 화면을 열 때 (js/main.js): 시작 화면에서 고른 슬롯 종류로 들어가요
+//  시작 화면을 거치지 않았거나 슬롯이 비어 있으면 시작 화면으로 보내요
+function startGamePage() {
+  const t = slotType(activeSlot);
+  if (!t || !playFlag()) { goStartPage(); return; }
+  if (playFlag() !== t) setPlayFlag(t);
+  appMode = t;
+  applyMode();
+  showTab(MODE_HOME_TAB[t]);
 }
-
-// ---------- 처음 화면 ----------
-//  리그 / 연습 경기 카드를 누르면 그 종류의 세이브 슬롯을 골라요 (슬롯 하나에는 하나만 저장돼요)
-function renderHome() {
-  const el = document.getElementById('homeBody');
-  if (!el) return;
-  const slots = allSlots();
-  const empty = slots.filter((x) => !x.type).length;
-  const list = (type) => {
-    const mine = slots.filter((x) => x.type === type);
-    const rows = mine.map((x) => `<span class="hc-slot">슬롯 ${x.n}: ${slotLines(x)[0] || ''}</span>`).join('');
-    return (rows || '<span class="hc-slot note">저장된 슬롯 없음</span>') + (empty ? `<span class="hc-slot note">빈 슬롯 ${empty}개 (새로 시작할 수 있어요)</span>` : '');
-  };
-  const card = (mode, title, desc) => `<button class="home-card" data-mode="${mode}">
-      <span class="hc-title">${title}</span>
-      <span class="hc-desc">${desc}</span>
-      <span class="hc-now">${list(mode)}</span>
-      <span class="hc-go">슬롯 고르기 ›</span></button>`;
-  const cur = slots[activeSlot - 1];
-  const cont = cur && cur.type
-    ? `<button class="home-continue" data-continue="${cur.type}">▶ 이어하기 · 슬롯 ${cur.n} ${TYPE_NAME[cur.type]}<small>${slotLines(cur)[0] || ''}</small></button>` : '';
-  el.innerHTML = `${cont}<p class="home-ask">무엇을 할까요?</p>
-    <div class="home-cards">
-      ${card('league', '🗓️ 리그', 'V-리그 여자부 7개 팀 정규리그 · 봄배구. 우리 팀 경기는 직접 하고, 다른 경기는 CPU가 계산해요.')}
-      ${card('practice', '🏐 연습 경기', '두 팀을 마음대로 골라 한 경기씩 해요. 리그 기록에는 안 들어가요.')}
-    </div>
-    <div class="home-more">
-      <button class="small" data-home="save">💾 세이브 슬롯 모두 보기</button>
-      <button class="small" data-home="help">❓ 도움말</button>
-    </div>
-    <p class="note">세이브 슬롯 하나에는 리그 또는 연습 경기 중 하나만 저장돼요.</p>`;
-}
-document.getElementById('homeBody').addEventListener('click', (e) => {
-  const k = e.target.closest('[data-continue]');
-  if (k) { enterMode(k.dataset.continue); return; }
-  const c = e.target.closest('[data-mode]');
-  if (c) { pickSlotFor(c.dataset.mode); return; }
-  const b = e.target.closest('[data-home]');
-  if (b) { if (b.dataset.home === 'save') slotPick = null; showTab(b.dataset.home); }
-});
 
 // ---------- 리그의 경기 메뉴: 지금 할 우리 경기가 없을 때 ----------
 function renderGate() {
@@ -110,3 +72,12 @@ document.getElementById('leagueGate').addEventListener('click', (e) => {
   if (act === 'quick') startAutoPlay('match', true);
   showTab('game');
 });
+
+// 🏠 처음: 시작 화면 페이지로 (저장은 랠리가 끝날 때마다 돼 있어요)
+function goStartPage() {
+  const busy = (typeof leagueRun !== 'undefined' && leagueRun.on) || game.autoPlay || !canChangeMode();
+  if (busy && currentTab !== 'home' && document.body.dataset.mode
+    && !confirm('지금 진행 중인 랠리·자동 진행·리그 계산은 멈춰요. 마지막으로 끝난 점수까지는 저장돼 있어요. 시작 화면으로 갈까요?')) return;
+  clearPlayFlag();
+  location.href = 'start.html';
+}
