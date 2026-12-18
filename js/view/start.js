@@ -52,7 +52,7 @@ function renderStart() {
   } else if (startView === 'teams') {
     const same = teamPick.our === teamPick.opp;
     const grid = (side) => `<div class="st-teams">${TEAM_DATA.map((t) => `<button class="st-team ${teamPick[side] === t.id ? 'on' : ''}" data-tside="${side}" data-tid="${t.id}">
-      <b>${escapeHtml(t.name)}</b><small>${escapeHtml(t.full)}</small></button>`).join('')}</div>`;
+      <b><i class="team-dot" style="background:${t.color.home}"></i> ${escapeHtml(t.name)}</b><small>${escapeHtml(t.full)}</small></button>`).join('')}</div>`;
     const info = (side) => { const t = teamInfo(teamPick[side]); return `${escapeHtml(t.full)}${t.coach ? ` · 감독 ${escapeHtml(t.coach)}` : ''}`; };
     html = `<button class="st-back" data-st="${teamSlot && !teamSlot.fresh ? 'game' : 'new'}">← 뒤로</button>
       <h2 class="st-ask">🏐 연습 경기 · 팀 고르기</h2>

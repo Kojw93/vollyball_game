@@ -125,7 +125,7 @@ function draw() {
     const pos = ourPos(i);
     const active = rangeMark && rangeMark.team === 'our' && rangeMark.idx === i;
     if (display.showRecv && ((rangeMark && rangeMark.team === 'our') || oppServing)) drawRanges(pos, p, active);
-    drawPlayer(pos, p, isLibero(p) ? LIBERO_COLOR.our : '#2f7cf6', (!inRally() && !oppServing && i === game.serverIdx) || active);
+    drawPlayer(pos, p, kitOf('our', p), isFrontRow(posOf(match.rot.our, i)), (!inRally() && !oppServing && i === game.serverIdx) || active);
     if (!inRally()) drawStamina(pos, p);
     if (inRally()) drawFacing(pos, 'our:' + i);
     if (!inRally()) drawPosBadge(pos, posOf(match.rot.our, i));
@@ -139,7 +139,7 @@ function draw() {
       : oppServing ? i === match.rot.opp[0]
       : !!(game.shot && game.shot.rec && game.shot.rec.receiverIndex === i);
     if (display.showRecv && !oppServing && (!inRally() || (rangeMark && rangeMark.team === 'opp'))) drawRanges(p, game.opp[i], active);
-    drawPlayer(p, p, isLibero(game.opp[i]) ? LIBERO_COLOR.opp : '#d8344a', active);
+    drawPlayer(p, game.opp[i], kitOf('opp', game.opp[i]), isFrontRow(posOf(match.rot.opp, i)), active);
     if (!inRally()) drawStamina(p, game.opp[i]);
     drawFacing(p, inRally() ? 'opp:' + i : i);
     if (!inRally()) drawPosBadge(p, posOf(match.rot.opp, i));
@@ -435,8 +435,19 @@ function drawTarget() {
   }
 }
 
-// 리베로는 다른 색 옷 (실제 규칙)
-const LIBERO_COLOR = { our: '#18a3a8', opp: '#c2621a' };
+// 팀 옷 색 (js/core/teams.js teamKits). 리베로는 다른 색 옷 (실제 규칙)
+const ROW_EDGE = { front: '#ffffff', back: '#14181f' }; // 원 가장자리: 전위 = 흰색, 후위 = 검은색
+const isFrontRow = (posNo) => posNo >= 2 && posNo <= 4; // 2·3·4번 자리가 전위
+// 밝은 바탕이면 검은 글자, 어두우면 흰 글자
+function inkOn(color) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 170 ? '#14181f' : '#ffffff';
+}
+function kitOf(team, p) {
+  const k = teamKits(game.teams)[team];
+  if (isLibero(p)) return { fill: k.libero, text: inkOn(k.libero) };
+  return { fill: k.main, text: k.text };
+}
 // 선수 아래 작은 체력 막대 (절반 아래 노랑, 30% 아래 빨강)
 function drawStamina(pos, p) {
   const f = Math.max(0, Math.min(1, p.stamina / staminaMax(p)));
@@ -447,16 +458,28 @@ function drawStamina(pos, p) {
   ctx.fillStyle = f < SQUAD_RULES.CPU_SUB_LOW ? '#ff5d5d' : f < SQUAD_RULES.LOW ? '#ffd23f' : '#5fd08a';
   ctx.fillRect(left, top, w * f, h);
 }
-function drawPlayer(pos, p, color, highlight) {
+function drawPlayer(pos, p, kit, front, highlight) {
   const r = 0.42;
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   circle(pos.x + 0.08, pos.y + 0.1, r, true);
-  ctx.fillStyle = color;
+  ctx.fillStyle = kit.fill;
   circle(pos.x, pos.y, r, true);
-  ctx.strokeStyle = highlight ? '#ffd23f' : '#fff';
-  ctx.lineWidth = highlight ? 3 : 1.5;
+  // 가장자리 띠: 전위/후위 색. 흰 옷에서도 보이게 띠 안쪽·바깥쪽에 얇은 어두운 선
+  const band = 0.1;
+  ctx.strokeStyle = front ? ROW_EDGE.front : ROW_EDGE.back;
+  ctx.lineWidth = band * scale;
+  circle(pos.x, pos.y, r - band / 2, false);
+  ctx.strokeStyle = 'rgba(10,14,20,0.55)';
+  ctx.lineWidth = 1;
+  circle(pos.x, pos.y, r - band, false);
   circle(pos.x, pos.y, r, false);
-  ctx.fillStyle = '#fff';
+  // 서버·지금 공을 다루는 선수: 바깥에 노란 고리
+  if (highlight) {
+    ctx.strokeStyle = '#ffd23f';
+    ctx.lineWidth = 3;
+    circle(pos.x, pos.y, r + 0.1, false);
+  }
+  ctx.fillStyle = kit.text;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `700 ${Math.max(10, scale * 0.42)}px sans-serif`;

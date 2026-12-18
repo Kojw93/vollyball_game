@@ -139,13 +139,14 @@ function renderScore() {
   const past = m.history.map((h, i) => `<span class="${h.our > h.opp ? 'w-our' : 'w-opp'}">${i + 1}세트 ${h.our}:${h.opp}</span>`).join('');
   scoreEl.innerHTML = `
     <div class="sb-row">
-      <div class="sb-team our"><span class="sb-name">🔵 ${escapeHtml(TEAM_NAME.our)}</span>${serveBall('our')}<b class="sb-pts">${s.our}</b></div>
+      <div class="sb-team our"><span class="sb-name"><i class="team-dot our"></i> ${escapeHtml(TEAM_NAME.our)}</span>${serveBall('our')}<b class="sb-pts">${s.our}</b></div>
       <div class="sb-mid"><b>${m.setNo}세트</b>${m.setNo >= MATCH_RULES.MAX_SETS ? ' (15점)' : ''}<br>세트 ${m.sets.our}:${m.sets.opp}</div>
-      <div class="sb-team opp"><b class="sb-pts">${s.opp}</b>${serveBall('opp')}<span class="sb-name">${escapeHtml(TEAM_NAME.opp)} 🔴</span></div>
+      <div class="sb-team opp"><b class="sb-pts">${s.opp}</b>${serveBall('opp')}<span class="sb-name">${escapeHtml(TEAM_NAME.opp)} <i class="team-dot opp"></i></span></div>
     </div>
     ${leagueLine()}<p class="sb-info">${info}</p>
     ${past ? `<p class="sb-sets">${past}</p>` : ''}`;
   scoreEl.className = m.over ? 'over-' + m.over : '';
+  applyTeamColors();
   if (typeof renderGate === 'function') renderGate(); // 리그에서 할 경기가 없으면 코트 대신 안내 (js/view/home.js)
 }
 
@@ -227,6 +228,18 @@ function renderSettings() {
   document.getElementById('tossSkills').innerHTML = `<p class="note">${tossLine(TEAM_NAME.our, game.our.find((r) => r.setter))}
     ${tossLine(TEAM_NAME.opp, game.opp[setterIndex()])}
     세터 덤프(투 어택)는 아직 없어요. 토스 스킬 레벨업도 나중에.</p>`;
+}
+
+// 팀 옷 색을 CSS 변수로 (점수판 점·숫자 색). 글자용은 어두운 바탕에서 보이게 흰색을 섞어요
+//  --our / --opp = 옷 색 그대로, --our-ink / --opp-ink = 글자용
+function applyTeamColors() {
+  const k = teamKits(game.teams), root = document.documentElement.style;
+  const mix = (c, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * (1 - t) + 255 * t).toString(16).padStart(2, '0')).join('');
+  for (const team of ['our', 'opp']) {
+    const main = k[team].main === AWAY_COLOR ? k[team].text : k[team].main; // 흰 원정 옷이면 팀 색으로
+    root.setProperty('--' + team, k[team].main);
+    root.setProperty('--' + team + '-ink', mix(main, 0.35));
+  }
 }
 
 function escapeHtml(s) {
@@ -724,6 +737,20 @@ function renderSpeed() {
   document.getElementById('speedLabel').textContent = clock.speed + '×';
 }
 
+// 코트 위 알림: CPU 가 한 교체·작전타임. 누를 때까지 떠 있어요
+//  닫기 전에 새 알림이 오면 아래에 이어 붙여요 (안 읽은 알림이 사라지지 않게)
+function showSquadNews(items) {
+  const el = document.getElementById('squadToast');
+  if (!el) return;
+  const list = el.querySelector('.st-list');
+  const lines = items.map((n) => `<p><i class="team-dot ${n.team}"></i> <b>${escapeHtml(TEAM_NAME[n.team])}</b> ${escapeHtml(n.text)}</p>`).join('');
+  if (!el.hidden && list) list.insertAdjacentHTML('beforeend', lines);
+  else el.innerHTML = `<div class="st-list">${lines}</div><small class="st-close">눌러서 닫기 ✕</small>`;
+  el.hidden = false;
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); // 새 알림마다 다시 튀어나오게
+}
+document.getElementById('squadToast')?.addEventListener('click', (e) => { e.currentTarget.hidden = true; });
+
 // ---------- 계산 코드의 알림(ui)에 연결 ----------
 Object.assign(ui, {
   hint: setHint,
@@ -742,6 +769,7 @@ Object.assign(ui, {
   squad: () => { renderSquad(); if (currentTab === 'stat') renderSettings(); },
   autoPlay: renderAutoPlay,
   speed: renderSpeed,
+  squadNews: showSquadNews,
   league: () => { if (currentTab === 'league') renderLeague(); renderTeams(); if (typeof renderGate === 'function') renderGate(); },
   goLeague: () => showTab('league'),
 });

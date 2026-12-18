@@ -40,13 +40,13 @@ function defPanelSvg(sys, c) {
   // 블록 (네트 앞, 공격 지점 앞에 두 명)
   const bx = Math.min(Math.max(hit.x, PAD + 12), PAD + 9 * S - 12);
   g += `<rect x="${bx - 11}" y="${net + 1}" width="22" height="5" rx="2" fill="#ff7a7a"/>`;
-  // 블록에 안 뜨는 선수: 서브 직후 자리(흐린 점) → 수비 자리(파란 점), 점선으로 이어요
+  // 블록에 안 뜨는 선수: 서브 직후 자리(흐린 점) → 수비 자리(우리 팀 색 점), 점선으로 이어요
   for (const [name, p] of Object.entries(spots)) {
     if (c.block.includes(name)) continue;
     const a = dpXY(DEF_BASE[name]), b = dpXY(p);
     g += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#0b1526" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.7"/>`
       + `<circle cx="${a.x}" cy="${a.y}" r="3" fill="#0b1526" opacity="0.35"/>`
-      + `<circle cx="${b.x}" cy="${b.y}" r="7" fill="#2f7fe0" stroke="#fff" stroke-width="1.2"/>`
+      + `<circle cx="${b.x}" cy="${b.y}" r="7" fill="${teamKits(game.teams).our.main}" stroke="#fff" stroke-width="1.2"/>`
       + `<text x="${b.x}" y="${b.y + 3}" text-anchor="middle" font-size="${DEF_PIC.LABEL[name].length > 1 ? 6.5 : 8.5}" font-weight="700" fill="#fff">${DEF_PIC.LABEL[name]}</text>`;
   }
   return `<figure class="dp-panel"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><figcaption>${c.title}</figcaption></figure>`;

@@ -35,3 +35,4 @@
 .st-team.on { border-color: var(--accent); background: rgba(255,176,32,0.15); }
 .st-go { width: 100%; margin: 18px 0 8px; }
 .st-go { background: var(--accent); border-color: var(--accent); color: #1b1300; }
+.team-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid #fff; vertical-align: -1px; }
