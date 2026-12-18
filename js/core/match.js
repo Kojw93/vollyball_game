@@ -59,6 +59,9 @@ function newMatch(prev) {
     history: cont ? prev.history.slice() : [],           // 끝난 세트 점수 [{ our, opp }, ...]
     flow: [],            // 점수 흐름 (득점한 팀 차례대로)
     lineupDone: false,   // 이번 세트 선발을 정했는지 (js/core/squad.js)
+    // 공격 시스템 5-1·6-2·4-2 (js/core/formation.js). 다음 세트에도 이어서 써요. 상대(CPU)는 5-1
+    system: { our: cont && prev.system ? prev.system.our : '5-1', opp: '5-1' },
+    sysWindow: -1,       // 작전타임·교체를 한 쉬는 시간(그때까지 난 점수 수)이면 시스템을 바꿀 수 있어요
     prevStarters: cont && prev.subs ? { our: prev.subs.our.starters, opp: prev.subs.opp.starters } : null,
   };
 }
@@ -74,6 +77,8 @@ function loadMatch() {
   }
   m.history ||= [];
   m.matchOver ||= null;
+  if (!m.system || !SYSTEMS[m.system.our] || !SYSTEMS[m.system.opp]) m.system = { our: '5-1', opp: '5-1' }; // 시스템이 생기기 전에 저장된 경기
+  if (m.sysWindow == null) m.sysWindow = -1;
   if (m.lineupDone == null) m.lineupDone = true; // 선발 고르기가 생기기 전에 저장된 경기는 그대로 이어서
   return m;
 }
@@ -198,8 +203,8 @@ function buildOppServe(o) {
     tl.end = flight + 0.5 + RALLY_RULES.END_SHOW;
   } else {
     const teams = {
-      opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef },
-      our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef },
+      opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner },
+      our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner },
     };
     // 우리 리시버들의 서브 전 예측 범위 (우리 팀 기준 좌표)
     const pres = game.our.map((r, i) => RULES.preServePrediction({ ...r, ...flip('our', game.ourRecv[i]) }, target, radius));

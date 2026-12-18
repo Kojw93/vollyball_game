@@ -383,6 +383,20 @@ function staminaBar(p) {
   return `<span class="stam ${cls}" title="체력 ${Math.floor(p.stamina)}/${staminaMax(p)}"><i style="width:${Math.round(f * 100)}%"></i></span>` +
     `<small class="stam-n">${Math.floor(p.stamina)}${mul < 1 ? ` · 능력 ${Math.round(mul * 100)}%` : ''}</small>`;
 }
+// 공격 시스템 고르기 (js/core/formation.js)
+const sysOptions = (cur) => SYSTEM_IDS.map((id) => `<option value="${id}" ${cur === id ? 'selected' : ''}>${SYSTEMS[id].label}</option>`).join('');
+// 선수단 화면의 시스템 줄: 지금 시스템 · 로테이션 · 바꾸기
+function systemBox() {
+  const cur = match.system.our;
+  const open = sysWindowOpen();
+  const f = game.form && game.form.our;
+  const runner = f && f.runner != null ? game.our[f.runner] : null;
+  const bad = systemProblem(cur, game.our, match.rot.our);
+  return `<div class="sq-sys">📋 공격 시스템 <select data-sys="1" ${open ? '' : 'disabled'}>${sysOptions(cur)}</select>
+    ${f && f.rotNo ? `· 로테이션 ${f.rotNo}` : ''}${runner ? ` · 토스: ${pname(runner)}` : ''}
+    <small class="note">${open ? '작전타임·교체를 해서 지금 바꿀 수 있어요' : '작전타임이나 교체를 하면 그 쉬는 시간에 바꿀 수 있어요'}</small>
+    ${bad ? `<div class="sq-alert">⚠ ${escapeHtml(bad)} → 지금은 세터 1명 기준(5-1처럼)으로 움직여요</div>` : ''}</div>`;
+}
 function renderLineup() {
   if (game.phase !== 'lineup' || !game.draft) { lineupEl.hidden = true; return; }
   lineupEl.hidden = false;
@@ -395,6 +409,8 @@ function renderLineup() {
   const err = lineupProblem();
   lineupEl.innerHTML = `<h3>${match.setNo}세트 선발 고르기</h3>
     <p class="note">네트 ↑ · 앞줄 4·3·2, 뒷줄 5·6·1. 다른 자리에 있는 선수를 고르면 두 선수 자리가 바뀌어요.</p>
+    <label class="lu-lib">공격 시스템 <select data-lusys="1">${sysOptions(d.system)}</select></label>
+    <p class="note">${SYSTEMS[d.system].desc}. 6-2·4-2는 세터 2명을 서로 맞은편 자리(1↔4, 2↔5, 3↔6)에 넣어 주세요.</p>
     <div class="lu-grid">${[4, 3, 2, 5, 6, 1].map(cell).join('')}</div>
     <label class="lu-lib">리베로 <select data-lulib="1"><option value="">없음</option>
       ${libs.map(({ p, i }) => `<option value="${i}" ${d.libero === i ? 'selected' : ''}>${pnameText(p)}</option>`).join('')}</select></label>
@@ -465,6 +481,7 @@ function renderSquad() {
   squadEl.innerHTML = `
     <div class="sq-head"><b>🔵 ${escapeHtml(TEAM_NAME.our)}</b> 교체 ${sq.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.our}/${SQUAD_RULES.TIMEOUTS_PER_SET}
       <button class="small" data-to="1" ${can && !toErr ? '' : 'disabled'} title="${escapeHtml(toErr)}">⏸ 작전타임</button></div>
+    ${systemBox()}
     ${newsLines ? `<ul class="sq-news">${newsLines}</ul>` : ''}
     ${libBox}
     ${!can && !match.over ? '<p class="note">교체·작전타임은 공이 죽어 있을 때(우리 서브 전, 랠리 결과 화면)만 할 수 있어요.</p>' : ''}

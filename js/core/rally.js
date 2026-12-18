@@ -21,7 +21,7 @@ const RALLY_RULES = {
   FREE_FLIGHT: 1.4, FREE_ARC: 3.0,  // 찬스볼이 날아가는 시간(초)과 높이(m)
   OVER_FLIGHT: 1.0, OVER_ARC: 2.6,  // 리시브·디그가 바로 넘어가는 공
 
-  SETTER_SPOT: { x: 5.4, y: 7.9 },  // 좋은 리시브·디그가 가야 하는 곳 (팀 기준 좌표)
+  SETTER_SPOT: { x: 3.1, y: 7.9 },  // 좋은 리시브·디그가 가야 하는 곳 = 세터 토스 자리 (팀 기준 좌표). 실제 배구처럼 네트 앞 2번·3번 자리 사이 (가운데에서 조금 오른쪽)
 
   // ---------- 블록 ----------
   NET_GAP: 0.5,              // 블로커가 네트에서 떨어져 서는 거리(m)
@@ -169,13 +169,16 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const seg = { t0: b.t0, dur: b.dur, qEnd: 1, from: b.from, to: { x: b.land.x, y: b.land.y, h: 0 }, arc: b.arc, path: b.path };
     const recv = P.map((r, i) => ({ ...r, ...flip(D, pos(D, i, b.t0)), delay: (b.delays && b.delays[i]) || 0 }));
     const descent = b.descent || Math.max(0.15, b.from.h / Math.max(0.5, dist(b.from, b.land)));
+    // 서브 리시브: 토스할 세터는 받지 않고 서브가 맞자마자 토스 자리로 뛰어가요 (js/core/formation.js)
+    const runner = b.kind === 'serve' && teams[D].setter != null ? teams[D].setter : null;
     const plan = RULES.planReceive(recv, flip(D, b.land), b.pres || null, {
       flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0, ...(b.recv || {}),
-      ballAt: (q) => flip(D, segAt(seg, q)), descent,
+      ballAt: (q) => flip(D, segAt(seg, q)), descent, skip: runner != null ? [runner] : [],
     }, rand);
     for (const i of Object.keys(plan.tracks)) {
       tlPath(tl, key(D, +i), b.t0, plan.tracks[i].map((p) => flip(D, p)), plan.dt);
     }
+    if (runner != null) tlMove(tl, key(D, runner), b.t0, flip(D, R.SETTER_SPOT), FORMATION_RULES.runSpeed(P[runner]));
     if (plan.touched && plan.contact) seg.qEnd = plan.contact.p;
     ball(seg);
     const tC = segEnd(seg);
@@ -251,7 +254,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     ball({ t0: t, dur: passT, qEnd: 1, from: cp, to: { ...destR, h: TOSS_RULES.CONTACT_H }, arc: pd.arc });
 
     // 토스할 선수 고르기 (게임 처음 리시브와 같은 규칙)
-    const si = P.findIndex((r) => r.setter);
+    // 토스하는 세터: 시스템이 정한 세터 (6-2 는 뒷줄 세터, 4-2 는 앞줄 세터). 없으면 명단의 첫 세터
+    const si = teams[A].setter != null ? teams[A].setter : P.findIndex((r) => r.setter);
     const planFor = (i) => {
       const pl = TOSS_RULES.plan(P[i], flip(A, pos(A, i, t)), pd.d, passT, rand);
       pl.index = i;
