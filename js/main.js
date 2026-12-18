@@ -21,5 +21,7 @@ nextServe();
 renderSquad();
 renderTeams();
 renderAutoPlay();
-showTab(currentTab); // 지난번에 보던 메뉴
+// 처음 화면: 리그 / 연습 경기 고르기 (js/view/home.js). 슬롯을 골라 다시 불러온 거면 바로 들어가요 (js/view/slots.js)
+const enterType = takeEnter();
+if (enterType) enterMode(enterType); else showTab('home');
 loop();
