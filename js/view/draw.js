@@ -154,6 +154,7 @@ function draw() {
 
   // 공
   drawBall();
+  drawHoverRing(); // 마우스를 올린 선수 (js/view/hover.js)
 
   drawAnnounce(); // 선수 자율: 고른 서브 글자
   drawOppAnnounce(); // 상대 서브: 누가 무슨 서브

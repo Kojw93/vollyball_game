@@ -9,6 +9,7 @@ function loop() {
   if (game.autoPlay && game.autoPlay.fast) autoFastForward(30);
   update();
   draw();
+  updateHover(); // 선수 능력 카드 (js/view/hover.js)
   requestAnimationFrame(loop);
 }
 

@@ -15,6 +15,7 @@ document.getElementById('tabs').addEventListener('click', (ev) => {
 // ---------- 코트 터치 / 큰 버튼 / 스페이스바 ----------
 canvas.addEventListener('pointerdown', (ev) => {
   const p = toCourt(ev.clientX, ev.clientY);
+  if (pressStart(ev, p)) return; // 폰에서 선수를 누르면: 꾹 누르기(능력 카드)인지 잠깐 봐요 (js/view/hover.js)
   tapCourt(p.x, p.y);
 });
 
