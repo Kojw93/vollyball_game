@@ -202,6 +202,10 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       if (plan.actualIn) {
         log(D, `${what} 실패: ${who(D, plan.idx)} 선수가 못 받음${notes.length ? ' (' + notes.join(', ') + ')' : ''}`);
         end(A, serve ? '서브 에이스' : `${TEAM_NAME[D]} 코트에 공이 떨어짐`, tC);
+      } else if (b.kind === 'soft') {
+        // 블록(원터치)에 맞고 밖으로 나간 공 = 마지막에 만진 건 블록한 팀이라 공격한 팀 득점 (블록 터치아웃)
+        log(D, `${who(D, plan.idx)}: ${notes.join(', ') || '아웃'} → 블록에 맞고 나간 공이라 ${TEAM_NAME[A]} 득점`);
+        end(A, `블록 터치아웃 (${TEAM_NAME[D]} 블록 맞고 아웃)`, tC);
       } else {
         log(D, `${who(D, plan.idx)}: ${notes.join(', ') || '아웃'}`);
         end(D, serve ? `${TEAM_NAME[A]} 서브 범실 (아웃)` : `${TEAM_NAME[A]} 공이 아웃`, tC);
@@ -422,7 +426,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       if (rand() < R.KILL_CHANCE) {
         ev({ k: 'blk', team: D, i: touch });
         if (pendAtk) { pendAtk.res = 'blocked'; pendAtk = null; }
-        const lf = { x: a.hit.x + (rand() - 0.5) * 2, y: RULES.NET_Y - (0.5 + rand() * 1.8) };
+        // 블록 득점 = 공이 공격한 팀 코트 안에 떨어져요 (사이드라인 근처 공격이어도 코트 안으로)
+        const lf = { x: Math.max(0.3, Math.min(RULES.COURT_W - 0.3, a.hit.x + (rand() - 0.5) * 2)), y: RULES.NET_Y - (0.5 + rand() * 1.8) };
         const lr = flip(A, lf);
         ball({ t0: tHit, dur: 0.45, qEnd: 1, from: { ...hitR, h: 3.2 }, to: { ...lr, h: 0 }, arc: 0.3 });
         mark({ type: 'text', t0: tHit, t1: tHit + 99, x: hitR.x, y: hitR.y + (D === 'our' ? 1.0 : -1.0), box: true, text: '블록 득점!', color: '#ffd23f' });
