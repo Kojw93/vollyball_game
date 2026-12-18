@@ -77,7 +77,8 @@ const TOSS_RULES = {
   },
 
   // 선수가 이 토스를 가지고 있는지 (언더핸드는 모두 가지고 있음)
-  owns(p, id) { return id === 'under' || !!(p.tosses && p.tosses[id]); },
+  // 세터는 토스 기술을 전부 가지고 있어요 (12/18 사용자 결정. 레벨은 정해진 것, 없으면 1)
+  owns(p, id) { return id === 'under' || !!(p.setter || p.pos === 'S') || !!(p.tosses && p.tosses[id]); },
   level(p, id) { return (p.tosses && p.tosses[id]) || 1; },
 
   // 이 토스의 정확도 (0~100)
@@ -108,8 +109,10 @@ const TOSS_RULES = {
     const gap = d - moved; // 공까지 남은 거리
     const out = { start, end, dir, speed, go: R.REACTION, moveEnd: R.REACTION + moved / speed, ball, gap };
 
-    // 몸 방향: 네트 기준 오른쪽 (여유가 있으면 공 밑으로 들어가서 오른쪽으로 돌림)
-    const f = R.rightOf(R.netFacing);
+    // 몸 방향: 실제 세터처럼 레프트(4번 자리) 쪽을 봐요 → 프론트 토스 = 레프트, 백토스 = 라이트·이동 공격
+    //  (12/18 고침: 예전 임시값은 반대쪽을 봐서 레프트로 갈 때 늘 백토스였어요)
+    const r = R.rightOf(R.netFacing);
+    const f = { x: -r.x, y: -r.y };
     out.facing = f;
     out.relaxed = arrive + R.SETTLE <= T;
     out.rush = !out.relaxed;
@@ -140,7 +143,9 @@ const TOSS_RULES = {
       const pick = (ids, hard) => ids.filter((id) => R.owns(setter, id) && TOSSES[id].dirs.includes(need))
         .map((id) => ({ id, hard, need }));
       const normal = pick(q.normal, false), hard = pick(q.hard, true);
-      const list = normal.length ? normal : hard;
+      // 일반 토스가 있으면 그중 언더핸드가 아닌 것 우선 (세터는 손으로 올리는 토스를 써요), 없으면 어려운 토스
+      const hands = normal.filter((o) => o.id !== 'under');
+      const list = hands.length ? hands : normal.length ? normal : hard;
       if (list.length) { choice = list[Math.floor(rand() * list.length)]; cand = c; break; }
     }
     if (!choice) { out.reached = false; out.noToss = true; return out; } // (언더핸드가 있어서 거의 안 생김)
