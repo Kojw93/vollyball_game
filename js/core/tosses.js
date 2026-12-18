@@ -103,7 +103,8 @@ const TOSS_RULES = {
   //  cands = 토스 보낼 곳 후보 [{ key, spot:{x,y}, flight, pen, label }] (앞에 있는 것부터 시도).
   //          없으면 예전처럼 레프트/라이트 반반. false 면 공에 닿는지만 계산하고 토스는 안 정함 (나중에 aim)
   plan(setter, start, ball, T, rand = Math.random, cands) {
-    const speed = RULES.moveSpeed(setter);
+    // 두 번째 공을 쫓을 때는 옆걸음(RULES.moveSpeed)이 아니라 전력으로 뛰어요 (서브 리시브 때 세터가 토스 자리로 뛰는 속도, 12/18)
+    const speed = typeof FORMATION_RULES !== 'undefined' ? FORMATION_RULES.runSpeed(setter) : RULES.moveSpeed(setter);
     const R = this;
     const d = dist(start, ball);
     const dir = d > 1e-6 ? { x: (ball.x - start.x) / d, y: (ball.y - start.y) / d } : { x: 0, y: 0 };
