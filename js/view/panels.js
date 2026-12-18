@@ -503,35 +503,30 @@ function renderTeams() {
 
 // ---------- 메뉴(탭) ----------
 //  화면에만 관계있어서 계산 쪽(game)이 아니라 여기서 기억해요
-//  처음 화면(home)에서 연습 경기 / 리그를 고르면 그쪽 메뉴만 보여요 (appMode, js/view/home.js)
-let currentTab = 'home';
-let appMode = null; // null = 처음 화면, 'practice' = 연습 경기, 'league' = 리그
+//  시작 화면(start.html)에서 연습 경기 / 리그를 고르면 그쪽 메뉴만 보여요 (appMode, js/view/home.js)
+let currentTab = 'game';
+let appMode = 'practice'; // 'practice' = 연습 경기, 'league' = 리그 (js/view/home.js startGamePage 가 정해요)
 const MODE_HOME_TAB = { practice: 'game', league: 'league' }; // 들어가면 처음 보이는 메뉴
 // 지금 볼 수 있는 메뉴인지 (메뉴 버튼의 data-modes 에 없는 쪽이면 못 봐요)
 function tabAllowed(name) {
   if (!document.querySelector(`.tab-page[data-page="${name}"]`)) return false;
-  if (!appMode) return ['home', 'save', 'help'].includes(name);
   const b = document.querySelector(`#tabs [data-tab="${name}"]`);
   return !b || !b.dataset.modes || b.dataset.modes.split(' ').includes(appMode);
 }
 function showTab(name) {
-  if (!tabAllowed(name)) name = appMode ? MODE_HOME_TAB[appMode] : 'home';
+  if (name === 'home') { goStartPage(); return; } // 🏠 처음 = 시작 화면 페이지로 (js/view/home.js)
+  if (!tabAllowed(name)) name = MODE_HOME_TAB[appMode];
   if (currentTab === 'game' && name !== 'game' && typeof leagueEndOpen !== 'undefined') leagueEndOpen = false; // 끝난 리그 경기 화면을 떠나요
-  if (name === 'home') appMode = null; // 처음 화면으로 돌아오면 다시 고르기
   currentTab = name;
-  applyMode(); // 메뉴 버튼·제목 (js/view/home.js)
   document.querySelectorAll('.tab-page').forEach((el) => { el.hidden = el.dataset.page !== name; });
   document.querySelectorAll('#tabs [data-tab]').forEach((el) => el.classList.toggle('on', el.dataset.tab === name));
   document.body.classList.toggle('wide', name === 'stat' || name === 'squad' || name === 'rec' || name === 'league');
-  document.getElementById('slotBtn').classList.toggle('on', name === 'save');
   if (name === 'game') resize(); // 숨어 있던 코트 크기 다시 맞추기
   if (name === 'stat') renderSettings();
   if (name === 'squad') renderSquad();
   if (name === 'team') renderTeams();
   if (name === 'rec') renderRecords();
   if (name === 'league') renderLeague();
-  if (name === 'save') renderSlots();
-  if (name === 'home') renderHome();
   if (name === 'game') renderGate();
   window.scrollTo(0, 0);
 }

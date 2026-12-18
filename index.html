@@ -5,12 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>배구 감독</title>
   <link rel="stylesheet" href="style.css">
+  <script>
+    // 시작 화면(start.html)에서 새 게임 / 이어하기를 고르고 들어와야 해요.
+    // 이 탭에서 고른 게 없으면 시작 화면으로 가요 (새로 고침은 이 탭이 기억해서 그대로 이어져요)
+    try { if (!sessionStorage.getItem('vb_play_v1')) location.replace('start.html'); } catch (e) { /* 무시 */ }
+  </script>
 </head>
 <body>
   <header>
     <h1 id="modeTitle">🏐 배구 감독</h1>
     <div class="head-picks">
-      <button id="slotBtn" class="small" title="세이브 슬롯">💾 슬롯 1</button>
       <label class="server-pick play-only">모드
         <select id="playSelect">
           <option value="coach">감독 모드</option>
@@ -23,9 +27,9 @@
     </div>
   </header>
 
-  <!-- 메뉴는 처음 화면에서 고른 것(연습 경기 / 리그)에 따라 달라요 (data-modes, js/view/home.js) -->
-  <nav id="tabs" hidden>
-    <button data-tab="home">🏠<span>처음</span></button>
+  <!-- 메뉴는 시작 화면에서 고른 것(연습 경기 / 리그)에 따라 달라요 (data-modes, js/view/home.js) -->
+  <nav id="tabs">
+    <button data-tab="home" title="시작 화면으로">🏠<span>처음</span></button>
     <button data-tab="league" data-modes="league">🗓️<span>리그</span></button>
     <button data-tab="game" class="on">🏐<span>경기</span></button>
     <button data-tab="squad">👥<span>선수단</span><i class="badge" hidden></i></button>
@@ -38,11 +42,6 @@
 
   <main>
     <!-- 화면은 메뉴(탭)마다 나눠요. 한 번에 한 페이지만 보여요 (js/view/panels.js showTab) -->
-    <!-- 처음 화면: 리그를 할지 연습 경기를 할지 골라요 (js/view/home.js) -->
-    <div class="tab-page" data-page="home">
-      <div id="homeBody"></div>
-    </div>
-
     <div class="tab-page" data-page="game" hidden>
       <!-- 리그에서 지금 할 우리 경기가 없을 때 코트 대신 보여요 -->
       <div id="leagueGate" class="panel" hidden></div>
@@ -138,14 +137,6 @@
       </section>
     </div>
 
-    <!-- 세이브 슬롯 (위쪽 💾 버튼으로 열어요) -->
-    <div class="tab-page" data-page="save" hidden>
-      <section id="slots" class="panel">
-        <h2 id="slotTitle">💾 세이브 슬롯</h2>
-        <div id="slotBody"></div>
-      </section>
-    </div>
-
     <div class="tab-page" data-page="league" hidden>
       <section id="league" class="panel">
         <h2>정규리그</h2>
@@ -202,13 +193,13 @@
         <h2>하는 방법</h2>
         <h3>메뉴</h3>
         <ol>
-          <li>처음 화면에서 <b>🗓️ 리그</b> 또는 <b>🏐 연습 경기</b>를 고르고, 그다음 <b>세이브 슬롯</b>을 골라 들어가요. 슬롯 하나에는 리그나 연습 경기 중 <b>하나만</b> 저장돼요. 빈 슬롯을 고르면 거기서 새로 시작해요. 처음 화면으로 돌아가려면 위쪽 메뉴의 <b>🏠 처음</b>을 눌러요.</li>
+          <li>게임을 열면 <b>시작 화면</b>이 따로 나와요. <b>새 게임</b> → 🗓️ 리그 / 🏐 연습 경기 중 하나를 고르면 빈 세이브 슬롯에서 새로 시작해요 (빈 슬롯이 없으면 덮어쓸 슬롯을 골라요). <b>이어하기</b> → 저장 슬롯을 골라 계속해요. 슬롯 지우기도 이어하기 화면에서 해요. 시작 화면으로 돌아가려면 위쪽 메뉴의 <b>🏠 처음</b>을 눌러요.</li>
           <li><b>연습 경기</b> 메뉴: <b>경기</b>(코트·점수) · <b>선수단</b>(교체·리베로·체력·작전타임) · <b>팀</b>(두 팀을 마음대로 고르기) · <b>서브</b>(스킬 트리·기록) · <b>기록</b>(이번 경기·지난 경기) · <b>능력치</b> · <b>도움말</b>. 연습 경기는 리그 기록에 안 들어가요.</li>
           <li><b>리그</b> 메뉴: <b>리그</b>(우리 팀 고르기 또는 CPU끼리, 순위표·일정·경기별 기록) · <b>경기</b>(우리 리그 경기) · <b>선수단</b> · <b>서브</b> · <b>기록</b>(이번 경기·지난 경기·시즌) · <b>능력치</b> · <b>도움말</b>. 팀은 리그가 정해요. 지금 할 우리 경기가 없으면 경기 메뉴에 안내와 <b>경기 시작</b> 버튼이 나와요.</li>
           <li>리베로를 꼭 빼야 할 때는 경기 화면에도 알림이 뜨고, 선수단 메뉴에 빨간 점이 생겨요.</li>
           <li>코트에 보일 원·범위는 경기 화면 아래 <b>코트에 보일 것</b>을 열어서 골라요. 거기서 <b>세트마다 코트 바꾸기</b>를 켜면 실제처럼 세트마다(5세트는 8점에) 우리 팀이 위·아래로 바뀌어요 (화면만 바뀌고 계산은 같아요).</li>
           <li><b>봄배구</b>(포스트시즌, 2026-27 여자부 규칙): 정규리그가 끝나면 1위는 챔피언결정전 직행. 3·4위가 승점 3점 차 이내면 준플레이오프 단판(3위 홈), 아니면 3위가 플레이오프로 바로. 플레이오프는 2위와 3판 2선승(2위 홈 1·3차전), 챔피언결정전은 1위와 5판 3선승(1위 홈 1·2·5차전). 봄배구 결과는 순위표·시즌 기록에 안 들어가요.</li>
-          <li>맨 위 <b>💾 슬롯</b> 버튼: <b>세이브 슬롯 3개</b>를 모두 보여줘요. 슬롯마다 리그 또는 연습 경기 하나가 저장돼요 (팀·선수단·경기 점수·리그 시즌·기록·감독 설정). 화면 설정은 모든 슬롯이 같이 써요. 다른 슬롯을 고르면 페이지를 다시 열어서 그 슬롯으로 들어가요. 예전에 한 슬롯에 리그와 연습 경기가 같이 있었다면, 리그는 그 슬롯에 남고 연습 경기는 빈 슬롯으로 옮겨졌어요 (빈 슬롯이 없으면 연습 경기는 지워졌어요).</li>
+          <li><b>세이브 슬롯 3개</b>: 슬롯마다 리그 또는 연습 경기 하나만 저장돼요 (팀·선수단·경기 점수·리그 시즌·기록·감독 설정). 화면 설정은 모든 슬롯이 같이 써요. 지금 슬롯 번호는 맨 위 제목 옆에 보여요. 저장은 이 브라우저에 자동으로 돼요.</li>
         </ol>
         <h3>경기 (세트 · 점수 · 로테이션)</h3>
         <ol>

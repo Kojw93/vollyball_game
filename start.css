@@ -1,0 +1,26 @@
+/* 시작 화면 (start.html) */
+#start { max-width: 520px; margin: 0 auto; padding: 0 16px 40px; }
+.st-logo { font-size: 30px; text-align: center; margin: 12vh 0 32px; }
+.st-menu { display: grid; gap: 14px; }
+.st-big {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 20px; border-radius: 14px; border: 1px solid #2d4262; background: var(--panel);
+  color: var(--text); font: inherit; font-size: 22px; font-weight: 700; cursor: pointer;
+}
+.st-big:first-child { background: var(--accent); border-color: var(--accent); color: #1b1300; }
+.st-big:hover:not(:disabled) { border-color: var(--accent); }
+.st-big:disabled { opacity: 0.45; cursor: default; }
+.st-big small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.st-back { background: none; border: none; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; padding: 4px 0; }
+.st-ask { font-size: 20px; text-align: center; margin: 8px 0 14px; }
+.st-center { text-align: center; }
+.st-cards { display: grid; gap: 12px; }
+.st-card {
+  display: flex; flex-direction: column; gap: 6px; text-align: left;
+  padding: 18px; border-radius: 14px; border: 1px solid #2d4262; background: var(--panel);
+  color: var(--text); font: inherit; cursor: pointer;
+}
+.st-card:hover { border-color: var(--accent); }
+.st-card-title { font-size: 22px; font-weight: 700; }
+.st-card-desc { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.start-page .slot-card.off { opacity: 0.5; }

@@ -23,7 +23,6 @@ renderSquad();
 renderTeams();
 renderAutoPlay();
 renderSpeed();
-// 처음 화면: 리그 / 연습 경기 고르기 (js/view/home.js). 슬롯을 골라 다시 불러온 거면 바로 들어가요 (js/view/slots.js)
-const enterType = takeEnter();
-if (enterType) enterMode(enterType); else showTab('home');
+// 시작 화면(start.html)에서 고른 종류로 들어가요 (js/view/home.js). 고른 게 없으면 시작 화면으로
+startGamePage();
 loop();
