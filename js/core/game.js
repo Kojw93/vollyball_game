@@ -111,14 +111,20 @@ function teamSpots(team, players, rot) {
   const netY = team === 'opp' ? RULES.NET_Y - RALLY_RULES.NET_GAP : RULES.NET_Y + RALLY_RULES.NET_GAP;
   frontRow(rot).slice().sort((i, j) => recv[i].x - recv[j].x)
     .forEach((i, k) => { def[i] = { x: RALLY_RULES.BLOCK_X[k], y: netY }; });
-  return { recv, def, runner: fm.runner, rotNo: fm.rotNo, roles: fm.roles };
+  // stand = 서브 전 로테이션 자리 (오버랩 규칙), def = 서브 직후 스위치한 베이스 자리 (js/core/formation.js)
+  const stand = def.slice();
+  const base = defBase(fm.roles, frontRow(rot));
+  const defOut = base ? base.map((q) => flip(team, q)) : def;
+  return { recv, def: defOut, stand, runner: fm.runner, rotNo: fm.rotNo, roles: fm.roles };
 }
 function placeOpp() {
   const o = teamSpots('opp', game.opp, match.rot.opp);
   o.recv.forEach((q, i) => { game.opp[i].x = q.x; game.opp[i].y = q.y; });
-  game.oppDef = o.def;
+  game.oppDef = o.def;      // 서브 직후 스위치한 베이스 자리 (수비·공격 뒤 돌아가는 자리)
+  game.oppStand = o.stand;  // 서브 전 로테이션 자리
   const u = teamSpots('our', game.our, match.rot.our);
-  game.ourDef = u.def;   // 우리가 서브할 때·수비할 때 자리
+  game.ourDef = u.def;   // 우리가 서브한 뒤·수비할 때 자리 (스위치한 베이스 자리)
+  game.ourStand = u.stand; // 우리가 서브하기 전 로테이션 자리
   game.ourRecv = u.recv; // 상대 서브를 받을 때 자리
   // 토스하는 세터 (서브 리시브 때 토스 자리로 뛰어가는 선수) · 로테이션 번호 · 역할
   game.form = { our: { runner: u.runner, rotNo: u.rotNo, roles: u.roles }, opp: { runner: o.runner, rotNo: o.rotNo, roles: o.roles } };
@@ -131,6 +137,15 @@ placeOpp();
 function savePlayers() { save('vb_our_v2', game.roster.our); save('vb_opp_v2', game.roster.opp); }
 
 const server = () => game.our[game.serverIdx];
+// 우리 서브 뒤 스위치: 서브가 맞고 t초 뒤 선수 i 의 위치 (서브 전 자리 → 베이스 자리로 뛰어감. 서버는 서브 자리에서 걸어 들어옴)
+function ourSwitchPos(i, t) {
+  const sv = i === game.serverIdx;
+  const from = sv ? SERVER_SPOT : game.ourStand[i], to = game.ourDef[i];
+  const d = dist(from, to);
+  const go = sv ? Math.max(0, t - 0.3) * RULES.moveSpeed(game.our[i]) : t * DEF_RULES.speed(game.our[i]);
+  const k = d < 1e-6 ? 1 : Math.min(1, go / d);
+  return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
+}
 const serverMem = () => (game.mem[game.serverIdx] ||= { last: null, since: {} });
 
 // 지금 고른 서브 + 강약으로 최종 능력 다시 계산 (원 크기, 조준 가능한 곳 등)
@@ -355,7 +370,7 @@ function hit() {
     plan.notes.forEach((t) => effects.push(t));
   }
 
-  game.shot = { ...base, outcome, rec, effects };
+  game.shot = { ...base, outcome, rec, effects, hitAt: now() };
   game.phase = 'flight';
   game.phaseStart = now();
   ui.button('...', true);
@@ -404,16 +419,17 @@ function startRally(shot, g, cp) {
     const kk = Math.max(0, (d - plan.ranges.body * 0.6) / d);
     tl.tracks['opp:' + plan.idx].push({ t: 0.25, x: end.x + (cp.x - end.x) * kk, y: end.y + (cp.y - end.y) * kk });
   }
+  // 서브가 맞은 뒤 흐른 시간만큼 베이스 자리로 스위치하고 있던 곳에서 시작해서 마저 가요
+  const since = shot.hitAt != null ? Math.max(0, now() - shot.hitAt) : 0;
   game.our.forEach((r, i) => {
-    const start = i === game.serverIdx ? SERVER_SPOT : game.ourDef[i];
-    tl.tracks['our:' + i] = [{ t: 0, x: start.x, y: start.y }];
+    const p = ourSwitchPos(i, since);
+    tl.tracks['our:' + i] = [{ t: 0, x: p.x, y: p.y }];
+    tlMove(tl, 'our:' + i, 0, game.ourDef[i], i === game.serverIdx ? RULES.moveSpeed(r) : DEF_RULES.speed(r));
   });
-  const sv = game.serverIdx;
-  tl.tracks['our:' + sv].push({ t: 0.3 + dist(SERVER_SPOT, game.ourDef[sv]) / RULES.moveSpeed(server()), ...game.ourDef[sv] });
 
   const teams = {
-    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles },
-    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, order: match.atkOrder && match.atkOrder.our },
+    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp },
+    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, order: match.atkOrder && match.atkOrder.our, defSys: match.defSys.our },
   };
   tl.acts = [{ team: 'opp', i: shot.rec.receiverIndex, kind: 'receive' }]; // 선수 동작 기록 (js/core/rally.js act)
   const rb = rallyBuilder(teams, tl);
@@ -702,6 +718,13 @@ function changeSystem(sys) {
 function setAtkOrder(id) {
   if (id && !PLAYS[id]) return;
   match.atkOrder.our = id || null;
+  saveMatch();
+  ui.coach();
+}
+// 우리 수비 대형 (js/core/formation.js DEF_SYSTEMS). 언제든 바꿀 수 있고 다음 랠리부터 써요
+function setDefSys(id) {
+  if (!DEF_SYSTEMS[id]) return;
+  match.defSys.our = id;
   saveMatch();
   ui.coach();
 }

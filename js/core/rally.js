@@ -365,6 +365,15 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
     // 블록: 앞줄 3명 중 토스 쪽 선수 + 가운데 선수가 공격수 앞으로 (반대쪽 선수는 그대로)
     const blk = moveBlockers(D, hitR, tSet, tHit, play && play.fake);
+    // 수비 대형: 블록에 안 뜨는 선수들이 공격이 오는 쪽을 보고 수비 자리로 (js/core/formation.js DEF_TABLE)
+    if (blk.useTable) {
+      const hx = flip(D, hitR).x;
+      teams[D].players.forEach((r, i) => {
+        if (blk.moved.includes(i)) return;
+        const sp = defSpotFor(teams[D].defSys, teams[D].roles, teams[D].front, i, hx);
+        if (sp) tlMove(tl, key(D, i), tSet, flip(D, sp), DEF_RULES.speed(r));
+      });
+    }
     act(A, ai, 'attack');
 
     if (a.none) {
@@ -441,8 +450,10 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const speed = (i) => R.BLOCK_SPEED_BASE + (DP[i].step || 5) * R.BLOCK_SPEED_PER;
     tlMove(tl, key(D, sideI), tSet, { x: clampX(hitR.x + out * R.SUPPORT_SIDE), y: netY }, speed(sideI));
     tlMove(tl, key(D, midI), tSet, { x: clampX(hitR.x - out * R.SUPPORT_SIDE), y: netY }, speed(midI));
+    // 반대쪽 선수: 수비 대형이 있으면 3m 라인 쪽으로 내려오고(아래 attackPhase), 없으면 그 자리 네트 앞
+    const useTable = !!(teams[D].roles && teams[D].defSys);
     const fp = pos(D, farI, tSet);
-    tlMove(tl, key(D, farI), tSet, { x: fp.x, y: netY }, speed(farI));
+    if (!useTable) tlMove(tl, key(D, farI), tSet, { x: fp.x, y: netY }, speed(farI));
     const inBlock = [sideI, midI, farI].filter((i) => {
       if (fake && i === midI) return false;
       const p = pos(D, i, tHit);
@@ -451,7 +462,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const midIn = inBlock.includes(midI);
     const support = fake ? ` (가운데 ${who(D, midI)} 시간차에 속아서 먼저 뜀)` : ` (가운데 ${who(D, midI)} ${midIn ? '지원 도착' : '지원 늦음'})`;
     if (fake) mark({ type: 'tag', key: key(D, midI), t0: tSet + 0.1, t1: tHit + 0.5, text: '😵 속음' });
-    return { inBlock, support };
+    return { inBlock, support, useTable, moved: [sideI, midI] };
   }
 
   return { incoming, attackPhase };

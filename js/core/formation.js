@@ -118,4 +118,80 @@ function overlapProblem(pts) {
   return errs.join(', ');
 }
 
-if (typeof module !== 'undefined') module.exports = { SYSTEMS, FORMATION_RULES, RECEIVE_TABLE, receiveFormation, systemProblem, overlapProblem };
+// =====================================================================
+//  서브 후 수비 대형 (12/18 추가, 숫자는 Claude 임시값)
+//  - 서브가 맞자마자 "스위치": 로테이션 자리 → 전문 자리(베이스)로 바꿔 서요.
+//      앞줄: 세터·아포짓 = 오른쪽(R), 미들 = 가운데(M), 아웃사이드 = 왼쪽(L)
+//      뒷줄: 세터·아포짓 = 1번(B1), 아웃사이드 = 6번(B6), 미들 자리(보통 리베로) = 5번(B5)
+//    공격이 끝나고 수비로 돌아갈 때도 이 자리로 가요.
+//  - 상대 세터가 토스하면, 공격이 오는 쪽(우리 오른쪽 R / 가운데 M / 왼쪽 L)을 보고
+//    블록에 안 뜨는 선수들이 감독이 고른 수비 대형의 자리로 가요.
+//      퍼리미터 = 블록 뒤를 비우고 코트 가장자리 / 로테이션 = 블록 쪽으로 한 칸씩 돌아 팁을 막음 /
+//      맨업 = 6번 선수가 블록 바로 뒤(3m 근처)로 올라와 팁을 막음
+//  - 좌표는 팀 기준 (y 9 = 네트, y 0 = 엔드라인, x 가 작은 쪽 = 그 팀의 오른쪽)
+//  - 역할을 모를 때(경기장에 세터가 없음)는 예전처럼 로테이션 자리 그대로 써요.
+// =====================================================================
+const DEF_SYSTEMS = {
+  perimeter: { label: '퍼리미터', desc: '블록 뒤를 비우고 코트 가장자리를 지켜요 (가장 흔함)' },
+  rotation:  { label: '로테이션', desc: '블록 쪽으로 한 칸씩 돌아서 팁·연타를 막아요' },
+  manup:     { label: '맨업',     desc: '6번 선수가 블록 바로 뒤로 올라와 팁을 막아요' },
+};
+const DEF_SYSTEM_IDS = Object.keys(DEF_SYSTEMS);
+
+// 서브 직후 베이스 자리 (전문 자리)
+const DEF_BASE = {
+  R: { x: 1.5, y: 8.5 }, M: { x: 4.5, y: 8.5 }, L: { x: 7.5, y: 8.5 },
+  B1: { x: 1.5, y: 3.5 }, B6: { x: 4.5, y: 2.5 }, B5: { x: 7.5, y: 3.5 },
+};
+// 수비 자리: 공격이 우리 오른쪽(R)으로 올 때와 가운데(M)로 올 때. 왼쪽(L)은 좌우를 뒤집어서 만들어요.
+//  블록에 뜨는 앞줄 선수는 표에 없어요 (블록 계산이 움직여요). 블록에 안 뜨는 앞줄 선수는 3m 라인 근처로 내려와요.
+const DEF_TABLE = {
+  perimeter: {
+    R: { L: { x: 6.8, y: 6.0 }, B1: { x: 0.8, y: 3.0 }, B6: { x: 3.2, y: 1.0 }, B5: { x: 8.0, y: 3.2 } },
+    M: { L: { x: 7.5, y: 6.0 }, R: { x: 1.5, y: 6.0 }, B1: { x: 1.0, y: 3.2 }, B6: { x: 4.5, y: 1.0 }, B5: { x: 8.0, y: 3.2 } },
+  },
+  rotation: {
+    R: { L: { x: 7.0, y: 6.0 }, B1: { x: 1.6, y: 6.2 }, B6: { x: 1.0, y: 1.2 }, B5: { x: 7.0, y: 1.0 } },
+    M: { L: { x: 7.5, y: 6.0 }, R: { x: 1.5, y: 6.0 }, B1: { x: 1.5, y: 4.0 }, B6: { x: 4.5, y: 1.0 }, B5: { x: 7.5, y: 4.0 } },
+  },
+  manup: {
+    R: { L: { x: 7.0, y: 6.0 }, B1: { x: 0.8, y: 2.8 }, B6: { x: 3.0, y: 6.3 }, B5: { x: 8.0, y: 2.8 } },
+    M: { L: { x: 7.5, y: 6.0 }, R: { x: 1.5, y: 6.0 }, B1: { x: 1.0, y: 2.5 }, B6: { x: 4.5, y: 6.0 }, B5: { x: 8.0, y: 2.5 } },
+  },
+};
+const DEF_MIRROR = { R: 'L', L: 'R', M: 'M', B1: 'B5', B5: 'B1', B6: 'B6' };
+const DEF_RULES = {
+  SIDE_R: 3.3, SIDE_L: 5.7, // 공격 지점 x 가 이보다 작으면 우리 오른쪽, 크면 왼쪽, 사이면 가운데 (팀 기준)
+  // 스위치·수비 자리로 뛰는 빠르기: 세터가 토스 자리로 뛰는 것과 같아요
+  speed: (r) => FORMATION_RULES.runSpeed(r),
+};
+
+// 선수의 전문 자리 이름 (R/M/L/B1/B6/B5). role = ROLE_NAMES 의 하나, front = 앞줄인지
+function defSpotName(role, front) {
+  if (!role) return null;
+  if (role === 'S' || role === 'OPP') return front ? 'R' : 'B1';
+  if (role.startsWith('OH')) return front ? 'L' : 'B6';
+  return front ? 'M' : 'B5';
+}
+// 서브 직후 베이스 자리: [slot 순서 팀 기준 좌표] 또는 null (역할을 모를 때)
+function defBase(roles, front) {
+  if (!roles) return null;
+  return roles.map((r, slot) => ({ ...DEF_BASE[defSpotName(r, front.includes(slot))] }));
+}
+// 상대 공격 지점(팀 기준 x)을 보고 수비 자리 표 고르기: { 자리 이름: 좌표 }
+function defTable(sys, hitX) {
+  const t = DEF_TABLE[sys] || DEF_TABLE.perimeter;
+  if (hitX < DEF_RULES.SIDE_R) return t.R;
+  if (hitX <= DEF_RULES.SIDE_L) return t.M;
+  const out = {};
+  for (const [k, p] of Object.entries(t.R)) out[DEF_MIRROR[k]] = { x: 9 - p.x, y: p.y };
+  return out;
+}
+// 이 선수(slot)가 갈 수비 자리 (없으면 null)
+function defSpotFor(sys, roles, front, slot, hitX) {
+  if (!roles) return null;
+  const name = defSpotName(roles[slot], front.includes(slot));
+  return defTable(sys, hitX)[name] || null;
+}
+
+if (typeof module !== 'undefined') module.exports = { SYSTEMS, FORMATION_RULES, RECEIVE_TABLE, receiveFormation, systemProblem, overlapProblem, DEF_SYSTEMS, DEF_BASE, DEF_TABLE, defBase, defTable, defSpotFor };

@@ -333,7 +333,9 @@ function renderCoach() {
   document.getElementById('powerPick').hidden = !showPick;
   document.getElementById('serveInfo').hidden = !showPick;
   btn.hidden = !!game.autoPlay || coach && !(ordering && o.step === 5) && game.phase !== 'result' && game.phase !== 'lineup';
-  renderAtkOrder(oppTurn && game.phase !== 'lineup' && !game.autoPlay && !match.over);
+  // 공이 죽어 있을 때: 수비 대형은 늘, 리시브 후 공격은 우리가 서브를 받을 차례에만
+  const dead = game.phase === 'aim' || game.phase === 'result' || game.phase === 'oppServe';
+  renderAtkOrder(dead && !game.autoPlay && !match.over, oppTurn);
   if (!coach) return;
   if (ordering && o.step === 5) setButton('서브 지시!', false);
   if (!ordering) return;
@@ -373,9 +375,14 @@ function renderCoach() {
 // ---------- 우리가 서브를 받을 때: 리시브 후 공격 지시 (js/core/attacks.js PLAYS) ----------
 const atkPanelEl = document.getElementById('atkPanel');
 let atkCoachOpen = false; // '감독 지시'를 눌러서 유형 버튼을 펼친 상태 (화면에서만)
-function renderAtkOrder(show) {
+function renderAtkOrder(show, atkTurn) {
   atkPanelEl.hidden = !show;
   if (!show) return;
+  const ds = match.defSys.our;
+  const defHtml = `<p class="coach-path">🛡 수비 대형</p>
+    <div class="pick-row">${DEF_SYSTEM_IDS.map((id) => `<button class="pick${ds === id ? ' on' : ''}" data-def="${id}" title="${escapeHtml(DEF_SYSTEMS[id].desc)}">${DEF_SYSTEMS[id].label}</button>`).join('')}</div>
+    <p class="note">${escapeHtml(DEF_SYSTEMS[ds].desc)}. 서브 직후 선수들이 전문 자리로 바꿔 서요 (세터·아포짓 오른쪽, 미들 가운데, 아웃사이드 왼쪽).</p>`;
+  if (!atkTurn) { atkPanelEl.innerHTML = defHtml; return; }
   const cur = match.atkOrder.our;
   const coachOn = !!cur || atkCoachOpen;
   const b = (val, text, on, small = '', why = '') =>
@@ -390,9 +397,11 @@ function renderAtkOrder(show) {
       : sel && sel.why ? `⚠ ${escapeHtml(sel.why)} → 이번엔 선수 자율로 해요`
       : '리시브가 나쁘면 선수가 알아서 오픈으로 바꿔요. 수비 후 반격은 선수 자율이에요.'}</p>`;
   }
-  atkPanelEl.innerHTML = html;
+  atkPanelEl.innerHTML = html + defHtml;
 }
 atkPanelEl.addEventListener('click', (ev) => {
+  const de = ev.target.closest('[data-def]');
+  if (de) { setDefSys(de.dataset.def); return; }
   const el = ev.target.closest('[data-atk]');
   if (!el) return;
   const v = el.dataset.atk;

@@ -63,6 +63,8 @@ function newMatch(prev) {
     system: { our: cont && prev.system ? prev.system.our : '5-1', opp: '5-1' },
     // 서브 리시브 후 공격 지시 (js/core/attacks.js PLAYS 의 id, null = 선수 자율). 바꿀 때까지 유지
     atkOrder: { our: cont && prev.atkOrder ? prev.atkOrder.our : null },
+    // 수비 대형 (js/core/formation.js DEF_SYSTEMS). 상대는 퍼리미터
+    defSys: { our: cont && prev.defSys ? prev.defSys.our : 'perimeter', opp: 'perimeter' },
     sysWindow: -1,       // 작전타임·교체를 한 쉬는 시간(그때까지 난 점수 수)이면 시스템을 바꿀 수 있어요
     prevStarters: cont && prev.subs ? { our: prev.subs.our.starters, opp: prev.subs.opp.starters } : null,
   };
@@ -81,6 +83,7 @@ function loadMatch() {
   m.matchOver ||= null;
   if (!m.system || !SYSTEMS[m.system.our] || !SYSTEMS[m.system.opp]) m.system = { our: '5-1', opp: '5-1' }; // 시스템이 생기기 전에 저장된 경기
   if (m.sysWindow == null) m.sysWindow = -1;
+  if (!m.defSys || !DEF_SYSTEMS[m.defSys.our]) m.defSys = { our: 'perimeter', opp: 'perimeter' }; // 수비 대형이 생기기 전에 저장된 경기
   if (!m.atkOrder || (m.atkOrder.our && !PLAYS[m.atkOrder.our])) m.atkOrder = { our: null }; // 공격 지시가 생기기 전에 저장된 경기
   if (m.lineupDone == null) m.lineupDone = true; // 선발 고르기가 생기기 전에 저장된 경기는 그대로 이어서
   return m;
@@ -190,7 +193,11 @@ function buildOppServe(o) {
 
   const tl = makeTimeline();
   game.our.forEach((_, i) => { tl.tracks['our:' + i] = [{ t: 0, ...game.ourRecv[i] }]; });
-  game.opp.forEach((_, i) => { tl.tracks['opp:' + i] = [{ t: 0, ...(i === si ? OPP_SERVE_SPOT : game.oppDef[i]) }]; });
+  // 상대 팀: 서브가 맞자마자 서브 전 자리 → 베이스 자리로 스위치 (서버는 서브 자리에서 걸어 들어옴)
+  game.opp.forEach((r, i) => {
+    tl.tracks['opp:' + i] = [{ t: 0, ...(i === si ? OPP_SERVE_SPOT : game.oppStand[i]) }];
+    tlMove(tl, 'opp:' + i, i === si ? 0.3 : 0, game.oppDef[i], i === si ? RULES.moveSpeed(r) : DEF_RULES.speed(r));
+  });
   tl.log.push({ team: 'opp', text: `${o.who} 서브: ${o.what}` });
 
   if (outcome === 'net') {
@@ -206,8 +213,8 @@ function buildOppServe(o) {
     tl.end = flight + 0.5 + RALLY_RULES.END_SHOW;
   } else {
     const teams = {
-      opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles },
-      our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, order: match.atkOrder && match.atkOrder.our },
+      opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp },
+      our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, order: match.atkOrder && match.atkOrder.our, defSys: match.defSys.our },
     };
     // 우리 리시버들의 서브 전 예측 범위 (우리 팀 기준 좌표)
     const pres = game.our.map((r, i) => RULES.preServePrediction({ ...r, ...flip('our', game.ourRecv[i]) }, target, radius));
