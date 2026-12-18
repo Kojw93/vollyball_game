@@ -133,6 +133,9 @@ const TOSS_RULES = {
     return R.aim(out, setter, cands, rand);
   },
 
+  // 리베로가 3m 라인 앞(팀 기준 y > 6)에서 토스하는지
+  liberoFront(p, ball) { return typeof isLibero === 'function' && isLibero(p) && ball.y > (typeof PLAY_RULES !== 'undefined' ? PLAY_RULES.BACK_LINE : 6); },
+
   // 정해진 곳으로 토스 (plan 으로 공에 닿는 걸 확인한 뒤)
   //  후보마다 몸 기준 방향 → 그쪽으로 보낼 수 있는 토스. 일반 토스가 있으면 그중 랜덤, 없으면 어려운 토스 중 랜덤.
   //  그 후보로 칠 수 있는 토스가 하나도 없으면 다음 후보로.
@@ -150,7 +153,13 @@ const TOSS_RULES = {
       const normal = pick(q.normal, false), hard = pick(q.hard, true);
       // 일반 토스가 있으면 그중 언더핸드가 아닌 것 우선 (세터는 손으로 올리는 토스를 써요), 없으면 어려운 토스
       const hands = normal.filter((o) => o.id !== 'under');
-      const list = hands.length ? hands : normal.length ? normal : hard;
+      let list = hands.length ? hands : normal.length ? normal : hard;
+      // 리베로 규칙: 3m 라인 앞에서 손(오버핸드)으로 토스하면 그 공은 네트 위에서 공격할 수 없어요.
+      //  그래서 리베로는 3m 라인 앞에서는 언더핸드(팔)로만 올려요. (3m 라인 뒤에서는 손으로 올려도 돼요)
+      if (R.liberoFront(setter, ball)) {
+        list = normal.concat(hard).filter((o) => o.id === 'under');
+        if (list.length) out.liberoBump = true;
+      }
       if (list.length) { choice = list[Math.floor(rand() * list.length)]; cand = c; break; }
     }
     if (!choice) { out.reached = false; out.noToss = true; return out; } // (언더핸드가 있어서 거의 안 생김)
