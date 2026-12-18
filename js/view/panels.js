@@ -333,6 +333,7 @@ function renderCoach() {
   document.getElementById('powerPick').hidden = !showPick;
   document.getElementById('serveInfo').hidden = !showPick;
   btn.hidden = !!game.autoPlay || coach && !(ordering && o.step === 5) && game.phase !== 'result' && game.phase !== 'lineup';
+  renderAtkOrder(oppTurn && game.phase !== 'lineup' && !game.autoPlay && !match.over);
   if (!coach) return;
   if (ordering && o.step === 5) setButton('서브 지시!', false);
   if (!ordering) return;
@@ -368,6 +369,37 @@ function renderCoach() {
   coachPanelEl.innerHTML = path + rows;
   setHint(STEP_HINT[o.step]);
 }
+
+// ---------- 우리가 서브를 받을 때: 리시브 후 공격 지시 (js/core/attacks.js PLAYS) ----------
+const atkPanelEl = document.getElementById('atkPanel');
+let atkCoachOpen = false; // '감독 지시'를 눌러서 유형 버튼을 펼친 상태 (화면에서만)
+function renderAtkOrder(show) {
+  atkPanelEl.hidden = !show;
+  if (!show) return;
+  const cur = match.atkOrder.our;
+  const coachOn = !!cur || atkCoachOpen;
+  const b = (val, text, on, small = '', why = '') =>
+    `<button class="pick${on ? ' on' : ''}" data-atk="${val}" ${why ? `disabled title="${escapeHtml(why)}"` : ''}>${small ? `<small>${escapeHtml(small)}</small>` : ''}${text}</button>`;
+  let html = `<p class="coach-path">🏐 리시브 후 공격</p>
+    <div class="pick-row">${b('auto', '선수 자율', !coachOn, '세터가 알아서')}${b('coach', '감독 지시', coachOn, '내가 정함')}</div>`;
+  if (coachOn) {
+    const list = atkOrderChoices();
+    html += `<div class="pick-grid four">${list.map((c) => b(c.id, c.name, cur === c.id, c.why ? '이번 로테이션 ✕' : '', c.why)).join('')}</div>`;
+    const sel = list.find((c) => c.id === cur);
+    html += `<p class="note">${!cur ? '공격 유형을 골라 주세요. 바꿀 때까지 계속 써요.'
+      : sel && sel.why ? `⚠ ${escapeHtml(sel.why)} → 이번엔 선수 자율로 해요`
+      : '리시브가 나쁘면 선수가 알아서 오픈으로 바꿔요. 수비 후 반격은 선수 자율이에요.'}</p>`;
+  }
+  atkPanelEl.innerHTML = html;
+}
+atkPanelEl.addEventListener('click', (ev) => {
+  const el = ev.target.closest('[data-atk]');
+  if (!el) return;
+  const v = el.dataset.atk;
+  if (v === 'auto') { atkCoachOpen = false; setAtkOrder(null); }
+  else if (v === 'coach') { atkCoachOpen = true; renderCoach(); }
+  else setAtkOrder(v);
+});
 
 // ---------- 선수단: 세트 전 선발 고르기 ----------
 const lineupEl = document.getElementById('lineupPanel');

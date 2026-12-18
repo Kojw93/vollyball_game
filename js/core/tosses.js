@@ -95,7 +95,9 @@ const TOSS_RULES = {
   // 세터 토스 전체 계획
   //  setter: 세터 능력치, start: 세터가 출발하는 곳, ball: 리시브된 공이 오는 곳,
   //  T: 리시브 후 공이 세터 쪽에 오기까지 걸리는 시간(초)
-  plan(setter, start, ball, T, rand = Math.random) {
+  //  cands = 토스 보낼 곳 후보 [{ key, spot:{x,y}, flight, pen, label }] (앞에 있는 것부터 시도).
+  //          없으면 예전처럼 레프트/라이트 반반. false 면 공에 닿는지만 계산하고 토스는 안 정함 (나중에 aim)
+  plan(setter, start, ball, T, rand = Math.random, cands) {
     const speed = RULES.moveSpeed(setter);
     const R = this;
     const d = dist(start, ball);
@@ -114,40 +116,45 @@ const TOSS_RULES = {
     if (gap > R.REACH) { out.reached = false; return out; }
     out.reached = true;
     out.quad = gap <= R.UNDER ? 'front' : R.sideOf(f, { x: ball.x - end.x, y: ball.y - end.y });
-    const stretch = Math.max(0, gap - R.UNDER);
+    out.stretch = Math.max(0, gap - R.UNDER);
+    if (cands === false) return out;
+    if (!cands) {
+      const first = rand() < 0.5 ? 'left' : 'right';
+      cands = [first, first === 'left' ? 'right' : 'left'].map((k) => ({ key: k, spot: R.SPOTS[k], label: R.SPOTS[k].label }));
+    }
+    return R.aim(out, setter, cands, rand);
+  },
 
-    // 양쪽 공격수 자리 각각, 몸 기준 어느 방향인지 → 그쪽으로 보낼 수 있는 토스 고르기
+  // 정해진 곳으로 토스 (plan 으로 공에 닿는 걸 확인한 뒤)
+  //  후보마다 몸 기준 방향 → 그쪽으로 보낼 수 있는 토스. 일반 토스가 있으면 그중 랜덤, 없으면 어려운 토스 중 랜덤.
+  //  그 후보로 칠 수 있는 토스가 하나도 없으면 다음 후보로.
+  aim(out, setter, cands, rand = Math.random) {
+    const R = this;
+    const ball = out.ball, f = out.facing;
     const q = TOSS_QUAD[out.quad];
-    const options = {};
-    for (const side of ['left', 'right']) {
-      const s = R.SPOTS[side];
+    let choice = null, cand = null;
+    for (const c of cands) {
+      const s = c.spot;
       const dirSide = R.sideOf(f, { x: s.x - ball.x, y: s.y - ball.y });
       const need = dirSide === 'left' || dirSide === 'right' ? 'side' : dirSide;
       const pick = (ids, hard) => ids.filter((id) => R.owns(setter, id) && TOSSES[id].dirs.includes(need))
-        .map((id) => ({ id, hard, side, need }));
-      options[side] = { normal: pick(q.normal, false), hard: pick(q.hard, true) };
-    }
-    // 공격수 자리는 반반 랜덤. 그쪽으로 일반 토스가 있으면 일반 토스 중 랜덤, 없으면 어려운 토스 중 랜덤.
-    // 그쪽으로 칠 수 있는 토스가 하나도 없으면 반대쪽으로.
-    const first = rand() < 0.5 ? 'left' : 'right';
-    const order = [first, first === 'left' ? 'right' : 'left'];
-    let choice = null;
-    for (const side of order) {
-      const o = options[side];
-      const list = o.normal.length ? o.normal : o.hard;
-      if (list.length) { choice = list[Math.floor(rand() * list.length)]; break; }
+        .map((id) => ({ id, hard, need }));
+      const normal = pick(q.normal, false), hard = pick(q.hard, true);
+      const list = normal.length ? normal : hard;
+      if (list.length) { choice = list[Math.floor(rand() * list.length)]; cand = c; break; }
     }
     if (!choice) { out.reached = false; out.noToss = true; return out; } // (언더핸드가 있어서 거의 안 생김)
     out.toss = choice.id;
     out.hard = choice.hard;
-    out.side = choice.side;
+    out.side = cand.key;
+    out.label = cand.label;
     out.need = choice.need;
-    out.acc = R.accuracy(setter, choice.id, { hard: choice.hard, rush: out.rush, stretch });
+    out.acc = Math.max(5, R.accuracy(setter, choice.id, { hard: choice.hard, rush: out.rush, stretch: out.stretch }) - (cand.pen || 0));
 
     // 실패 확률 → 실패면 공이 엉뚱한 곳으로
     out.failChance = R.FAIL_BASE + (choice.hard ? R.FAIL_HARD : 0) + (100 - out.acc) * R.FAIL_PER_ACC;
     out.fail = rand() < out.failChance;
-    const spot = R.SPOTS[choice.side];
+    const spot = cand.spot;
     let err;
     if (out.fail) {
       const ang = rand() * Math.PI * 2, rr = 3 + rand() * 2;
@@ -159,7 +166,8 @@ const TOSS_RULES = {
     out.target = { x: spot.x, y: spot.y };
     out.land = { x: spot.x + err.x, y: Math.min(RULES.NET_Y + 1.5, spot.y + err.y) };
     out.err = dist(out.land, out.target);
-    out.flight = TOSSES[choice.id].flight;
+    // 토스 시간: 공격 유형이 정한 시간 (없으면 토스 종류 기본). 언더핸드처럼 느린 토스는 조금 더 걸려요
+    out.flight = cand.flight ? cand.flight + Math.max(0, TOSSES[choice.id].flight - 1.1) * 0.5 : TOSSES[choice.id].flight;
     return out;
   },
 };
