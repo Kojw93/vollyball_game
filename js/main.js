@@ -21,5 +21,5 @@ nextServe();
 renderSquad();
 renderTeams();
 renderAutoPlay();
-showTab(currentTab); // 지난번에 보던 메뉴
+showTab('home'); // 처음 화면: 리그 / 연습 경기 고르기 (js/view/home.js)
 loop();

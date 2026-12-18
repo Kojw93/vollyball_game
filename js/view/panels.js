@@ -119,10 +119,6 @@ function leagueLine() {
   }
   return `<p class="sb-league">${season.days[p.day].post ? '🌸 봄배구' : '🗓️ 리그'} ${dayName(season, p.day)}</p>`;
 }
-// 연습 경기 / 리그 경기 버튼
-function renderCtx() {
-  document.querySelectorAll('#ctxPick [data-ctx]').forEach((b) => b.classList.toggle('on', b.dataset.ctx === gameCtx()));
-}
 function renderScore() {
   const m = match;
   const s = m.score;
@@ -150,7 +146,7 @@ function renderScore() {
     ${leagueLine()}<p class="sb-info">${info}</p>
     ${past ? `<p class="sb-sets">${past}</p>` : ''}`;
   scoreEl.className = m.over ? 'over-' + m.over : '';
-  renderCtx();
+  if (typeof renderGate === 'function') renderGate(); // 리그에서 할 경기가 없으면 코트 대신 안내 (js/view/home.js)
 }
 
 // ---------- 기록 ----------
@@ -497,7 +493,7 @@ function renderTeams() {
     const t = teamInfo(game.teams[team]);
     const r = game.roster[team];
     const cnt = Object.keys(POS_LABEL).map((pos) => `${POS_SHORT[pos]} ${r.filter((p) => p.pos === pos).length}`).join(' · ');
-    return `${teamLocked() && team === 'our' ? '<li class="bad">🗓️ 경기 메뉴가 리그 경기라서 팀은 리그가 정해요. 경기 메뉴에서 연습 경기로 바꾸면 고를 수 있어요</li>' : ''}<li><b>${escapeHtml(t.full)}</b>${t.coach ? ` · 감독 ${escapeHtml(t.coach)}` : ''} · ${r.length}명 (${cnt})</li>`;
+    return `${teamLocked() && team === 'our' ? '<li class="bad">🗓️ 리그에서는 팀을 리그가 정해요. 처음 화면에서 연습 경기를 고르면 팀을 마음대로 골라요</li>' : ''}<li><b>${escapeHtml(t.full)}</b>${t.coach ? ` · 감독 ${escapeHtml(t.coach)}` : ''} · ${r.length}명 (${cnt})</li>`;
   };
   teamEl.innerHTML = `<div class="tm-row">${pick('our')}${pick('opp')}</div>
     <ul class="tm-info">${info('our')}${info('opp')}</ul>
@@ -507,11 +503,23 @@ function renderTeams() {
 
 // ---------- 메뉴(탭) ----------
 //  화면에만 관계있어서 계산 쪽(game)이 아니라 여기서 기억해요
-let currentTab = load('vb_tab_v1', 'game');
+//  처음 화면(home)에서 연습 경기 / 리그를 고르면 그쪽 메뉴만 보여요 (appMode, js/view/home.js)
+let currentTab = 'home';
+let appMode = null; // null = 처음 화면, 'practice' = 연습 경기, 'league' = 리그
+const MODE_HOME_TAB = { practice: 'game', league: 'league' }; // 들어가면 처음 보이는 메뉴
+// 지금 볼 수 있는 메뉴인지 (메뉴 버튼의 data-modes 에 없는 쪽이면 못 봐요)
+function tabAllowed(name) {
+  if (!document.querySelector(`.tab-page[data-page="${name}"]`)) return false;
+  if (!appMode) return ['home', 'save', 'help'].includes(name);
+  const b = document.querySelector(`#tabs [data-tab="${name}"]`);
+  return !b || !b.dataset.modes || b.dataset.modes.split(' ').includes(appMode);
+}
 function showTab(name) {
-  if (!document.querySelector(`.tab-page[data-page="${name}"]`)) name = 'game';
+  if (!tabAllowed(name)) name = appMode ? MODE_HOME_TAB[appMode] : 'home';
+  if (currentTab === 'game' && name !== 'game' && typeof leagueEndOpen !== 'undefined') leagueEndOpen = false; // 끝난 리그 경기 화면을 떠나요
+  if (name === 'home') appMode = null; // 처음 화면으로 돌아오면 다시 고르기
   currentTab = name;
-  save('vb_tab_v1', name);
+  applyMode(); // 메뉴 버튼·제목 (js/view/home.js)
   document.querySelectorAll('.tab-page').forEach((el) => { el.hidden = el.dataset.page !== name; });
   document.querySelectorAll('#tabs [data-tab]').forEach((el) => el.classList.toggle('on', el.dataset.tab === name));
   document.body.classList.toggle('wide', name === 'stat' || name === 'squad' || name === 'rec' || name === 'league');
@@ -523,6 +531,8 @@ function showTab(name) {
   if (name === 'rec') renderRecords();
   if (name === 'league') renderLeague();
   if (name === 'save') renderSlots();
+  if (name === 'home') renderHome();
+  if (name === 'game') renderGate();
   window.scrollTo(0, 0);
 }
 
@@ -569,14 +579,18 @@ function recMatch(box, info, tags = { our: '🔵', opp: '🔴' }) {
     `<h3 class="rec-team">${tags[side]} ${nm(side)}</h3>${recTable(box.p[side], true)}`).join('');
 }
 function renderRecords() {
-  document.querySelectorAll('[data-recview]').forEach((b) => b.classList.toggle('on', b.dataset.recview === recView));
+  const view = recView === 'season' && appMode !== 'league' ? 'now' : recView; // 시즌 기록은 리그에서만
+  document.querySelectorAll('[data-recview]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.recview === view);
+    b.hidden = !!b.dataset.modes && !b.dataset.modes.split(' ').includes(appMode);
+  });
   const el = document.getElementById('recBody');
   const setLine = (h) => (h && h.length ? ' · 세트 ' + h.map((s) => `${s.our}:${s.opp}`).join(', ') : '');
-  if (recView === 'now') {
+  if (view === 'now') {
     const m = match;
     const state = m.matchOver ? `경기 끝 (${TEAM_NAME[m.matchOver]} 승리)` : `${m.setNo}세트 진행 중 (${m.score.our}:${m.score.opp})`;
     el.innerHTML = recMatch(m.box, `${TEAM_NAME.our} ${m.sets.our} : ${m.sets.opp} ${TEAM_NAME.opp} · ${state}${setLine(m.history)}`);
-  } else if (recView === 'last') {
+  } else if (view === 'last') {
     const b = lastBox;
     el.innerHTML = b ? recMatch(b, `${escapeHtml(teamInfo(b.teams.our).name)} ${b.sets.our} : ${b.sets.opp} ${escapeHtml(teamInfo(b.teams.opp).name)}${setLine(b.history)}`)
       : '<p class="note">지난 경기가 없어요. 경기를 끝까지 하고 새 경기를 시작하면 여기로 와요.</p>';
@@ -631,6 +645,6 @@ Object.assign(ui, {
   teams: renderTeams,
   squad: () => { renderSquad(); if (currentTab === 'stat') renderSettings(); },
   autoPlay: renderAutoPlay,
-  league: () => { if (currentTab === 'league') renderLeague(); renderTeams(); },
+  league: () => { if (currentTab === 'league') renderLeague(); renderTeams(); if (typeof renderGate === 'function') renderGate(); },
   goLeague: () => showTab('league'),
 });
