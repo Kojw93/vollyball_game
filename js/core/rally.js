@@ -359,6 +359,9 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
     if (play) mark({ type: 'text', t0: tSet - 0.1, t1: tHit, follow: key(A, ai), dy: 1.0, box: true, text: play.name, color: '#7fd3ff' });
     const a = ATTACK_RULES.plan(P[ai], flip(A, pos(A, ai, tSet)), st, rand, play);
+    // 후위 규칙: 뒷줄 선수는 3m 라인 앞(네트 앞)에서 네트보다 높은 공을 공격할 수 없어요 → 넘기기만
+    const backFoul = !a.none && !teams[A].front.includes(ai) && a.hit.y > PLAY_RULES.BACK_LINE + 0.5;
+    if (backFoul) a.none = true;
     const ak = key(A, ai);
     const hitR = flip(A, a.hit);
     tlLerp(tl, ak, tSet, tHit, hitR);
@@ -378,7 +381,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
     if (a.none) {
       mark({ type: 'text', t0: tHit - 0.1, t1: tHit + 1.0, follow: ak, dy: -1.35, text: '공격 못 함 → 넘기기', color: '#ff7a7a' });
-      log(A, `${who(A, ai)}: 토스가 너무 벗어나서 공격 못 하고 넘기기만`);
+      log(A, backFoul ? `${who(A, ai)}: 뒷줄 선수라 네트 앞에서 공격 못 하고 넘기기만` : `${who(A, ai)}: 토스가 너무 벗어나서 공격 못 하고 넘기기만`);
       const lf = { x: 1.5 + rand() * 6, y: 11 + rand() * 5 };
       incoming(D, { t0: tHit, from: { ...hitR, h: 2.6 }, land: flip(A, lf), dur: R.FREE_FLIGHT, arc: R.FREE_ARC, power: R.FREE_POWER, kind: 'free' });
       return;
