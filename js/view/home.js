@@ -30,7 +30,18 @@ function startGamePage() {
   appMode = t;
   applyMode();
   showTab(MODE_HOME_TAB[t]);
+  tabBack = []; // 처음 들어온 메뉴에서 뒤로 = 시작 화면
 }
+
+// ← 뒤로: 바로 전에 보던 메뉴로. 더 돌아갈 메뉴가 없으면 시작 화면으로
+function goBack() {
+  while (tabBack.length) {
+    const prev = tabBack.pop();
+    if (prev !== currentTab && tabAllowed(prev)) { showTab(prev, true); return; }
+  }
+  goStartPage();
+}
+document.getElementById('backBtn').addEventListener('click', (e) => { e.currentTarget.blur(); goBack(); });
 
 // ---------- 리그의 경기 메뉴: 지금 할 우리 경기가 없을 때 ----------
 function renderGate() {
