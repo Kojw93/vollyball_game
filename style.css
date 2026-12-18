@@ -374,3 +374,40 @@ button.small.go { color: #1b1300; background: var(--accent); border-color: var(-
 }
 .home-continue small { font-size: 12px; font-weight: 500; }
 .slot-card.off { opacity: 0.5; }
+
+/* 선수 능력 카드: 마우스를 올리거나 폰에서 꾹 누르면 (js/view/hover.js) */
+#court { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+#hoverCard {
+  position: absolute; z-index: 5; width: 210px; pointer-events: none;
+  background: rgba(10,18,32,0.94); border: 1px solid #9fb0c8; border-radius: 10px;
+  padding: 7px 9px; font-size: 12px; line-height: 1.35; text-align: left;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+}
+#hoverCard .hc-head { font-size: 13px; display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; }
+#hoverCard .hc-pos { color: var(--muted); font-size: 11px; }
+#hoverCard .hc-kind { margin: 3px 0 5px; font-weight: 700; font-size: 12px; }
+#hoverCard .hc-kind.atk { color: #ff9f5a; }
+#hoverCard .hc-kind.def { color: #7fd0ff; }
+#hoverCard .hc-kind small { color: var(--muted); font-weight: 400; margin-left: 4px; }
+#hoverCard .hc-row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+#hoverCard .hc-lab { width: 72px; flex: none; color: var(--muted); font-size: 11px; white-space: nowrap; }
+#hoverCard .hc-bar { flex: 1; height: 6px; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; }
+#hoverCard .hc-bar i { display: block; height: 100%; background: #5fd08a; }
+#hoverCard .hc-row b { width: 30px; text-align: right; font-variant-numeric: tabular-nums; font-size: 11px; }
+#hoverCard .hc-txt { flex: 1; font-size: 11px; }
+#hoverCard .hc-txt small { color: var(--muted); }
+#hoverCard .hc-sub { margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.12); color: var(--muted); font-size: 11px; }
+
+/* 일시정지 · 경기 속도: 코트 오른쪽 위 (js/view/panels.js renderSpeed) */
+#speedBox {
+  position: absolute; top: 6px; right: 6px; z-index: 3;
+  display: flex; align-items: center; gap: 3px;
+  background: rgba(10,18,32,0.7); border-radius: 8px; padding: 3px;
+}
+#speedBox button {
+  font-size: 15px; line-height: 1; min-width: 30px; height: 28px; padding: 0 4px;
+  border-radius: 6px; border: 1px solid #2d4262; background: var(--panel); color: var(--text, #fff); cursor: pointer;
+}
+#speedBox button:disabled { opacity: 0.35; cursor: default; }
+#speedBox.paused [data-speed="pause"] { background: var(--accent); color: #111; border-color: var(--accent); }
+#speedLabel { min-width: 34px; text-align: center; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }

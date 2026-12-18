@@ -35,13 +35,24 @@ const ui = {
   goLeague() {},                    // 리그 메뉴로 가기
   squad() {},                       // 선수단 (교체·리베로·체력·작전타임)
   autoPlay() {},                    // 자동 진행 버튼·상태
+  speed() {},                       // 일시정지 · 경기 속도 버튼
 };
 
 // ---------- 시계 (초) ----------
 //  보통은 진짜 시간. 테스트에서는 clock.now 를 바꿔서 시간을 마음대로 넘길 수 있어요.
 //  skip = 앞으로 건너뛴 시간 (자동 진행 "결과만 보기"에서 시간을 빨리 넘길 때 늘어나요)
-const clock = { now: () => performance.now() / 1000, skip: 0 };
-const now = () => clock.now() + clock.skip;
+//  speed = 경기 속도 (1 = 보통, 0.5 = 느리게, 2 = 빠르게), paused = 일시정지 (게임 시간이 멈춰요)
+//  t = 속도를 반영해서 흐른 게임 시간, last = 지난번에 본 진짜 시간
+const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 3]; // 고를 수 있는 경기 속도
+const savedSpeed = load('vb_speed_v1', 1); // 속도는 모든 슬롯이 같이 써요 (화면 설정처럼)
+const clock = { now: () => performance.now() / 1000, skip: 0, speed: SPEEDS.includes(savedSpeed) ? savedSpeed : 1, paused: false, t: 0, last: null };
+function now() {
+  const r = clock.now();
+  if (clock.last == null) clock.last = r;
+  if (!clock.paused) clock.t += (r - clock.last) * clock.speed;
+  clock.last = r;
+  return clock.t + clock.skip;
+}
 
 // ---------- 게임 상태 ----------
 const savedTeams = loadTeams();
@@ -126,8 +137,29 @@ function refreshProfile() {
 }
 
 // ---------- 명령 (화면에서 버튼·터치가 들어오면 이 함수들을 불러요) ----------
+// ---------- 명령: 일시정지 / 경기 속도 ----------
+function setPaused(on) {
+  now(); // 멈추기 전까지 흐른 시간은 반영
+  clock.paused = !!on;
+  ui.speed();
+}
+const togglePause = () => setPaused(!clock.paused);
+// d = -1 느리게, +1 빠르게 (SPEEDS 에서 한 칸)
+function stepSpeed(d) {
+  const i = SPEEDS.indexOf(clock.speed);
+  setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? SPEEDS.indexOf(1) : i) + d))]);
+}
+function setSpeed(v) {
+  if (!SPEEDS.includes(v)) return;
+  now(); // 지금까지는 예전 속도로
+  clock.speed = v;
+  save('vb_speed_v1', v);
+  ui.speed();
+}
+
 // 코트를 눌렀을 때 (x, y = 코트 좌표, m)
 function tapCourt(x, y) {
+  if (clock.paused) return; // 일시정지 중에는 경기가 진행되지 않아요
   if (game.autoPlay) return; // 자동 진행 중에는 결정을 대신 해요
   if (game.phase === 'lineup') return; // 선발 고르는 중
   if (isCoach()) {
@@ -152,6 +184,7 @@ function tapCourt(x, y) {
 }
 
 function onAction() {
+  if (clock.paused) return; // 일시정지 중에는 경기가 진행되지 않아요
   if (game.autoPlay) return; // 자동 진행 중에는 결정을 대신 해요
   if (game.phase === 'lineup') { confirmLineup(); return; }
   if (isCoach()) {
@@ -949,6 +982,7 @@ function autoTick() {
 }
 // 결과만 보기: 진짜 시간을 기다리지 않고 시계를 넘겨요. ms = 이번에 쓸 시간(밀리초), 화면이 멈추지 않게 조금씩
 function autoFastForward(ms) {
+  if (clock.paused) return; // 일시정지 중에는 결과만 보기도 멈춰요
   const end = Date.now() + ms;
   while (game.autoPlay && game.autoPlay.fast && Date.now() < end) {
     clock.skip += AUTO_PLAY.FAST_DT;
