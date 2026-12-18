@@ -36,6 +36,7 @@ const ui = {
   squad() {},                       // 선수단 (교체·리베로·체력·작전타임)
   autoPlay() {},                    // 자동 진행 버튼·상태
   speed() {},                       // 일시정지 · 경기 속도 버튼
+  squadNews(items) {},              // 코트 위 알림: CPU 가 한 교체·작전타임 [{ team, text }]
 };
 
 // ---------- 시계 (초) ----------
@@ -554,10 +555,14 @@ function goNext() {
   if (match.matchOver && match.leagueDone) { ui.goLeague(); return; } // 리그 경기가 끝났으면 새 연습 경기 대신 리그로
   if (match.over) { newSet(); return; }
   // 공이 죽은 동안: CPU 팀 교체·작전타임·리베로 (우리 팀은 자동을 켰을 때만)
+  const before = (match.news || []).length;
   cpuSquad('opp');
   if (game.squadOpt.autoAll || game.autoPlay) cpuSquad('our'); // 자동 진행 중에는 우리 팀도 CPU 규칙으로
   else if (game.squadOpt.autoLibero) cpuSquad('our', false);
   ui.squad();
+  // 방금 CPU 가 한 교체·작전타임은 코트 위에 알림으로 (리베로 교대는 자주 있어서 빼요)
+  const fresh = (match.news || []).slice(before).filter((n) => !n.text.startsWith('🟨'));
+  if (fresh.length) ui.squadNews(fresh);
   if (liberoMustLeave('our')) { // 리베로는 앞줄·서브 자리에 못 있어요 → 감독이 바꿔야 해요
     game.blocked = true;
     saveMatch();

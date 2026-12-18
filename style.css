@@ -444,3 +444,15 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 .dp-legend { margin: 5px 0 0; font-size: 10.5px; color: var(--muted); line-height: 1.45; }
 .dp-blk { display: inline-block; width: 14px; height: 5px; border-radius: 2px; background: #ff7a7a; vertical-align: middle; }
 .dp-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--our, #2f7fe0); border: 1px solid #fff; vertical-align: middle; }
+
+/* 교체·작전타임 알림: 코트 왼쪽 위 (js/view/panels.js showSquadNews) */
+#squadToast {
+  position: absolute; top: 44px; left: 6px; z-index: 3; max-width: min(80%, 360px);
+  background: rgba(10,18,32,0.92); border: 1px solid var(--accent, #ffd23f); border-radius: 10px;
+  padding: 6px 10px; font-size: 13px; line-height: 1.4; text-align: left; cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+}
+#squadToast[hidden] { display: none; }
+#squadToast p { margin: 2px 0; }
+#squadToast.pop { animation: toastPop 0.25s ease-out; }
+@keyframes toastPop { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
