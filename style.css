@@ -253,6 +253,8 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 .sq-alert { margin: 6px 0; padding: 6px 8px; border-radius: 6px; font-size: 12px; background: rgba(127,184,255,0.1); border: 1px solid rgba(127,184,255,0.4); }
 .sq-alert.must { background: rgba(255,93,93,0.12); border-color: #ff5d5d; }
 .sq-alert.tip { background: rgba(255,210,63,0.08); border-color: rgba(255,210,63,0.5); }
+.sq-sys { margin: 6px 0; font-size: 13px; }
+.sq-sys select { margin: 0 4px; }
 .sq-news { margin: 6px 0; padding-left: 16px; font-size: 12px; }
 .sq-news li.opp { color: #ffb0b0; } .sq-news li.our { color: #b7d6ff; }
 .sq-opts { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; font-size: 12px; color: var(--muted); }

@@ -87,15 +87,20 @@ const setterIndex = () => game.opp.findIndex((r) => r.setter);
 // 로테이션(js/core/match.js)으로 두 팀의 자리 정하기 (화면 좌표, 선수 번호 순서)
 //  recv = 서브 받을 때 자리 (자동 위치 잡기: 앞줄 3명·뒷줄 3명이 로테이션 순서를 지킴)
 //  def  = 수비 자리: 뒷줄은 받을 때 자리 그대로, 앞줄 3명은 네트 앞 블록 자리 (js/core/rally.js)
+//  서브 리시브 자리는 감독이 고른 시스템(5-1·6-2·4-2)의 로테이션별 대형 표를 써요 (js/core/formation.js).
+//  경기장에 세터가 없어서 표를 못 쓰면 예전처럼 자동 위치 잡기로 서요.
+//  runner = 서브가 맞는 순간 토스 자리로 뛰어가는 세터 (없으면 null)
 function teamSpots(team, players, rot) {
   const ord = lineupOrder(rot);
   const ap = RULES.autoPosition(ord.map((i) => players[i])).map((q) => flip(team, q));
   const recv = [], def = [];
   ord.forEach((pi, k) => { recv[pi] = { x: ap[k].x, y: ap[k].y }; def[pi] = { x: ap[k].x, y: ap[k].y }; });
+  const fm = receiveFormation(match.system[team], players, rot);
+  if (fm.recv) fm.recv.forEach((q, pi) => { recv[pi] = flip(team, q); });
   const netY = team === 'opp' ? RULES.NET_Y - RALLY_RULES.NET_GAP : RULES.NET_Y + RALLY_RULES.NET_GAP;
   frontRow(rot).slice().sort((i, j) => recv[i].x - recv[j].x)
     .forEach((i, k) => { def[i] = { x: RALLY_RULES.BLOCK_X[k], y: netY }; });
-  return { recv, def };
+  return { recv, def, runner: fm.runner, rotNo: fm.rotNo, roles: fm.roles };
 }
 function placeOpp() {
   const o = teamSpots('opp', game.opp, match.rot.opp);
@@ -104,6 +109,8 @@ function placeOpp() {
   const u = teamSpots('our', game.our, match.rot.our);
   game.ourDef = u.def;   // 우리가 서브할 때·수비할 때 자리
   game.ourRecv = u.recv; // 상대 서브를 받을 때 자리
+  // 토스하는 세터 (서브 리시브 때 토스 자리로 뛰어가는 선수) · 로테이션 번호 · 역할
+  game.form = { our: { runner: u.runner, rotNo: u.rotNo, roles: u.roles }, opp: { runner: o.runner, rotNo: o.rotNo, roles: o.roles } };
   overlapCache = null;
 }
 const match = loadMatch(); // 점수·서브권·로테이션 (js/core/match.js)
@@ -284,6 +291,7 @@ function hit() {
 
   // CPU 리시브: 아웃 공도 리시버가 인으로 잘못 보면 받아 버릴 수 있어서 네트만 빼고 계산해요
   let rec = null;
+  const runner = game.form.opp.runner;
   if (outcome !== 'net') {
     const plan = RULES.planReceive(game.opp, landing, game.pres, {
       flight, power: netCord ? prof.speed * 0.3 : prof.speed, timing, move: prof.move, spin: prof.spin,
@@ -291,7 +299,12 @@ function hit() {
       ballAt: netCord ? null : (q) => ballPath(base, q),
       firstGuess: netCord ? netCord.first : null,
       descent: descentOf(prof.id, prof.mode),
+      skip: runner != null ? [runner] : [], // 토스할 세터는 리시브하지 않아요
     });
+    // 토스할 세터: 서브가 맞자마자 토스 자리로 뛰어가요 (js/core/formation.js)
+    if (runner != null) {
+      plan.tracks[runner] = runTrack(game.opp[runner], RALLY_RULES.SETTER_SPOT, FORMATION_RULES.runSpeed(game.opp[runner]), flight, plan.dt);
+    }
     if (plan.touched && plan.contact) { // 머리 위에서 받으면 공이 땅에 닿기 전에 멈춰요
       base.flightEnd = plan.contact.p;
       base.hitPoint = plan.contact.point;
@@ -366,8 +379,8 @@ function startRally(shot, g, cp) {
   tl.tracks['our:' + sv].push({ t: 0.3 + dist(SERVER_SPOT, game.ourDef[sv]) / RULES.moveSpeed(server()), ...game.ourDef[sv] });
 
   const teams = {
-    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef },
-    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef },
+    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner },
+    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner },
   };
   tl.acts = [{ team: 'opp', i: shot.rec.receiverIndex, kind: 'receive' }]; // 선수 동작 기록 (js/core/rally.js act)
   const rb = rallyBuilder(teams, tl);
@@ -524,7 +537,8 @@ function startLineup() {
   const prev = match.prevStarters;
   const lu = defaultLineup('our', prev && prev.our);
   const rot = match.rot.our;
-  game.draft = { pos: rot.map((slot) => lu[slot]), libero: match.libero && match.libero.our.idx != null ? match.libero.our.idx : defaultLiberoOf('our') };
+  game.draft = { pos: rot.map((slot) => lu[slot]), libero: match.libero && match.libero.our.idx != null ? match.libero.our.idx : defaultLiberoOf('our'),
+    system: match.system.our };
   game.phase = 'lineup';
   game.phaseStart = now();
   ui.score();
@@ -542,7 +556,13 @@ function lineupProblem(d = game.draft) {
   if (new Set(d.pos).size !== 6) return '같은 선수를 두 자리에 넣었어요';
   if (d.pos.some((i) => isLibero(r[i]))) return '리베로는 선발 6명에 못 들어가요';
   if (d.libero != null && d.pos.includes(d.libero)) return '리베로로 고른 선수가 선발에도 있어요';
-  return '';
+  // 시스템(5-1·6-2·4-2)에 맞게 세터가 서 있는지 (d.pos 는 1~6번 자리 순서)
+  return systemProblem(d.system, d.pos.map((i) => r[i]), [0, 1, 2, 3, 4, 5]);
+}
+function setDraftSystem(sys) {
+  if (game.phase !== 'lineup' || !SYSTEMS[sys]) return;
+  game.draft.system = sys;
+  ui.lineup();
 }
 function setDraft(posNo, ri) {
   if (game.phase !== 'lineup') return;
@@ -560,7 +580,7 @@ function setDraftLibero(ri) {
 function draftDefault() {
   if (game.phase !== 'lineup') return;
   const lu = defaultLineup('our');
-  game.draft = { pos: match.rot.our.map((slot) => lu[slot]), libero: defaultLiberoOf('our') };
+  game.draft = { pos: match.rot.our.map((slot) => lu[slot]), libero: defaultLiberoOf('our'), system: game.draft.system };
   ui.lineup();
 }
 function confirmLineup() {
@@ -571,6 +591,9 @@ function confirmLineup() {
   match.rot.our.forEach((slot, k) => { our[slot] = game.draft.pos[k]; });
   const prevOpp = match.prevStarters && match.prevStarters.opp;
   startSquad({ our, opp: defaultLineup('opp', prevOpp) }, { our: game.draft.libero, opp: defaultLiberoOf('opp') });
+  match.system.our = game.draft.system;
+  match.sysWindow = -1;
+  placeOpp(); // 시스템에 맞는 리시브 대형으로
   match.lineupDone = true;
   game.draft = null;
   game.serverIdx = match.rot.our[0]; // 선수가 바뀌었을 수 있어서 서버 정보를 새로
@@ -607,7 +630,9 @@ function afterSquad(err) {
 }
 function doSub(slot, ri) {
   if (!canSquadAct()) return '공이 죽어 있을 때만 교체할 수 있어요';
-  return afterSquad(substitute('our', slot, ri));
+  const err = substitute('our', slot, ri);
+  if (!err) match.sysWindow = match.flow.length; // 교체를 했으니 이번 쉬는 시간에는 시스템도 바꿀 수 있어요
+  return afterSquad(err);
 }
 function doLiberoIn(slot) {
   if (!canSquadAct()) return '공이 죽어 있을 때만 바꿀 수 있어요';
@@ -619,7 +644,26 @@ function doLiberoOut() {
 }
 function doTimeout() {
   if (!canSquadAct()) return '공이 죽어 있을 때만 작전타임을 부를 수 있어요';
-  return afterSquad(callTimeout('our'));
+  const err = callTimeout('our');
+  if (!err) match.sysWindow = match.flow.length; // 작전타임 동안 시스템도 바꿀 수 있어요
+  return afterSquad(err);
+}
+// ---------- 공격 시스템 (5-1 · 6-2 · 4-2, js/core/formation.js) ----------
+//  세트 시작 전 선발 화면, 또는 작전타임·교체를 한 그 쉬는 시간(다음 랠리 점수가 나기 전)에만 바꿀 수 있어요
+const sysWindowOpen = () => canSquadAct() && match.sysWindow === match.flow.length;
+// 시스템을 바꿀 수 없으면 이유, 바꿀 수 있으면 ''
+function systemChangeProblem(sys) {
+  if (!canSquadAct()) return '공이 죽어 있을 때만 바꿀 수 있어요';
+  if (!sysWindowOpen()) return '시스템은 작전타임이나 선수 교체를 한 쉬는 시간에만 바꿀 수 있어요';
+  return systemProblem(sys, game.our, match.rot.our);
+}
+function changeSystem(sys) {
+  if (!SYSTEMS[sys] || sys === match.system.our) return '';
+  const err = systemChangeProblem(sys);
+  if (err) { ui.hint('⚠ ' + err); ui.squad(); return err; }
+  match.system.our = sys;
+  news('our', `📋 공격 시스템을 ${sys}(으)로 바꿨어요`);
+  return afterSquad('');
 }
 function setSquadOpt(k, on) {
   game.squadOpt[k] = on;

@@ -373,9 +373,12 @@ const RULES = {
   planReceive(receivers, landing, pres, opts, rand = Math.random) {
     const T = opts.flight;
     // 수비 인지 범위에 공이 들어오는 선수는 모두 움직임 (아무도 없으면 가장 가까운 선수)
-    let involved = receivers.map((r, i) => i).filter((i) => dist(receivers[i], landing) <= this.receiveRanges(receivers[i]).aware);
+    //  opts.skip = 리시브하지 않는 선수 번호들 (서브가 맞자마자 토스 자리로 뛰어가는 세터)
+    const skip = opts.skip || [];
+    const can = receivers.map((r, i) => i).filter((i) => !skip.includes(i));
+    let involved = can.filter((i) => dist(receivers[i], landing) <= this.receiveRanges(receivers[i]).aware);
     if (!involved.length) {
-      involved = [receivers.map((r, i) => ({ i, d: dist(r, landing) })).sort((a, b) => a.d - b.d)[0].i];
+      involved = [can.map((i) => ({ i, d: dist(receivers[i], landing) })).sort((a, b) => a.d - b.d)[0].i];
     }
     const movers = involved.map((i) => this.simulateMover(i, receivers[i], landing, pres ? pres[i] : null, T, rand, opts.firstGuess));
     const tracks = {}, wfs = {};

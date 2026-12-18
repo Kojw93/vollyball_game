@@ -162,6 +162,7 @@ document.getElementById('lineupPanel').addEventListener('change', (ev) => {
   const el = ev.target;
   if (el.dataset.lu) setDraft(+el.dataset.lu, +el.value);
   else if (el.dataset.lulib) setDraftLibero(el.value === '' ? null : +el.value);
+  else if (el.dataset.lusys) setDraftSystem(el.value);
 });
 document.getElementById('lineupPanel').addEventListener('click', (ev) => {
   if (ev.target.closest('[data-ludef]')) draftDefault();
@@ -170,6 +171,7 @@ document.getElementById('squadBox').addEventListener('change', (ev) => {
   const el = ev.target;
   if (el.dataset.sub != null && el.value !== '') doSub(+el.dataset.sub, +el.value);
   else if (el.dataset.opt) setSquadOpt(el.dataset.opt, el.checked);
+  else if (el.dataset.sys) changeSystem(el.value);
 });
 document.getElementById('squadBox').addEventListener('click', (ev) => {
   const b = ev.target.closest('button');

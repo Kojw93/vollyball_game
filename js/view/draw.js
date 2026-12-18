@@ -118,6 +118,8 @@ function draw() {
   const rt = inRally() ? rallyT() : 0;
   const rangeMark = inRally() ? activeMarks(rt).find((m) => m.type === 'range') : null;
 
+  drawSetterRun(oppServing);
+
   // 우리 선수
   game.our.forEach((p, i) => {
     const pos = ourPos(i);
@@ -358,6 +360,27 @@ function drawPredictions() {
   ctx.fillStyle = POST_COLOR;
   circle(plan.post.c0.x, plan.post.c0.y, 0.09, true);
   if (game.phase !== 'flight') label(plan.thinksIn ? '낙하 예측 (인)' : '낙하 예측 (아웃)', c.x, c.y + c.r + 0.3, POST_COLOR);
+}
+
+// 서브 전: 리시브하는 팀의 세터가 서브가 맞자마자 뛰어갈 길 (점선 화살표, js/core/formation.js)
+function drawSetterRun(oppServing) {
+  if (inRally() || !game.form) return;
+  const ours = oppServing;
+  if (!ours && !['aim', 'announce', 'toss'].includes(game.phase)) return;
+  const f = game.form[ours ? 'our' : 'opp'];
+  if (!f || f.runner == null) return;
+  const from = ours ? ourPos(f.runner) : receiverPos(f.runner);
+  const to = flip(ours ? 'our' : 'opp', RALLY_RULES.SETTER_SPOT);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 210, 63, 0.9)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([scale * 0.15, scale * 0.12]);
+  line(from.x, from.y, to.x, to.y);
+  ctx.setLineDash([]);
+  circle(to.x, to.y, 0.22, false);
+  ctx.fillStyle = 'rgba(255, 210, 63, 0.9)';
+  circle(to.x, to.y, 0.07, true);
+  ctx.restore();
 }
 
 function line(x1, y1, x2, y2) {
