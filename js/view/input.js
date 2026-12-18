@@ -113,17 +113,8 @@ showRecvEl.addEventListener('change', () => {
   save('vb_showrecv_v1', display.showRecv);
 });
 
-// ---------- 팀 고르기 ----------
-document.getElementById('teamBox').addEventListener('change', (ev) => {
-  const el = ev.target;
-  if (!el.dataset.team) return;
-  const started = match.setNo > 1 || match.score.our + match.score.opp > 0;
-  if (started && !confirm('팀을 바꾸면 지금 경기가 사라지고 1세트 0:0부터 새로 시작해요. 바꿀까요?')) { renderTeams(); return; }
-  if (teamLocked()) { alert('리그에서는 팀을 리그가 정해요. 처음 화면에서 연습 경기를 고르면 팀을 마음대로 골라요.'); renderTeams(); return; }
-  if (!chooseTeam(el.dataset.team, el.value)) ui.hint('⚠ 서브·랠리 중에는 팀을 못 바꿔요');
-  renderTeams();
-  el.blur();
-});
+// ---------- 연습 경기: 팀 다시 고르기 (시작 화면의 팀 고르기 화면으로, js/view/start.js) ----------
+document.getElementById('pickTeams').addEventListener('click', () => goStartPage('teams'));
 
 // ---------- 감독 모드 / 선수 모드 바꾸기 ----------
 const playSelectEl = document.getElementById('playSelect');

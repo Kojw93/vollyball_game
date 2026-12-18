@@ -351,6 +351,7 @@ button.small.danger { color: var(--bad); border-color: var(--bad); }
 .gate-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 button.small.go { color: #1b1300; background: var(--accent); border-color: var(--accent); font-weight: 700; }
 .slot-card.off { opacity: 0.5; }
+body:not([data-mode="practice"]) .practice-only { display: none; }
 
 /* 선수 능력 카드: 마우스를 올리거나 폰에서 꾹 누르면 (js/view/hover.js) */
 #court { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }

@@ -33,7 +33,6 @@
     <button data-tab="league" data-modes="league">🗓️<span>리그</span></button>
     <button data-tab="game" class="on">🏐<span>경기</span></button>
     <button data-tab="squad">👥<span>선수단</span><i class="badge" hidden></i></button>
-    <button data-tab="team" data-modes="practice">🏆<span>팀</span></button>
     <button data-tab="serve">🎯<span>서브</span></button>
     <button data-tab="rec">📊<span>기록</span></button>
     <button data-tab="stat">⚙️<span>능력치</span></button>
@@ -85,6 +84,7 @@
           <button id="resetSet" class="link">세트 처음부터</button>
           <button id="resetMatch" class="link">경기 처음부터</button>
           <button id="openRecords" class="link">📊 경기 기록</button>
+          <button id="pickTeams" class="link practice-only">🏆 팀 다시 고르기</button>
         </div>
       </div>
       <details id="layers">
@@ -111,12 +111,6 @@
       </section>
     </div>
 
-    <div class="tab-page" data-page="team" hidden>
-      <section id="teams" class="panel">
-        <h2>팀 고르기 (V-리그 여자부 2026-27)</h2>
-        <div id="teamBox"></div>
-      </section>
-    </div>
 
     <div class="tab-page" data-page="serve" hidden>
       <section id="skillTree" class="panel">
@@ -194,7 +188,7 @@
         <h3>메뉴</h3>
         <ol>
           <li>게임을 열면 <b>시작 화면</b>이 따로 나와요. <b>새 게임</b> → 🗓️ 리그 / 🏐 연습 경기 중 하나를 고르면 빈 세이브 슬롯에서 새로 시작해요 (빈 슬롯이 없으면 덮어쓸 슬롯을 골라요). <b>이어하기</b> → 저장 슬롯을 골라 계속해요. 슬롯 지우기도 이어하기 화면에서 해요. 시작 화면으로 돌아가려면 위쪽 메뉴의 <b>🏠 처음</b>을 눌러요.</li>
-          <li><b>연습 경기</b> 메뉴: <b>경기</b>(코트·점수) · <b>선수단</b>(교체·리베로·체력·작전타임) · <b>팀</b>(두 팀을 마음대로 고르기) · <b>서브</b>(스킬 트리·기록) · <b>기록</b>(이번 경기·지난 경기) · <b>능력치</b> · <b>도움말</b>. 연습 경기는 리그 기록에 안 들어가요.</li>
+          <li><b>연습 경기</b> 메뉴: <b>경기</b>(코트·점수) · <b>선수단</b>(교체·리베로·체력·작전타임) · <b>서브</b>(스킬 트리·기록) · <b>기록</b>(이번 경기·지난 경기) · <b>능력치</b> · <b>도움말</b>. 우리 팀·상대 팀은 새 게임 → 연습 경기에서 나오는 <b>팀 고르기 화면</b>에서 정해요. 경기 화면 아래 <b>🏆 팀 다시 고르기</b>로 같은 화면을 다시 열 수 있어요. 연습 경기는 리그 기록에 안 들어가요.</li>
           <li><b>리그</b> 메뉴: <b>리그</b>(우리 팀 고르기 또는 CPU끼리, 순위표·일정·경기별 기록) · <b>경기</b>(우리 리그 경기) · <b>선수단</b> · <b>서브</b> · <b>기록</b>(이번 경기·지난 경기·시즌) · <b>능력치</b> · <b>도움말</b>. 팀은 리그가 정해요. 지금 할 우리 경기가 없으면 경기 메뉴에 안내와 <b>경기 시작</b> 버튼이 나와요.</li>
           <li>리베로를 꼭 빼야 할 때는 경기 화면에도 알림이 뜨고, 선수단 메뉴에 빨간 점이 생겨요.</li>
           <li>코트에 보일 원·범위는 경기 화면 아래 <b>코트에 보일 것</b>을 열어서 골라요. 거기서 <b>세트마다 코트 바꾸기</b>를 켜면 실제처럼 세트마다(5세트는 8점에) 우리 팀이 위·아래로 바뀌어요 (화면만 바뀌고 계산은 같아요).</li>
@@ -220,7 +214,7 @@
         </ol>
         <h3>선수단 (선발 · 교체 · 리베로 · 체력 · 작전타임)</h3>
         <ol>
-          <li><b>팀 고르기</b>에서 우리 팀과 상대 팀을 V-리그 여자부 7개 팀(2026-27 시즌 실제 선수 명단) 중에서 골라요. 팀을 바꾸면 경기는 1세트 0:0부터 새로 해요.</li>
+          <li>연습 경기는 <b>팀 고르기 화면</b>에서 우리 팀과 상대 팀을 V-리그 여자부 7개 팀(2026-27 시즌 실제 선수 명단) 중에서 골라요. 팀을 바꾸면 경기는 1세트 0:0부터 새로 해요.</li>
           <li>실제 팀 선수의 <b>능력치와 키는 아직 임시값</b>이에요. 같은 포지션이면 모두 똑같아요 (나중에 정해요).</li>
           <li>실제 팀은 <b>선수단 전체</b>(팀마다 18~24명)를 다 쓸 수 있어요.</li>
           <li><b>세트마다 시작 전에 선발 6명과 리베로</b>를 골라요. 앞줄 4·3·2, 뒷줄 5·6·1번 자리이고, 1번 자리 선수가 먼저 서브해요.</li>

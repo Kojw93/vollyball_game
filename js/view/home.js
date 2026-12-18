@@ -2,7 +2,7 @@
 //  게임 화면의 모드 (리그 / 연습 경기)
 //  - 게임 화면(index.html) 쪽이에요. 시작 화면은 따로 된 페이지(start.html, js/view/start.js)예요.
 //  - 시작 화면에서 고른 쪽(리그 / 연습 경기)의 메뉴만 보여요.
-//    연습 경기: 처음 · 경기 · 선수단 · 팀 · 서브 · 기록 · 능력치 · 도움말
+//    연습 경기: 처음 · 경기 · 선수단 · 서브 · 기록 · 능력치 · 도움말 (팀은 시작 화면의 팀 고르기 화면에서)
 //    리그:     처음 · 리그 · 경기 · 선수단 · 서브 · 기록 · 능력치 · 도움말
 //    (메뉴 버튼의 data-modes 로 정해요. 없으면 둘 다에 보여요)
 //  - 리그에서 지금 할 우리 경기가 없으면 경기 메뉴에 코트 대신 안내(leagueGate)를 보여줘요.
@@ -74,10 +74,11 @@ document.getElementById('leagueGate').addEventListener('click', (e) => {
 });
 
 // 🏠 처음: 시작 화면 페이지로 (저장은 랠리가 끝날 때마다 돼 있어요)
-function goStartPage() {
+//  view = 'teams' 면 시작 화면에서 바로 연습 경기 팀 고르기 화면을 열어요
+function goStartPage(view) {
   const busy = (typeof leagueRun !== 'undefined' && leagueRun.on) || game.autoPlay || !canChangeMode();
   if (busy && currentTab !== 'home' && document.body.dataset.mode
     && !confirm('지금 진행 중인 랠리·자동 진행·리그 계산은 멈춰요. 마지막으로 끝난 점수까지는 저장돼 있어요. 시작 화면으로 갈까요?')) return;
   clearPlayFlag();
-  location.href = 'start.html';
+  location.href = view ? `start.html#${view}` : 'start.html';
 }

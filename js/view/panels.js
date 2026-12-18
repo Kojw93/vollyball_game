@@ -111,7 +111,7 @@ const setLine = () => {
 };
 // 리그 경기면 점수판에 몇 라운드 경기인지
 function leagueLine() {
-  if (!inLeagueCtx()) return '<p class="sb-league practice">연습 경기 · 두 팀을 마음대로 골라요 (팀 메뉴) · 리그 기록에 안 들어가요</p>';
+  if (!inLeagueCtx()) return '<p class="sb-league practice">연습 경기 · 리그 기록에 안 들어가요</p>';
   const p = leaguePending();
   if (!p) {
     if (match.leagueDone) return '<p class="sb-league">🗓️ 리그 경기 끝 (결과가 리그에 들어갔어요)</p>';
