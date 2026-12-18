@@ -337,7 +337,7 @@ function placeOverlays() {
 function defRow(full) {
   const ds = match.defSys.our;
   return `<div class="ov-row"><span class="ov-lab">🛡 수비 대형</span>${DEF_SYSTEM_IDS.map((id) =>
-    `<button class="pick${ds === id ? ' on' : ''}" data-def="${id}" title="${escapeHtml(DEF_SYSTEMS[id].desc)}">${DEF_SYSTEMS[id].label}</button>`).join('')}</div>` +
+    `<button class="pick${ds === id ? ' on' : ''}" data-def="${id}">${DEF_SYSTEMS[id].label}</button>`).join('')}</div>` +
     (full ? `<p class="note">${escapeHtml(DEF_SYSTEMS[ds].desc)}</p>` : '');
 }
 
