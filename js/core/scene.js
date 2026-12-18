@@ -10,7 +10,10 @@
 function ourPos(i) {
   if (inRally()) return tlPos(game.shot.tl, 'our:' + i, rallyT());
   if (game.phase === 'oppServe') return game.ourRecv[i]; // 상대 서브를 받을 자리
-  return i === game.serverIdx ? SERVER_SPOT : game.ourDef[i];
+  // 우리 서브가 날아가는 동안: 베이스 자리로 스위치 (js/core/game.js ourSwitchPos)
+  const sh = game.shot;
+  if ((game.phase === 'flight' || game.phase === 'receive') && sh && sh.hitAt != null && !sh.oppServe) return ourSwitchPos(i, now() - sh.hitAt);
+  return i === game.serverIdx ? SERVER_SPOT : game.ourStand[i];
 }
 
 // 리시버 위치 (서브가 날아오는 동안 미리 계산해 둔 움직임을 그대로 보여줌)
@@ -20,7 +23,7 @@ function receiverPos(i) {
   const plan = shot && shot.rec && shot.rec.plan;
   const tr = plan && plan.tracks[i];
   if (inRally()) return { ...base, ...tlPos(shot.tl, 'opp:' + i, rallyT()) };
-  if (game.phase === 'oppServe') return { ...base, ...(i === match.rot.opp[0] ? OPP_SERVE_SPOT : game.oppDef[i]) };
+  if (game.phase === 'oppServe') return { ...base, ...(i === match.rot.opp[0] ? OPP_SERVE_SPOT : game.oppStand[i]) };
   if (!tr) return base;
   const k = Math.min(tr.length - 1, Math.floor((now() - game.phaseStart) / plan.dt));
   if (game.phase === 'flight') return { ...base, ...tr[k] };

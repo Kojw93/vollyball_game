@@ -50,6 +50,9 @@ const TOSS_RULES = {
   FAIL_PER_ACC: 0.001, // 정확도 100에서 1 모자랄 때마다 실패 확률 +0.1%
   CONTACT_H: 2.4,    // 세터가 공을 만지는 높이(m)
   SET_H: 3.0,        // 공격수 자리에 도착할 때 공 높이(m)
+  // 토스 방향을 앞·뒤로 보는 범위(도). 파이프(앞쪽 뒷줄)·백어택(뒤쪽 뒷줄)처럼 조금 비스듬히 뒤로 가는 토스도
+  //  앞토스·백토스로 봐요 (12/18 사용자: 백어택은 백토스, 파이프는 앞토스). 이보다 더 옆이면 사이드 토스
+  TOSS_CONE: 65,
   // 양쪽 사이드 공격수 자리 (상대 코트, 네트 = y 9). 상대 팀 입장에서 왼쪽 = 화면 오른쪽
   SPOTS: {
     left:  { x: 8.2, y: 8.0, label: '레프트' },
@@ -68,16 +71,18 @@ const TOSS_RULES = {
   rightOf(f) { return { x: -f.y, y: f.x }; },
 
   // 몸 방향 f 기준으로 벡터 v 가 어느 쪽인지: front / left / right / back
-  sideOf(f, v) {
+  //  cone = 앞·뒤로 보는 범위(도). 몸 방향(공이 어디 있는지)은 45도, 토스 방향은 TOSS_CONE
+  sideOf(f, v, cone = 45) {
     const r = this.rightOf(f);
     const a = Math.atan2(v.x * r.x + v.y * r.y, v.x * f.x + v.y * f.y) * 180 / Math.PI;
-    if (Math.abs(a) <= 45) return 'front';
-    if (Math.abs(a) >= 135) return 'back';
+    if (Math.abs(a) <= cone) return 'front';
+    if (Math.abs(a) >= 180 - cone) return 'back';
     return a > 0 ? 'right' : 'left';
   },
 
   // 선수가 이 토스를 가지고 있는지 (언더핸드는 모두 가지고 있음)
-  owns(p, id) { return id === 'under' || !!(p.tosses && p.tosses[id]); },
+  // 세터는 토스 기술을 전부 가지고 있어요 (12/18 사용자 결정. 레벨은 정해진 것, 없으면 1)
+  owns(p, id) { return id === 'under' || !!(p.setter || p.pos === 'S') || !!(p.tosses && p.tosses[id]); },
   level(p, id) { return (p.tosses && p.tosses[id]) || 1; },
 
   // 이 토스의 정확도 (0~100)
@@ -98,7 +103,8 @@ const TOSS_RULES = {
   //  cands = 토스 보낼 곳 후보 [{ key, spot:{x,y}, flight, pen, label }] (앞에 있는 것부터 시도).
   //          없으면 예전처럼 레프트/라이트 반반. false 면 공에 닿는지만 계산하고 토스는 안 정함 (나중에 aim)
   plan(setter, start, ball, T, rand = Math.random, cands) {
-    const speed = RULES.moveSpeed(setter);
+    // 두 번째 공을 쫓을 때는 옆걸음(RULES.moveSpeed)이 아니라 전력으로 뛰어요 (서브 리시브 때 세터가 토스 자리로 뛰는 속도, 12/18)
+    const speed = typeof FORMATION_RULES !== 'undefined' ? FORMATION_RULES.runSpeed(setter) : RULES.moveSpeed(setter);
     const R = this;
     const d = dist(start, ball);
     const dir = d > 1e-6 ? { x: (ball.x - start.x) / d, y: (ball.y - start.y) / d } : { x: 0, y: 0 };
@@ -108,8 +114,10 @@ const TOSS_RULES = {
     const gap = d - moved; // 공까지 남은 거리
     const out = { start, end, dir, speed, go: R.REACTION, moveEnd: R.REACTION + moved / speed, ball, gap };
 
-    // 몸 방향: 네트 기준 오른쪽 (여유가 있으면 공 밑으로 들어가서 오른쪽으로 돌림)
-    const f = R.rightOf(R.netFacing);
+    // 몸 방향: 실제 세터처럼 레프트(4번 자리) 쪽을 봐요 → 프론트 토스 = 레프트, 백토스 = 라이트·이동 공격
+    //  (12/18 고침: 예전 임시값은 반대쪽을 봐서 레프트로 갈 때 늘 백토스였어요)
+    const r = R.rightOf(R.netFacing);
+    const f = { x: -r.x, y: -r.y };
     out.facing = f;
     out.relaxed = arrive + R.SETTLE <= T;
     out.rush = !out.relaxed;
@@ -125,6 +133,9 @@ const TOSS_RULES = {
     return R.aim(out, setter, cands, rand);
   },
 
+  // 리베로가 3m 라인 앞(팀 기준 y > 6)에서 토스하는지
+  liberoFront(p, ball) { return typeof isLibero === 'function' && isLibero(p) && ball.y > (typeof PLAY_RULES !== 'undefined' ? PLAY_RULES.BACK_LINE : 6); },
+
   // 정해진 곳으로 토스 (plan 으로 공에 닿는 걸 확인한 뒤)
   //  후보마다 몸 기준 방향 → 그쪽으로 보낼 수 있는 토스. 일반 토스가 있으면 그중 랜덤, 없으면 어려운 토스 중 랜덤.
   //  그 후보로 칠 수 있는 토스가 하나도 없으면 다음 후보로.
@@ -135,12 +146,20 @@ const TOSS_RULES = {
     let choice = null, cand = null;
     for (const c of cands) {
       const s = c.spot;
-      const dirSide = R.sideOf(f, { x: s.x - ball.x, y: s.y - ball.y });
+      const dirSide = R.sideOf(f, { x: s.x - ball.x, y: s.y - ball.y }, R.TOSS_CONE);
       const need = dirSide === 'left' || dirSide === 'right' ? 'side' : dirSide;
       const pick = (ids, hard) => ids.filter((id) => R.owns(setter, id) && TOSSES[id].dirs.includes(need))
         .map((id) => ({ id, hard, need }));
       const normal = pick(q.normal, false), hard = pick(q.hard, true);
-      const list = normal.length ? normal : hard;
+      // 일반 토스가 있으면 그중 언더핸드가 아닌 것 우선 (세터는 손으로 올리는 토스를 써요), 없으면 어려운 토스
+      const hands = normal.filter((o) => o.id !== 'under');
+      let list = hands.length ? hands : normal.length ? normal : hard;
+      // 리베로 규칙: 3m 라인 앞에서 손(오버핸드)으로 토스하면 그 공은 네트 위에서 공격할 수 없어요.
+      //  그래서 리베로는 3m 라인 앞에서는 언더핸드(팔)로만 올려요. (3m 라인 뒤에서는 손으로 올려도 돼요)
+      if (R.liberoFront(setter, ball)) {
+        list = normal.concat(hard).filter((o) => o.id === 'under');
+        if (list.length) out.liberoBump = true;
+      }
       if (list.length) { choice = list[Math.floor(rand() * list.length)]; cand = c; break; }
     }
     if (!choice) { out.reached = false; out.noToss = true; return out; } // (언더핸드가 있어서 거의 안 생김)

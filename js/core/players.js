@@ -41,7 +41,7 @@ function benchPlayer(num, name, pos, d = 0, extra = {}) {
     height: b.height, wingspan: b.wingspan, jump: b.jump,
     skill, step, reflex, agility, predict, comm, toss: t(b.toss), spike: t(b.spike), block: t(b.block),
     ...serve, sp: 0, stamina: STAMINA_MAX,
-    ...(pos === 'S' ? { setter: true, tosses: { under: 3, front: 3, back: 2, side: 1, jumpFront: 1 } } : { tosses: { under: 1 } }),
+    ...(pos === 'S' ? { setter: true, tosses: { under: 3, front: 3, back: 2, side: 1, jumpFront: 1, jumpBack: 1, oneHand: 1 } } : { tosses: { under: 1 } }),
     ...(pos === 'L' ? { libero: true } : {}),
     ...extra,
   };
