@@ -111,7 +111,7 @@ const setLine = () => {
 };
 // 리그 경기면 점수판에 몇 라운드 경기인지
 function leagueLine() {
-  if (!inLeagueCtx()) return '<p class="sb-league practice">연습 경기 · 두 팀을 마음대로 골라요 (팀 메뉴) · 리그 기록에 안 들어가요</p>';
+  if (!inLeagueCtx()) return '<p class="sb-league practice">연습 경기 · 리그 기록에 안 들어가요</p>';
   const p = leaguePending();
   if (!p) {
     if (match.leagueDone) return '<p class="sb-league">🗓️ 리그 경기 끝 (결과가 리그에 들어갔어요)</p>';
@@ -505,6 +505,7 @@ function renderTeams() {
 //  화면에만 관계있어서 계산 쪽(game)이 아니라 여기서 기억해요
 //  시작 화면(start.html)에서 연습 경기 / 리그를 고르면 그쪽 메뉴만 보여요 (appMode, js/view/home.js)
 let currentTab = 'game';
+let tabBack = []; // 지나온 메뉴 (← 뒤로 버튼, js/view/home.js goBack)
 let appMode = 'practice'; // 'practice' = 연습 경기, 'league' = 리그 (js/view/home.js startGamePage 가 정해요)
 const MODE_HOME_TAB = { practice: 'game', league: 'league' }; // 들어가면 처음 보이는 메뉴
 // 지금 볼 수 있는 메뉴인지 (메뉴 버튼의 data-modes 에 없는 쪽이면 못 봐요)
@@ -513,9 +514,10 @@ function tabAllowed(name) {
   const b = document.querySelector(`#tabs [data-tab="${name}"]`);
   return !b || !b.dataset.modes || b.dataset.modes.split(' ').includes(appMode);
 }
-function showTab(name) {
+function showTab(name, back = false) {
   if (name === 'home') { goStartPage(); return; } // 🏠 처음 = 시작 화면 페이지로 (js/view/home.js)
   if (!tabAllowed(name)) name = MODE_HOME_TAB[appMode];
+  if (!back && name !== currentTab) tabBack.push(currentTab); // 뒤로 가면 여기로 돌아와요
   if (currentTab === 'game' && name !== 'game' && typeof leagueEndOpen !== 'undefined') leagueEndOpen = false; // 끝난 리그 경기 화면을 떠나요
   currentTab = name;
   document.querySelectorAll('.tab-page').forEach((el) => { el.hidden = el.dataset.page !== name; });
