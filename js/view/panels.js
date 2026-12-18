@@ -737,17 +737,17 @@ function renderSpeed() {
   document.getElementById('speedLabel').textContent = clock.speed + '×';
 }
 
-// 코트 위 알림: CPU 가 한 교체·작전타임 (몇 초 뒤 사라져요, 누르면 바로 닫혀요)
-const SQUAD_TOAST_SEC = 5;
-let squadToastTimer = null;
+// 코트 위 알림: CPU 가 한 교체·작전타임. 누를 때까지 떠 있어요
+//  닫기 전에 새 알림이 오면 아래에 이어 붙여요 (안 읽은 알림이 사라지지 않게)
 function showSquadNews(items) {
   const el = document.getElementById('squadToast');
   if (!el) return;
-  el.innerHTML = items.map((n) => `<p><i class="team-dot ${n.team}"></i> <b>${escapeHtml(TEAM_NAME[n.team])}</b> ${escapeHtml(n.text)}</p>`).join('');
+  const list = el.querySelector('.st-list');
+  const lines = items.map((n) => `<p><i class="team-dot ${n.team}"></i> <b>${escapeHtml(TEAM_NAME[n.team])}</b> ${escapeHtml(n.text)}</p>`).join('');
+  if (!el.hidden && list) list.insertAdjacentHTML('beforeend', lines);
+  else el.innerHTML = `<div class="st-list">${lines}</div><small class="st-close">눌러서 닫기 ✕</small>`;
   el.hidden = false;
   el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); // 새 알림마다 다시 튀어나오게
-  clearTimeout(squadToastTimer);
-  squadToastTimer = setTimeout(() => { el.hidden = true; }, SQUAD_TOAST_SEC * 1000);
 }
 document.getElementById('squadToast')?.addEventListener('click', (e) => { e.currentTarget.hidden = true; });
 

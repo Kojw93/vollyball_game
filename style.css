@@ -454,5 +454,7 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 }
 #squadToast[hidden] { display: none; }
 #squadToast p { margin: 2px 0; }
+#squadToast .st-list { max-height: 160px; overflow-y: auto; }
+#squadToast .st-close { display: block; text-align: right; color: var(--muted); font-size: 11px; margin-top: 2px; }
 #squadToast.pop { animation: toastPop 0.25s ease-out; }
 @keyframes toastPop { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
