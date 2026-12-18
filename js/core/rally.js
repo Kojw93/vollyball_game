@@ -159,6 +159,19 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     teams[team].players.forEach((r, i) => tlMove(tl, key(team, i), t, teams[team].def[i], RULES.moveSpeed(r)));
   }
 
+  // 공을 받은 팀의 공격수들이 각자 기본 공격 자리의 도움닫기 자리로 감 (js/core/attacks.js PLAY_RULES.homePlay)
+  //  앞줄 아웃사이드 → 레프트 오픈, 앞줄 아포짓 → 라이트 오픈, 앞줄 미들 → 속공, 뒷줄 아웃사이드 → 파이프, 뒷줄 아포짓 → 백어택
+  //  토스하는 선수·공격하는 선수·리베로는 빼요. 역할을 모르면(경기장에 세터가 없음) 아무도 안 움직여요.
+  function toApproach(team, t, skip) {
+    const { players, roles, front } = teams[team];
+    if (!roles) return;
+    players.forEach((r, i) => {
+      if (skip.includes(i) || isLibero(r)) return;
+      const id = PLAY_RULES.homePlay(roles[i], front.includes(i));
+      if (id) tlMove(tl, key(team, i), t, flip(team, PLAYS[id].approach), PLAY_RULES.APPROACH_SPEED);
+    });
+  }
+
   // 공이 team 코트로 들어옴 → 수비(디그) / 리시브
   //  b = { t0, from:{x,y,h}, land:{x,y}, dur, arc, power, kind('serve'|'spike'|'tip'|'free'|'soft'|'over'), delays }
   //  서브일 때만: path(공 모양), pres(서브 전 예측 범위), descent, recv(타이밍·회전·볼 변화 등 리시브 판정 값)
@@ -362,6 +375,10 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       ai = P.map((r, i) => ({ i, d: dist(flip(A, pos(A, i, tSet)), st.target) }))
         .filter((o) => o.i !== st.index && !isLibero(P[o.i])).sort((a, b) => a.d - b.d)[0].i;
     }
+    // 나머지 공격수들도 공을 받자마자 자기 공격 자리(도움닫기 자리)로 가요 (12/18 사용자 지적)
+    //  예: 리시브 대형에서 왼쪽에 서 있던 아포짓은 오른쪽(라이트 오픈 자리)으로 가요.
+    //  토스가 안 와도 공격할 준비를 해야 상대 블로커가 누가 때릴지 몰라요.
+    toApproach(A, t, [st.index, set.index, chase && chase.index, ai]);
     if (play) mark({ type: 'text', t0: tSet - 0.1, t1: tHit, follow: key(A, ai), dy: 1.0, box: true, text: play.name, color: '#7fd3ff' });
     const a = ATTACK_RULES.plan(P[ai], flip(A, pos(A, ai, tSet)), st, rand, play);
     // 후위 규칙: 뒷줄 선수는 3m 라인 앞(네트 앞)에서 네트보다 높은 공을 공격할 수 없어요 → 넘기기만
