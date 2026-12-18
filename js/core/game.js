@@ -87,6 +87,7 @@ const game = {
   auto: null,           // 감독 모드: 선수가 알아서 친 타이밍 { timing, e }
   announce: null,       // 선수 자율: 선수가 고른 서브 글자
   pending: null,        // 상대 서브: 곧 넣을 서브 (js/core/match.js)
+  oppWait: false,       // 상대 서브 전: 우리 감독이 리시브 후 공격 · 수비 대형을 고르는 중 ("서브 받기"를 기다려요)
   autoNext: load('vb_autonext_v1', false), // 결과를 잠깐 보여준 뒤 다음 랠리로 자동 진행
   autoPlay: null,       // 자동 진행 중이면 { scope, fast, ... } (아래 "자동 진행")
 };
@@ -209,6 +210,7 @@ function onAction() {
   if (clock.paused) return; // 일시정지 중에는 경기가 진행되지 않아요
   if (game.autoPlay) return; // 자동 진행 중에는 결정을 대신 해요
   if (game.phase === 'lineup') { confirmLineup(); return; }
+  if (game.phase === 'oppServe') { oppReady(); return; } // 상대 서브 전 고르기 끝
   if (isCoach()) {
     if (game.phase === 'aim' && game.order.step === 5) beginCoachServe();
     else if (game.phase === 'result') goNext();
@@ -749,6 +751,7 @@ function resetRally() {
 
 function nextServe() {
   game.blocked = false;
+  game.oppWait = false;
   resetRally();
   if (!match.lineupDone) { startLineup(); return; } // 세트 시작 전: 선발 고르기
   game.target = null;
@@ -790,7 +793,9 @@ function update() {
   if (game.autoPlay) autoTick(); // 자동 진행: 우리 차례 결정을 대신 해요
   const t = now() - game.phaseStart;
   if (game.phase === 'oppServe') {
-    if (t >= MATCH_RULES.OPP_ANNOUNCE) runOppServe(); // 상대 서브: 누가 무슨 서브를 하는지 보여준 뒤 서브
+    if (game.oppWait) { // 우리 감독이 고르는 중 (js/core/match.js startOppServe)
+      if (game.autoPlay || (game.autoNext && t >= MATCH_RULES.AUTO_NEXT)) oppReady();
+    } else if (t >= MATCH_RULES.OPP_ANNOUNCE) runOppServe(); // 상대 서브: 누가 무슨 서브를 하는지 보여준 뒤 서브
   } else if (game.phase === 'result') {
     if (game.autoNext && !match.over && !game.blocked && game.shot && t >= MATCH_RULES.AUTO_NEXT) goNext();
   } else if (game.phase === 'announce') {
@@ -953,7 +958,7 @@ function loadGameState() {
   if (!(game.serverIdx >= 0 && game.serverIdx < 6)) game.serverIdx = 0;
   lastBox = load('vb_lastbox_v1', null);
   Object.assign(game, { draft: null, pres: null, serveId: null, profile: null, mem: {}, panic: {}, history: [],
-    target: null, shot: null, auto: null, announce: null, pending: null, phase: 'aim' });
+    target: null, shot: null, auto: null, announce: null, pending: null, oppWait: false, phase: 'aim' });
   placeOpp();
   refreshProfile();
   ui.settings(); ui.tree(); ui.squad(); ui.teams(); ui.league();
