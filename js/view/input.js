@@ -20,6 +20,20 @@ canvas.addEventListener('pointerdown', (ev) => {
 });
 
 btn.addEventListener('click', onAction);
+// 일시정지 · 느리게 · 빠르게 (코트 오른쪽 위 버튼, 키보드 P [ ])
+document.getElementById('speedBox').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-speed]');
+  if (!b) return;
+  if (b.dataset.speed === 'pause') togglePause();
+  else stepSpeed(b.dataset.speed === 'fast' ? 1 : -1);
+  b.blur();
+});
+document.addEventListener('keydown', (ev) => {
+  if (currentTab !== 'game' || ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT') return;
+  if (ev.code === 'KeyP') togglePause();
+  else if (ev.code === 'BracketLeft') stepSpeed(-1);
+  else if (ev.code === 'BracketRight') stepSpeed(1);
+});
 document.addEventListener('keydown', (ev) => {
   if (ev.code === 'Space' || ev.code === 'Enter') {
     if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT' || ev.target === btn) return;

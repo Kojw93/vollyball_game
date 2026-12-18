@@ -628,6 +628,18 @@ function renderAutoPlay() {
   document.getElementById('actionBtn').hidden = !!ap;
 }
 
+// ---------- 일시정지 · 경기 속도 (코트 오른쪽 위) ----------
+function renderSpeed() {
+  const box = document.getElementById('speedBox');
+  box.classList.toggle('paused', clock.paused);
+  const pb = box.querySelector('[data-speed="pause"]');
+  pb.textContent = clock.paused ? '▶' : '⏸';
+  pb.title = clock.paused ? '계속 (P)' : '일시정지 (P)';
+  box.querySelector('[data-speed="slow"]').disabled = clock.speed <= SPEEDS[0];
+  box.querySelector('[data-speed="fast"]').disabled = clock.speed >= SPEEDS[SPEEDS.length - 1];
+  document.getElementById('speedLabel').textContent = clock.speed + '×';
+}
+
 // ---------- 계산 코드의 알림(ui)에 연결 ----------
 Object.assign(ui, {
   hint: setHint,
@@ -645,6 +657,7 @@ Object.assign(ui, {
   teams: renderTeams,
   squad: () => { renderSquad(); if (currentTab === 'stat') renderSettings(); },
   autoPlay: renderAutoPlay,
+  speed: renderSpeed,
   league: () => { if (currentTab === 'league') renderLeague(); renderTeams(); if (typeof renderGate === 'function') renderGate(); },
   goLeague: () => showTab('league'),
 });

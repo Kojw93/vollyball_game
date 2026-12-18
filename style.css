@@ -397,3 +397,17 @@ button.small.go { color: #1b1300; background: var(--accent); border-color: var(-
 #hoverCard .hc-txt { flex: 1; font-size: 11px; }
 #hoverCard .hc-txt small { color: var(--muted); }
 #hoverCard .hc-sub { margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.12); color: var(--muted); font-size: 11px; }
+
+/* 일시정지 · 경기 속도: 코트 오른쪽 위 (js/view/panels.js renderSpeed) */
+#speedBox {
+  position: absolute; top: 6px; right: 6px; z-index: 3;
+  display: flex; align-items: center; gap: 3px;
+  background: rgba(10,18,32,0.7); border-radius: 8px; padding: 3px;
+}
+#speedBox button {
+  font-size: 15px; line-height: 1; min-width: 30px; height: 28px; padding: 0 4px;
+  border-radius: 6px; border: 1px solid #2d4262; background: var(--panel); color: var(--text, #fff); cursor: pointer;
+}
+#speedBox button:disabled { opacity: 0.35; cursor: default; }
+#speedBox.paused [data-speed="pause"] { background: var(--accent); color: #111; border-color: var(--accent); }
+#speedLabel { min-width: 34px; text-align: center; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }

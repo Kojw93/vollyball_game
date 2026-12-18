@@ -159,6 +159,14 @@ function draw() {
   drawAnnounce(); // 선수 자율: 고른 서브 글자
   drawOppAnnounce(); // 상대 서브: 누가 무슨 서브
   if (game.autoPlay && game.autoPlay.fast) drawFastCover(W, H); // 결과만 보기: 코트를 가리고 점수만
+  if (clock.paused) drawPaused(W, H);
+}
+
+// 일시정지: 코트를 살짝 어둡게 하고 가운데 글자
+function drawPaused(W, H) {
+  ctx.fillStyle = 'rgba(10,16,28,0.35)';
+  ctx.fillRect(0, 0, W, H);
+  boxLabel('⏸ 일시정지 · ▶ 를 누르면 계속', 4.5, 9, '#fff'); // 코트 가운데 (미터)
 }
 
 // 결과만 보기로 넘기는 중: 코트를 어둡게 가리고 지금 점수
