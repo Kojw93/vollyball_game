@@ -232,9 +232,12 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 /* ---------- 선수단 (선발 · 교체 · 리베로 · 체력) ---------- */
 #lineupPanel { background: rgba(255,255,255,0.04); border: 1px solid var(--accent); border-radius: 8px; padding: 8px; margin: 6px 0; }
 #lineupPanel h3 { margin: 0 0 4px; font-size: 14px; }
-.lu-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; }
+.lu-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
 .lu-cell { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
 .lu-cell select, .lu-lib select { font-size: 12px; max-width: 100%; }
+.lu-cell select { width: 100%; min-width: 0; } /* 폰에서 3칸이 화면 밖으로 안 나가게 */
+.lu-cell { justify-content: space-between; }
+@media (max-width: 480px) { .lu-cell select { padding: 4px 2px; font-size: 11px; } }
 .lu-lib { font-size: 12px; margin-right: 8px; }
 .lu-err { color: #ff7a7a; font-size: 12px; margin: 4px 0 0; }
 .pos { display: inline-block; min-width: 22px; padding: 0 3px; border-radius: 4px; font-size: 10px; font-weight: 700; text-align: center; color: #0b1526; background: #9fb4cc; }
@@ -379,7 +382,7 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 
 /* 일시정지 · 경기 속도: 코트 오른쪽 위 (js/view/panels.js renderSpeed) */
 #speedBox {
-  position: absolute; top: 6px; right: 6px; z-index: 3;
+  position: absolute; top: 6px; right: 6px; z-index: 1; /* 아래 버튼 칸(#controls, z-index 2)이 코트를 덮을 때는 그 밑으로 */
   display: flex; align-items: center; gap: 3px;
   background: rgba(10,18,32,0.7); border-radius: 8px; padding: 3px;
 }
