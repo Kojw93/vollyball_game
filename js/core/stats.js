@@ -7,7 +7,7 @@
 //    리시브 정확 = # (KOVO: 세터 자리 1m 안), 실패 = = 범실과 / 넘어감 (KOVO: 2단으로 연결 못 함), 나머지는 시도만
 //    리시브 효율 = (정확 − 실패) ÷ 시도 × 100 (KOVO와 같은 식)
 //    공격: 성공 = 그 공격으로 득점, 범실 = 아웃 등 그 공격으로 실점, 차단 = 상대 블로킹 득점
-//    공격 종류: 지금은 모두 오픈, 뒷줄 선수가 때리면 후위 (시간차·이동·속공·퀵오픈은 칸만 있어요)
+//    공격 종류: 공격 유형(js/core/attacks.js PLAYS)의 type, 뒷줄 선수가 때리면 후위
 //    디그 = 상대 공격(스파이크·팁·블록 맞고 넘어온 공)에 닿은 것만 시도, 받아 올리면 성공
 //    세트 = 토스. 성공 = 그 토스로 공격 득점 (어시스트)
 //    블로킹 득점·유효블로킹은 공격 지점에 가장 가까운 블로커 한 명에게 줘요
@@ -96,7 +96,7 @@ function recordRally(shot) {
     } else if (e.k === 'dig') { L.digA++; if (e.ok) L.dig++; }
     else if (e.k === 'set') { L.setA++; if (e.ok) L.set++; if (e.err) L.setE++; }
     else if (e.k === 'atk') {
-      const ty = L.t[e.back ? 'back' : 'open'];
+      const ty = L.t[e.back ? 'back' : e.ty && L.t[e.ty] ? e.ty : 'open'];
       L.atk++; ty.a++;
       if (e.res === 'kill') { L.kill++; ty.k++; }
       if (e.res === 'err') L.atkE++;

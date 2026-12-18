@@ -412,8 +412,8 @@ function startRally(shot, g, cp) {
   tl.tracks['our:' + sv].push({ t: 0.3 + dist(SERVER_SPOT, game.ourDef[sv]) / RULES.moveSpeed(server()), ...game.ourDef[sv] });
 
   const teams = {
-    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner },
-    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner },
+    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles },
+    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, order: match.atkOrder && match.atkOrder.our },
   };
   tl.acts = [{ team: 'opp', i: shot.rec.receiverIndex, kind: 'receive' }]; // 선수 동작 기록 (js/core/rally.js act)
   const rb = rallyBuilder(teams, tl);
@@ -697,6 +697,19 @@ function changeSystem(sys) {
   match.system.our = sys;
   news('our', `📋 공격 시스템을 ${sys}(으)로 바꿨어요`);
   return afterSquad('');
+}
+// 서브 리시브 후 공격 지시 (감독). id = js/core/attacks.js PLAYS 의 id, null = 선수 자율. 바꿀 때까지 유지
+function setAtkOrder(id) {
+  if (id && !PLAYS[id]) return;
+  match.atkOrder.our = id || null;
+  saveMatch();
+  ui.coach();
+}
+// 화면용: 지금 로테이션에서 고를 수 있는 공격 유형 (why = 못 고르는 이유)
+function atkOrderChoices() {
+  const f = game.form && game.form.our;
+  const ctx = { players: game.our, roles: f ? f.roles : null, front: frontRow(match.rot.our), tosser: f ? f.runner : null };
+  return PLAY_ORDER.map((id) => ({ id, name: PLAYS[id].name, why: PLAY_RULES.rotationProblem(id, ctx) }));
 }
 function setSquadOpt(k, on) {
   game.squadOpt[k] = on;

@@ -188,6 +188,8 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 .pick-grid { display: grid; gap: 6px; margin-bottom: 6px; }
 .pick-grid.three { grid-template-columns: repeat(3, 1fr); }
 .pick-grid.two { grid-template-columns: repeat(2, 1fr); }
+.pick-grid.four { grid-template-columns: repeat(4, 1fr); }
+#atkPanel { margin-bottom: 6px; }
 
 /* 결과 상자: 모든 줄이 같은 글자 크기, 길면 줄바꿈 + 상자 안에서 스크롤 */
 #resultBox {

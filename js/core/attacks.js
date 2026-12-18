@@ -57,16 +57,20 @@ const ATTACK_RULES = {
 
   // 공격 전체 계획
   //  p: 공격수, from: 공격수가 서 있는 곳, set: 토스 계획 (tosses.js 의 plan 결과)
-  plan(p, from, set, rand = Math.random) {
-    const hit = { x: set.land.x, y: Math.min(set.land.y, RULES.NET_Y - 0.3) };
+  //  play = 공격 유형 (PLAYS 의 하나, 없으면 오픈처럼)
+  plan(p, from, set, rand = Math.random, play = null) {
+    const back = play && play.row === 'back';
+    const hit = { x: set.land.x, y: Math.min(set.land.y, back ? PLAY_RULES.BACK_LINE + 0.4 : RULES.NET_Y - 0.3) };
     const out = { from, hit, run: dist(from, hit) / this.RUN_SPEED };
-    if (set.fail || dist(hit, TOSS_RULES.SPOTS[set.side]) > this.REACH) { out.none = true; return out; }
+    if (set.fail || dist(hit, set.target) > this.REACH) { out.none = true; return out; }
     const id = this.pick(rand);
     const a = ATTACKS[id];
+    // 어느 쪽에서 때리는지: 4번 쪽(레프트) / 2번 쪽(라이트). 가운데 공격은 반반
+    const side = set.target.x > 5 ? 'left' : set.target.x < 3.5 ? 'right' : rand() < 0.5 ? 'left' : 'right';
     out.id = id;
-    out.target = this.aimFor(id, set.side);
+    out.target = this.aimFor(id, side);
     out.radius = this.radius(p, id);
-    out.chance = this.chance(p, id, set.err);
+    out.chance = Math.max(this.MIN, this.chance(p, id, set.err) - (play ? play.diff : 0));
     out.success = rand() < out.chance;
     if (out.success) {
       out.land = randomInCircle(out.target, out.radius, rand);
@@ -90,4 +94,100 @@ RULES.isInOurs = function (p) {
   return p.x >= -BALL && p.x <= this.COURT_W + BALL && p.y >= this.NET_Y && p.y <= this.COURT_L + BALL;
 };
 
-if (typeof module !== 'undefined') module.exports = { ATTACKS, ATTACK_ORDER, ATTACK_RULES };
+// =====================================================================
+//  공격 유형 (세터가 어디로, 얼마나 빠르게 올리고, 누가 때리는지) — 12/18 추가
+//  - 위의 ATTACKS(크로스·스트레이트…)는 "어디로 때리는지", PLAYS 는 "어떤 공격을 하는지"예요.
+//  - 좌표는 팀 기준 (y 9 = 네트, y 6 = 3m 라인, x 가 작은 쪽 = 그 팀의 오른쪽 = 2번 자리 쪽)
+//  - role = 때리는 선수의 역할 (js/core/formation.js 의 ROLE_NAMES: OH 아웃사이드, MB 미들, OPP 아포짓)
+//    row = front 앞줄 / back 뒷줄 (뒷줄은 3m 라인 뒤에서 뛰어야 해요)
+//  - spot = 토스가 가는 곳, approach = 공격수가 도움닫기를 시작하는 곳
+//  - flight = 토스가 날아가는 시간(초). 짧을수록 빠른 공격 → 상대 블로커가 늦게 도착해요
+//  - tossPen = 토스 정확도에서 빼는 값, diff = 공격 성공 확률에서 빼는 값 (빠를수록 어려움)
+//  - fake = 시간차: 미들이 속공처럼 뛰는 척 → 상대 가운데 블로커가 먼저 떠서 블록에 못 들어가요
+//  - weight = 선수 자율일 때 세터가 고르는 비율
+//  - type = KOVO 기록의 공격 종류 (js/core/stats.js)
+//  - X 공격처럼 두 명이 엇갈리는 조합은 아직 없어요.
+//  숫자는 전부 임시값이에요 (사용자 확인 전 Claude 추측).
+// =====================================================================
+const PLAYS = {
+  openL: { name: '레프트 오픈', type: 'open',  role: 'OH',  row: 'front', spot: { x: 8.2, y: 8.0 }, approach: { x: 8.7, y: 5.6 }, flight: 1.3,  tossPen: 0,  diff: 0,    weight: 30 },
+  openR: { name: '라이트 오픈', type: 'open',  role: 'OPP', row: 'front', spot: { x: 0.8, y: 8.0 }, approach: { x: 0.3, y: 5.6 }, flight: 1.3,  tossPen: 0,  diff: 0,    weight: 15 },
+  qopen: { name: '퀵오픈',     type: 'qopen', role: 'OH',  row: 'front', spot: { x: 8.0, y: 8.3 }, approach: { x: 8.6, y: 6.0 }, flight: 0.8,  tossPen: 6,  diff: 0.04, weight: 12 },
+  quick: { name: '속공',       type: 'quick', role: 'MB',  row: 'front', spot: { x: 4.0, y: 8.4 }, approach: { x: 4.4, y: 6.6 }, flight: 0.45, tossPen: 10, diff: 0.06, weight: 18 },
+  slide: { name: '이동 공격',   type: 'move',  role: 'MB',  row: 'front', spot: { x: 1.4, y: 8.4 }, approach: { x: 3.8, y: 6.8 }, flight: 0.75, tossPen: 10, diff: 0.06, weight: 6 },
+  time:  { name: '시간차',     type: 'time',  role: 'MB',  row: 'front', spot: { x: 4.4, y: 8.3 }, approach: { x: 4.6, y: 6.5 }, flight: 0.65, tossPen: 8,  diff: 0.05, weight: 7, fake: true },
+  pipe:  { name: '파이프',     type: 'back',  role: 'OH',  row: 'back',  spot: { x: 4.5, y: 6.3 }, approach: { x: 4.5, y: 3.4 }, flight: 0.95, tossPen: 6,  diff: 0.06, weight: 7 },
+  backR: { name: '백어택',     type: 'back',  role: 'OPP', row: 'back',  spot: { x: 1.6, y: 6.3 }, approach: { x: 1.4, y: 3.4 }, flight: 1.1,  tossPen: 4,  diff: 0.06, weight: 5 },
+};
+const PLAY_ORDER = ['openL', 'openR', 'qopen', 'quick', 'slide', 'time', 'pipe', 'backR'];
+
+const PLAY_RULES = {
+  // 리시브(디그) 등급별로 할 수 있는 공격 유형. 리시브가 나쁘면 빠른 공격을 못 해요
+  PASS_OK: {
+    '#': PLAY_ORDER,
+    '+': PLAY_ORDER.filter((id) => id !== 'slide'),
+    '!': ['openL', 'openR', 'pipe', 'backR'],
+    '-': ['openL', 'openR'],
+  },
+  OPEN_ONLY: ['openL', 'openR'], // 세터가 아닌 선수가 토스할 때
+  BACK_LINE: 6.0,                // 3m 라인 (팀 기준 y)
+  APPROACH_SPEED: 5,             // 도움닫기 자리로 가는 속도(m/초)
+
+  // 이 공격을 때릴 선수 (slot). 없으면 null
+  //  t: { players, roles(slot 순서 역할 또는 null), front(앞줄 slot들), tosser(토스하는 slot), pos(slot→팀 기준 좌표) }
+  attacker(id, t) {
+    const pl = PLAYS[id];
+    const ok = (i) => i !== t.tosser && !isLibero(t.players[i]) && (pl.row === 'front') === t.front.includes(i);
+    const idx = t.players.map((_, i) => i).filter(ok);
+    if (t.roles) return idx.find((i) => (t.roles[i] || '').startsWith(pl.role)) ?? null;
+    // 세터가 없어서 역할을 모르면: 오픈만, 그 줄에서 토스 자리에 가장 가까운 선수
+    if (pl.type !== 'open' || !idx.length) return null;
+    return t.pos ? idx.slice().sort((a, b) => dist(t.pos(a), pl.spot) - dist(t.pos(b), pl.spot))[0] : idx[0];
+  },
+
+  // 할 수 있는 공격이 하나도 없을 때 (역할 선수가 토스했거나 못 감): 앞줄의 가까운 선수가 높은 공(오픈). 아무도 없으면 null
+  emergency(t) {
+    let best = null;
+    for (const id of this.OPEN_ONLY) {
+      t.players.forEach((p, i) => {
+        if (i === t.tosser || isLibero(p) || !t.front.includes(i)) return; // 뒷줄은 네트 앞에서 못 때려요
+        const d = t.pos ? dist(t.pos(i), PLAYS[id].spot) : 0;
+        if (!best || d < best.d) best = { id, i, d };
+      });
+    }
+    return best;
+  },
+
+  // 지금 할 수 있는 공격 유형들: [{ id, i(공격수 slot) }]
+  //  grade = 리시브·디그 등급, bySetter = 정해진 세터가 토스하는지, time = 공격수가 도움닫기 자리까지 갈 수 있는 시간(초)
+  available(t, grade, bySetter, time) {
+    let ids = this.PASS_OK[grade] || this.OPEN_ONLY;
+    if (!bySetter) ids = ids.filter((id) => this.OPEN_ONLY.includes(id));
+    const out = [];
+    for (const id of ids) {
+      const i = this.attacker(id, t);
+      if (i == null) continue;
+      if (time != null && t.pos && dist(t.pos(i), PLAYS[id].approach) / this.APPROACH_SPEED > time) continue; // 도움닫기 자리까지 못 감
+      out.push({ id, i });
+    }
+    return out;
+  },
+
+  // 선수 자율: 할 수 있는 것 중에서 비율대로 랜덤
+  pick(list, rand = Math.random) {
+    const total = list.reduce((s, o) => s + PLAYS[o.id].weight, 0);
+    let r = rand() * total;
+    for (const o of list) { r -= PLAYS[o.id].weight; if (r < 0) return o; }
+    return list[0];
+  },
+
+  // 이 로테이션에서 감독이 고를 수 있는지 (화면용). 안 되면 이유
+  rotationProblem(id, t) {
+    const pl = PLAYS[id];
+    if (this.attacker(id, t) != null) return '';
+    const role = { OH: '아웃사이드 히터가', MB: '미들 블로커가', OPP: '아포짓이' }[pl.role];
+    return `${pl.row === 'front' ? '앞줄' : '뒷줄'}에 ${role} 없어요`;
+  },
+};
+
+if (typeof module !== 'undefined') module.exports = { ATTACKS, ATTACK_ORDER, ATTACK_RULES, PLAYS, PLAY_ORDER, PLAY_RULES };
