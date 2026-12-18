@@ -50,6 +50,9 @@ const TOSS_RULES = {
   FAIL_PER_ACC: 0.001, // 정확도 100에서 1 모자랄 때마다 실패 확률 +0.1%
   CONTACT_H: 2.4,    // 세터가 공을 만지는 높이(m)
   SET_H: 3.0,        // 공격수 자리에 도착할 때 공 높이(m)
+  // 토스 방향을 앞·뒤로 보는 범위(도). 파이프(앞쪽 뒷줄)·백어택(뒤쪽 뒷줄)처럼 조금 비스듬히 뒤로 가는 토스도
+  //  앞토스·백토스로 봐요 (12/18 사용자: 백어택은 백토스, 파이프는 앞토스). 이보다 더 옆이면 사이드 토스
+  TOSS_CONE: 65,
   // 양쪽 사이드 공격수 자리 (상대 코트, 네트 = y 9). 상대 팀 입장에서 왼쪽 = 화면 오른쪽
   SPOTS: {
     left:  { x: 8.2, y: 8.0, label: '레프트' },
@@ -68,11 +71,12 @@ const TOSS_RULES = {
   rightOf(f) { return { x: -f.y, y: f.x }; },
 
   // 몸 방향 f 기준으로 벡터 v 가 어느 쪽인지: front / left / right / back
-  sideOf(f, v) {
+  //  cone = 앞·뒤로 보는 범위(도). 몸 방향(공이 어디 있는지)은 45도, 토스 방향은 TOSS_CONE
+  sideOf(f, v, cone = 45) {
     const r = this.rightOf(f);
     const a = Math.atan2(v.x * r.x + v.y * r.y, v.x * f.x + v.y * f.y) * 180 / Math.PI;
-    if (Math.abs(a) <= 45) return 'front';
-    if (Math.abs(a) >= 135) return 'back';
+    if (Math.abs(a) <= cone) return 'front';
+    if (Math.abs(a) >= 180 - cone) return 'back';
     return a > 0 ? 'right' : 'left';
   },
 
@@ -138,7 +142,7 @@ const TOSS_RULES = {
     let choice = null, cand = null;
     for (const c of cands) {
       const s = c.spot;
-      const dirSide = R.sideOf(f, { x: s.x - ball.x, y: s.y - ball.y });
+      const dirSide = R.sideOf(f, { x: s.x - ball.x, y: s.y - ball.y }, R.TOSS_CONE);
       const need = dirSide === 'left' || dirSide === 'right' ? 'side' : dirSide;
       const pick = (ids, hard) => ids.filter((id) => R.owns(setter, id) && TOSSES[id].dirs.includes(need))
         .map((id) => ({ id, hard, need }));
