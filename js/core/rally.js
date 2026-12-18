@@ -190,7 +190,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const notes = plan.notes.filter((n) => !/몸쪽에서 기본/.test(n));
     if (plan.miscomm) {
       const tag = { collide: '💢 충돌', push: '🙅 미룸', barely: '😰 간신히' }[plan.miscomm.type];
-      plan.involved.forEach((i) => mark({ type: 'tag', key: key(D, i), t0: tC - 0.3, t1: tC + 0.9, text: tag }));
+      (plan.miscomm.who || plan.involved).forEach((i) => mark({ type: 'tag', key: key(D, i), t0: tC - 0.3, t1: tC + 0.9, text: tag }));
     }
 
     if (!plan.touched) {
