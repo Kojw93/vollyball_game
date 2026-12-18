@@ -3,31 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>배구 서브 게임</title>
+  <title>배구 감독</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <h1>🏐 서브 &amp; 리시브</h1>
+    <h1 id="modeTitle">🏐 배구 감독</h1>
     <div class="head-picks">
       <button id="slotBtn" class="small" title="세이브 슬롯">💾 슬롯 1</button>
-      <label class="server-pick">모드
+      <label class="server-pick play-only">모드
         <select id="playSelect">
           <option value="coach">감독 모드</option>
           <option value="player">선수 모드</option>
         </select>
       </label>
-      <label class="server-pick">서버
+      <label class="server-pick play-only">서버
         <select id="serverSelect" disabled></select>
       </label>
     </div>
   </header>
 
-  <nav id="tabs">
+  <!-- 메뉴는 처음 화면에서 고른 것(연습 경기 / 리그)에 따라 달라요 (data-modes, js/view/home.js) -->
+  <nav id="tabs" hidden>
+    <button data-tab="home">🏠<span>처음</span></button>
+    <button data-tab="league" data-modes="league">🗓️<span>리그</span></button>
     <button data-tab="game" class="on">🏐<span>경기</span></button>
     <button data-tab="squad">👥<span>선수단</span><i class="badge" hidden></i></button>
-    <button data-tab="team">🏆<span>팀</span></button>
-    <button data-tab="league">🗓️<span>리그</span></button>
+    <button data-tab="team" data-modes="practice">🏆<span>팀</span></button>
     <button data-tab="serve">🎯<span>서브</span></button>
     <button data-tab="rec">📊<span>기록</span></button>
     <button data-tab="stat">⚙️<span>능력치</span></button>
@@ -35,16 +37,26 @@
   </nav>
 
   <main>
-    <!-- 화면은 메뉴(탭)마다 나눠요. 한 번에 한 페이지만 보여요 (js/view/input.js showTab) -->
-    <div class="tab-page" data-page="game">
-      <div id="ctxPick" class="ctx-pick">
-        <button class="small" data-ctx="practice">🏐 연습 경기</button>
-        <button class="small" data-ctx="league">🗓️ 리그 경기</button>
-      </div>
+    <!-- 화면은 메뉴(탭)마다 나눠요. 한 번에 한 페이지만 보여요 (js/view/panels.js showTab) -->
+    <!-- 처음 화면: 리그를 할지 연습 경기를 할지 골라요 (js/view/home.js) -->
+    <div class="tab-page" data-page="home">
+      <div id="homeBody"></div>
+    </div>
+
+    <div class="tab-page" data-page="game" hidden>
+      <!-- 리그에서 지금 할 우리 경기가 없을 때 코트 대신 보여요 -->
+      <div id="leagueGate" class="panel" hidden></div>
       <div id="scoreBoard"></div>
       <div id="stage">
         <div id="courtWrap">
           <canvas id="court"></canvas>
+          <!-- 일시정지 · 경기 속도 (js/view/panels.js renderSpeed) -->
+          <div id="speedBox">
+            <button data-speed="pause" title="일시정지 (P)">⏸</button>
+            <button data-speed="slow" title="느리게 ([)">🐢</button>
+            <span id="speedLabel">1×</span>
+            <button data-speed="fast" title="빠르게 (])">🐇</button>
+          </div>
           <div id="resultBox" hidden></div>
         </div>
       </div>
@@ -129,7 +141,7 @@
     <!-- 세이브 슬롯 (위쪽 💾 버튼으로 열어요) -->
     <div class="tab-page" data-page="save" hidden>
       <section id="slots" class="panel">
-        <h2>💾 세이브 슬롯</h2>
+        <h2 id="slotTitle">💾 세이브 슬롯</h2>
         <div id="slotBody"></div>
       </section>
     </div>
@@ -147,7 +159,7 @@
         <div class="rec-pick">
           <button class="small" data-recview="now">이번 경기</button>
           <button class="small" data-recview="last">지난 경기</button>
-          <button class="small" data-recview="season">시즌</button>
+          <button class="small" data-recview="season" data-modes="league">시즌</button>
         </div>
         <div id="recBody"></div>
         <details class="rec-help">
@@ -190,12 +202,13 @@
         <h2>하는 방법</h2>
         <h3>메뉴</h3>
         <ol>
-          <li>위쪽 메뉴로 화면을 바꿔요: <b>경기</b>(코트·점수) · <b>선수단</b>(교체·리베로·체력·작전타임) · <b>팀</b>(팀 고르기) · <b>리그</b>(정규리그: 우리 팀을 고르거나 CPU끼리. 순위표·일정·경기별 기록. 우리 경기는 경기 메뉴에서 하고, 리그 경기 중에는 팀을 못 바꿔요) · <b>서브</b>(스킬 트리·기록) · <b>기록</b>(선수별 KOVO식 기록: 이번 경기·지난 경기·시즌) · <b>능력치</b>(선수 능력치 바꾸기) · <b>도움말</b>.</li>
+          <li>처음 화면에서 <b>🗓️ 리그</b> 또는 <b>🏐 연습 경기</b>를 고르고, 그다음 <b>세이브 슬롯</b>을 골라 들어가요. 슬롯 하나에는 리그나 연습 경기 중 <b>하나만</b> 저장돼요. 빈 슬롯을 고르면 거기서 새로 시작해요. 처음 화면으로 돌아가려면 위쪽 메뉴의 <b>🏠 처음</b>을 눌러요.</li>
+          <li><b>연습 경기</b> 메뉴: <b>경기</b>(코트·점수) · <b>선수단</b>(교체·리베로·체력·작전타임) · <b>팀</b>(두 팀을 마음대로 고르기) · <b>서브</b>(스킬 트리·기록) · <b>기록</b>(이번 경기·지난 경기) · <b>능력치</b> · <b>도움말</b>. 연습 경기는 리그 기록에 안 들어가요.</li>
+          <li><b>리그</b> 메뉴: <b>리그</b>(우리 팀 고르기 또는 CPU끼리, 순위표·일정·경기별 기록) · <b>경기</b>(우리 리그 경기) · <b>선수단</b> · <b>서브</b> · <b>기록</b>(이번 경기·지난 경기·시즌) · <b>능력치</b> · <b>도움말</b>. 팀은 리그가 정해요. 지금 할 우리 경기가 없으면 경기 메뉴에 안내와 <b>경기 시작</b> 버튼이 나와요.</li>
           <li>리베로를 꼭 빼야 할 때는 경기 화면에도 알림이 뜨고, 선수단 메뉴에 빨간 점이 생겨요.</li>
           <li>코트에 보일 원·범위는 경기 화면 아래 <b>코트에 보일 것</b>을 열어서 골라요. 거기서 <b>세트마다 코트 바꾸기</b>를 켜면 실제처럼 세트마다(5세트는 8점에) 우리 팀이 위·아래로 바뀌어요 (화면만 바뀌고 계산은 같아요).</li>
-          <li>경기 메뉴 위쪽 <b>🏐 연습 경기 / 🗓️ 리그 경기</b>: 두 경기는 따로 저장돼요. 연습 경기는 팀 메뉴에서 두 팀을 언제든 골라 할 수 있고 리그 기록에 안 들어가요. 리그 경기는 리그가 팀을 정하고, 바꿔도 하던 연습 경기는 그대로 남아 있어요.</li>
           <li><b>봄배구</b>(포스트시즌, 2026-27 여자부 규칙): 정규리그가 끝나면 1위는 챔피언결정전 직행. 3·4위가 승점 3점 차 이내면 준플레이오프 단판(3위 홈), 아니면 3위가 플레이오프로 바로. 플레이오프는 2위와 3판 2선승(2위 홈 1·3차전), 챔피언결정전은 1위와 5판 3선승(1위 홈 1·2·5차전). 봄배구 결과는 순위표·시즌 기록에 안 들어가요.</li>
-          <li>맨 위 <b>💾 슬롯</b> 버튼: <b>세이브 슬롯 3개</b>. 팀·선수단·경기 점수·리그 시즌·기록·감독 설정은 슬롯마다 따로 저장돼요 (화면 설정은 같이 써요). 다른 슬롯을 불러오면 페이지를 다시 열어서 그 슬롯으로 시작해요. 슬롯이 생기기 전에 하던 게임은 슬롯 1에 들어 있어요.</li>
+          <li>맨 위 <b>💾 슬롯</b> 버튼: <b>세이브 슬롯 3개</b>를 모두 보여줘요. 슬롯마다 리그 또는 연습 경기 하나가 저장돼요 (팀·선수단·경기 점수·리그 시즌·기록·감독 설정). 화면 설정은 모든 슬롯이 같이 써요. 다른 슬롯을 고르면 페이지를 다시 열어서 그 슬롯으로 들어가요. 예전에 한 슬롯에 리그와 연습 경기가 같이 있었다면, 리그는 그 슬롯에 남고 연습 경기는 빈 슬롯으로 옮겨졌어요 (빈 슬롯이 없으면 연습 경기는 지워졌어요).</li>
         </ol>
         <h3>경기 (세트 · 점수 · 로테이션)</h3>
         <ol>
@@ -204,6 +217,8 @@
           <li>1세트와 5세트는 동전 던지기로 먼저 서브할 팀을 정해요. 2~4세트는 지난 세트에 먼저 리시브한 팀이 먼저 서브해요. 세트마다 로테이션은 처음 자리로 돌아가요.</li>
           <li>서브권이 있는 팀이 이기면 같은 선수가 한 번 더 서브해요.</li>
           <li>서브를 받은 팀이 이기면 <b>사이드아웃</b>: 서브권을 가져오고 시계 방향으로 한 칸 <b>로테이션</b>해요. 새로 1번 자리에 온 선수가 서브해요.</li>
+          <li>코트 오른쪽 위 버튼: <b>⏸ 일시정지</b>(다시 누르면 ▶ 계속), <b>🐢 느리게</b> / <b>🐇 빠르게</b> (0.25× ~ 3×). 키보드는 <b>P</b> = 일시정지, <b>[</b> = 느리게, <b>]</b> = 빠르게. 일시정지 중에는 경기가 진행되지 않지만 선수 능력 카드는 볼 수 있어요. 속도는 서브·랠리·결과 화면·자동 진행에 모두 적용되고, 모든 슬롯이 같이 써요.</li>
+          <li>코트의 선수에 <b>마우스를 올리면</b>(폰은 <b>꾹 누르면</b>) 능력 카드가 떠요. <b>우리 서브 차례</b>에는 우리 선수 = ⚔️ 공격 능력(서브·공격), 상대 선수 = 🛡️ 수비 능력(리시브·블로킹). <b>상대 서브 차례</b>(우리가 리시브)에는 반대로 보여요. 이번 경기 기록도 같이 나와요. 폰 카드는 아무 곳이나 한 번 누르면 닫혀요.</li>
           <li>선수 옆 작은 숫자가 <b>로테이션 자리</b>예요 (팀이 네트를 보는 기준으로 앞줄 4·3·2, 뒷줄 5·6·1). 앞줄 2·3·4번 자리 선수가 블록을 해요.</li>
           <li>우리 서브는 지금까지처럼 감독 모드(선수 자율·감독 지시) 또는 선수 모드로 넣어요. 서버는 로테이션으로 정해져서 위 <b>서버</b> 칸은 보여주기만 해요.</li>
           <li>상대 서브는 상대 선수가 알아서 넣어요 (선수 자율과 같은 규칙). 우리 팀이 리시브 → 토스 → 공격으로 이어가요.</li>
@@ -290,8 +305,10 @@
   <script src="js/view/draw.js"></script>
   <script src="js/view/panels.js"></script>
   <script src="js/view/input.js"></script>
+  <script src="js/view/hover.js"></script>
   <script src="js/view/league.js"></script>
   <script src="js/view/slots.js"></script>
+  <script src="js/view/home.js"></script>
   <!-- 시작 -->
   <script src="js/main.js"></script>
 </body>
