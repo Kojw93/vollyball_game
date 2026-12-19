@@ -50,7 +50,9 @@ main { max-width: 520px; margin: 0 auto; padding: 0 16px 40px; }
   justify-content: center;
 }
 #courtWrap { position: relative; height: 100%; }
+#court3d { position: absolute; left: 0; top: 0; pointer-events: none; border-radius: 10px; display: none; }
 #court {
+  position: relative; /* 3D 캔버스(#court3d) 위에 겹쳐요 */
   height: 100%;
   max-width: 100%;
   touch-action: none;

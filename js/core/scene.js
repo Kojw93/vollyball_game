@@ -223,13 +223,13 @@ function overlapCells() {
 //  "지금 이 선수가 무슨 동작을 하는지"만 계산해요. 어떤 그림으로 보일지는 js/view/sprites.js 가 정해요.
 //  돌려주는 값: null(특별한 동작 없음: 기본 자세나 달리기) 또는
 //   { kind, q, side, serve }
-//    kind = receive(언더 리시브·디그) over(오버핸드 리시브) overJump(점프 오버핸드) dive(몸 던지기) set(토스) setJump(점프 토스)
+//    kind = receive(언더 리시브) dig(디그) over(오버핸드 리시브) overJump(점프 오버핸드) dive(몸 던지기) set(토스) setJump(점프 토스)
 //           spike(스파이크) tip(팁) block(블록) serve(서브 때림) serveHold(서브 전 공 들고) serveToss(공 띄우기) fall(넘어짐)
 //           cheer(득점 기쁨) sad(실점)
 //    q = 기준 순간(공에 닿는 순간·뛰는 순간)에서 지난 시간(초). 기준 순간 전이면 음수. serveToss 는 0~1 (공을 얼마나 띄웠는지)
 //    side = 공이 몸의 어느 쪽에 있었는지 (코트 x 차이, 몸 던지는 방향), serve = 서브 종류
 const POSE_WIN = {
-  receive: [-0.4, 0.35], over: [-0.35, 0.3], overJump: [-0.45, 0.4], dive: [-0.35, 1.1],
+  receive: [-0.4, 0.35], dig: [-0.4, 0.35], over: [-0.35, 0.3], overJump: [-0.45, 0.4], dive: [-0.35, 1.1],
   set: [-0.4, 0.3], setJump: [-0.45, 0.4], spike: [-0.75, 0.45], tip: [-0.75, 0.45],
   block: [-0.45, 0.5], serve: [-0.05, 0.45], fall: [0, 1.6],
 };

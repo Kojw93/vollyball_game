@@ -16,10 +16,15 @@ const VIEW = { x0: -2.2, x1: 11.2, y0: -3, y1: 21.4 };
 
 // ---------- 시점 (카메라) ----------
 //  top  = 위에서 내려다보는 탑뷰 (원래 화면). 선수·공 높이는 화면 위쪽으로 VZ 만큼 올려서 보여요
+//  VZ = 높이 방향 크기. 게임처럼 선수가 잘 보이게 실제 비율보다 크게 그려요 (선수·공 높이·네트가 같이 커져서 서로 맞아요)
 //  tilt = 비스듬한 시점 (훕랜드처럼 아래쪽 팀 뒤 높은 곳에서 비스듬히 내려다봄). 먼 쪽 코트가 조금 작아 보여요
+//         선수(도트 그림)는 카메라 쪽을 향해 세워서 붙여요
+//  3d   = 진짜 3D (js/view/view3d.js, Three.js). 처음 고를 때 3D 파일을 불러와요. 선수는 코드로 만든 단순한 3D 모델
+//  DIST·HEIGHT = 카메라가 아래쪽 엔드라인 뒤 몇 m, 높이 몇 m 에 있는지 (코트 가운데를 봐요)
 const CAMS = {
-  top: { label: '탑뷰', VZ: 0.7 },
-  tilt: { label: '비스듬히', VZ: 1.2, DIST: 10, HEIGHT: 30 }, // 카메라: 아래쪽 엔드라인 뒤 DIST m, 높이 HEIGHT m
+  top: { label: '탑뷰', VZ: 1.0 },
+  tilt: { label: '비스듬히', VZ: 1.7, DIST: 10, HEIGHT: 30 },
+  '3d': { label: '3D', VZ: 1.5, DIST: 10, HEIGHT: 20 },
 };
 const CAM_IDS = Object.keys(CAMS);
 
@@ -31,14 +36,35 @@ const display = {
   flip: load('vb_flip_v1', false), // 세트마다 코트 바꾸기 (켜면 실제처럼 우리 팀이 위·아래로 바뀌어요)
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
 };
-const tiltOn = () => display.cam === 'tilt';
+const tiltOn = () => display.cam !== 'top';     // 원근(멀리 있는 게 작게) 시점인지: 비스듬히 · 3D
+const real3d = () => display.cam === '3d';      // 높이도 진짜 3D 로 계산하는지
+const is3d = () => real3d() && typeof view3d !== 'undefined' && view3d.ready; // 3D 그림이 준비됐는지
 // 시점 바꾸기 (코트 오른쪽 위 🎥 버튼, 키보드 V)
 function setCam(id) {
   if (!CAMS[id]) return;
   display.cam = id;
   save('vb_cam_v1', id);
+  if (id === '3d') load3d();
   resize();
 }
+// 3D 파일(Three.js 약 0.5MB)은 3D 시점을 처음 고를 때만 불러와요. 준비되기 전에는 비스듬한 그림으로 보여요
+let load3dState = null;
+function load3d() {
+  if (load3dState) return;
+  load3dState = 'loading';
+  const add = (src, next) => {
+    const el = document.createElement('script');
+    el.src = src;
+    el.onload = next;
+    el.onerror = () => { load3dState = 'error'; };
+    document.body.appendChild(el);
+  };
+  add('js/lib/three.min.js', () => add('js/view/view3d.js', () => {
+    load3dState = 'done';
+    if (typeof view3d !== 'undefined' && view3d.init()) resize();
+  }));
+}
+if (display.cam === '3d') setTimeout(load3d, 0);
 function nextCam() { setCam(CAM_IDS[(CAM_IDS.indexOf(display.cam) + 1) % CAM_IDS.length]); }
 
 // 지금 코트가 바뀌어 있는지 (우리 팀이 위쪽): 2·4세트, 5세트는 한 팀이 8점을 내면 바꿔요
@@ -57,14 +83,16 @@ const ctx = canvas.getContext('2d');
 let scale = 20, dpr = 1; // scale = 1m 가 몇 픽셀인지 (비스듬한 시점은 코트 가운데 기준)
 const tilt = { F: 1, ox: 0, oy: 0 }; // 비스듬한 시점: 화면 맞추기 값
 
-// 비스듬한 시점: 바닥의 한 점(m, 돌린 뒤) → 카메라 기준 (u, v, 거리)
-function tiltRaw(x, y) {
-  const C = CAMS.tilt;
-  const phi = Math.atan2(C.HEIGHT, 9 + C.DIST);
+// 원근 시점: 한 점(m, 돌린 뒤, hw = 높이 m) → 카메라 기준 (u, v, 거리)
+//  카메라는 (4.5, 18 + DIST) 위 HEIGHT m 에서 코트 가운데 바닥을 내려다봐요
+function camPitch(C = CAMS[display.cam]) { return Math.atan2(C.HEIGHT, 9 + C.DIST); }
+function tiltRaw(x, y, hw = 0, C = CAMS[display.cam]) {
+  const phi = camPitch(C);
   const c = Math.cos(phi), s = Math.sin(phi);
   const rf = 18 + C.DIST - y; // 카메라에서 앞으로 떨어진 거리
-  const d = rf * c + C.HEIGHT * s;
-  const up = rf * s - C.HEIGHT * c;
+  const rz = hw - C.HEIGHT;
+  const d = rf * c - rz * s;
+  const up = rf * s + rz * c;
   return { u: (x - 4.5) / d, v: -up / d, d };
 }
 
@@ -80,12 +108,15 @@ function resize() {
     cw = vw * scale; ch = vh * scale;
   } else {
     // 보이는 영역의 네 모서리 + 먼 쪽 선수 머리 높이까지 들어가게 맞춰요
-    const VZ = CAMS.tilt.VZ;
+    const VZ = CAMS[display.cam].VZ;
     const pts = [];
     for (const x of [VIEW.x0, VIEW.x1]) for (const y of [VIEW.y0 + 0.6, VIEW.y1]) {
       const r = tiltRaw(x, y);
       pts.push([r.u, r.v]);
-      if (y < 9) pts.push([r.u, r.v - (2.8 * VZ) / r.d]);
+      if (y < 9) {
+        if (real3d()) { const q = tiltRaw(x, y, 2.8 * VZ); pts.push([q.u, q.v]); }
+        else pts.push([r.u, r.v - (2.8 * VZ) / r.d]);
+      }
     }
     const u0 = Math.min(...pts.map((q) => q[0])), u1 = Math.max(...pts.map((q) => q[0]));
     const v0 = Math.min(...pts.map((q) => q[1])), v1 = Math.max(...pts.map((q) => q[1]));
@@ -98,6 +129,7 @@ function resize() {
   canvas.style.height = ch + 'px';
   canvas.width = Math.round(cw * dpr);
   canvas.height = Math.round(ch * dpr);
+  if (typeof view3d !== 'undefined' && view3d.ready) view3d.resize(cw, ch, dpr, real3d());
   // 코트 위 지시 창이 네트에 맞춰 붙도록 네트 높이(%)를 알려줘요 (style.css .court-ov)
   const wrap = document.getElementById('courtWrap');
   if (wrap) wrap.style.setProperty('--net', ((P(4.5, 9).Y / ch) * 100).toFixed(2) + '%');
@@ -108,6 +140,11 @@ function resize() {
 function P(x, y, h = 0) {
   if (flipped) { x = 9 - x; y = 18 - y; }
   if (!tiltOn()) return { X: (x - VIEW.x0) * scale, Y: (y - VIEW.y0 - h * CAMS.top.VZ) * scale, k: scale };
+  if (real3d()) {
+    // 3D: 높이도 카메라로 진짜 투영해요 (위로 갈수록 멀어 보이는 것까지)
+    const r = tiltRaw(x, y, h * CAMS['3d'].VZ), g = h ? tiltRaw(x, y) : r;
+    return { X: tilt.ox + r.u * tilt.F, Y: tilt.oy + r.v * tilt.F, k: tilt.F / g.d };
+  }
   const r = tiltRaw(x, y), k = tilt.F / r.d;
   return { X: tilt.ox + r.u * tilt.F, Y: tilt.oy + r.v * tilt.F - h * k * CAMS.tilt.VZ, k };
 }
@@ -136,8 +173,8 @@ function toCourt(clientX, clientY) {
   let x, y;
   if (!tiltOn()) { x = X / scale + VIEW.x0; y = Y / scale + VIEW.y0; }
   else {
-    const C = CAMS.tilt;
-    const phi = Math.atan2(C.HEIGHT, 9 + C.DIST);
+    const C = CAMS[display.cam];
+    const phi = camPitch(C);
     const c = Math.cos(phi), s = Math.sin(phi);
     const u = (X - tilt.ox) / tilt.F, v = (Y - tilt.oy) / tilt.F;
     const rf = (C.HEIGHT * (c - v * s)) / (s + v * c);
@@ -154,20 +191,24 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const W = canvas.width / dpr, H = canvas.height / dpr;
 
-  // 바깥(프리존)
-  ctx.fillStyle = '#1f5f8b';
-  ctx.fillRect(0, 0, W, H);
+  const three = is3d(); // 3D: 코트·네트·선수·공은 3D 그림(뒤쪽 캔버스)이 그리고, 여기서는 그 위에 원·글자만 그려요
+  if (three) ctx.clearRect(0, 0, W, H);
+  else {
+    // 바깥(프리존)
+    ctx.fillStyle = '#1f5f8b';
+    ctx.fillRect(0, 0, W, H);
 
-  // 코트
-  ctx.fillStyle = '#e0894a';
-  rectM(0, 0, 9, 18);
+    // 코트
+    ctx.fillStyle = '#e0894a';
+    rectM(0, 0, 9, 18);
 
-  // 라인
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = Math.max(2, scale * 0.08);
-  rectM(0, 0, 9, 18, true);
-  line(0, 6, 9, 6); line(0, 12, 9, 12); // 어택 라인
-  if (tiltOn()) line(0, 9, 9, 9); // 가운데 선 (탑뷰는 네트 띠에 가려요)
+    // 라인
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = Math.max(2, scale * 0.08);
+    rectM(0, 0, 9, 18, true);
+    line(0, 6, 9, 6); line(0, 12, 9, 12); // 어택 라인
+    if (tiltOn()) line(0, 9, 9, 9); // 가운데 선 (탑뷰는 네트 띠에 가려요)
+  }
 
   // 지난 서브 낙하 지점
   for (const h of game.history) {
@@ -228,22 +269,31 @@ function draw() {
       facing: inRally() ? 'opp:' + i : i, badge: posOf(match.rot.opp, i), tags });
   });
 
+  // 선수마다 지금 동작 (도트 그림과 3D 가 같이 써요)
+  for (const e of people) Object.assign(e, actorState(e));
+
   // 바닥: 리시브 원, 그림자, 전위/후위 고리, 서버·공 다루는 선수 노란 고리, 보는 방향
   for (const e of people) {
     if (e.ranges) drawRanges(e.pos, e.p, e.active);
-    drawFloorMarks(e);
+    drawFloorMarks(e, three);
     if (e.facing != null) drawFacing(e.pos, e.facing);
   }
-  if (!tiltOn()) drawNet(); // 탑뷰: 네트는 바닥에 그린 띠라서 선수보다 먼저
-
-  // 선수 세우기: 화면에서 먼 쪽(위)부터. 비스듬한 시점은 네트도 같이 순서대로
   spriteBoxes = [];
-  const order = people.map((e) => ({ e, Y: P(e.pos.x, e.pos.y).Y }));
-  if (tiltOn()) order.push({ net: true, Y: P(4.5, RULES.NET_Y).Y });
-  order.sort((a, b) => a.Y - b.Y);
-  for (const o of order) {
-    if (o.net) drawNet();
-    else drawSpritePlayer(o.e);
+  if (three) {
+    // 3D: 선수·네트·공은 3D 캔버스에 (js/view/view3d.js)
+    const main = ballView().balls.filter((b) => b.alpha === 1);
+    view3d.render(people, main, flipped);
+    for (const e of people) spriteBoxes.push(box3d(e));
+  } else {
+    if (!tiltOn()) drawNet(); // 탑뷰: 네트는 바닥에 그린 띠라서 선수보다 먼저
+    // 선수 세우기: 화면에서 먼 쪽(위)부터. 비스듬한 시점은 네트도 같이 순서대로
+    const order = people.map((e) => ({ e, Y: P(e.pos.x, e.pos.y).Y }));
+    if (tiltOn()) order.push({ net: true, Y: P(4.5, RULES.NET_Y).Y });
+    order.sort((a, b) => a.Y - b.Y);
+    for (const o of order) {
+      if (o.net) drawNet();
+      else drawSpritePlayer(o.e);
+    }
   }
 
   // 글자: 체력 막대, 자리 번호, 이름, 상태 글자 (선수 그림에 안 가리게 맨 위에)
@@ -255,8 +305,8 @@ function draw() {
   }
   if (inRally()) drawRallyMarks(rt);
 
-  // 공
-  drawBall();
+  // 공 (3D 에서는 지나온 길과 낙하 지점만)
+  drawBall(three);
   drawHoverRing(); // 마우스를 올린 선수 (js/view/hover.js)
 
   drawAnnounce(); // 선수 자율: 고른 서브 글자
@@ -621,10 +671,12 @@ function drawStamina(pos, p) {
 const heightM = (p) => ((p && p.height) || 180) / 100;
 
 // 선수 발밑 바닥 표시: 그림자, 전위(흰색)/후위(검은색) 고리, 서버·공 다루는 선수 노란 고리
-function drawFloorMarks(e) {
+function drawFloorMarks(e, three = false) {
   const { pos } = e;
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  circle(pos.x, pos.y, 0.3, true);
+  if (!three) { // 3D 는 진짜 그림자가 있어요
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    circle(pos.x, pos.y, 0.3, true);
+  }
   ctx.strokeStyle = e.front ? ROW_EDGE.front : ROW_EDGE.back;
   ctx.globalAlpha = 0.85;
   ctx.lineWidth = Math.max(1.5, scale * 0.06);
@@ -637,50 +689,69 @@ function drawFloorMarks(e) {
   }
 }
 
+// 선수가 바라보는 곳 (코트 좌표)
+function lookOfPlayer(e, pos) {
+  if (inRally() || e.team === 'opp') return lookAt(pos, e.facing != null ? e.facing : e.i);
+  if (game.phase === 'oppServe') return OPP_SERVE_SPOT;
+  return { x: pos.x, y: pos.y - 5 }; // 우리 서브 전후: 네트 쪽
+}
 // 선수가 화면에서 어느 쪽을 보는지: 'back'(화면 위쪽을 봄 = 등이 보임) 'front' 'left' 'right'
-function facingDir(e, pos) {
-  let look;
-  if (inRally() || e.team === 'opp') look = lookAt(pos, e.facing != null ? e.facing : e.i);
-  else if (game.phase === 'oppServe') look = OPP_SERVE_SPOT;
-  else look = { x: pos.x, y: pos.y - 5 }; // 우리 서브 전후: 네트 쪽
+function facingDir(e, pos, look = lookOfPlayer(e, pos)) {
   const a = P(pos.x, pos.y), b = P(look.x, look.y);
   const dx = b.X - a.X, dy = b.Y - a.Y;
   if (Math.abs(dy) >= Math.abs(dx) * 0.7) return dy < 0 ? 'back' : 'front';
   return dx > 0 ? 'right' : 'left';
 }
 
-// 달리는 중인지: 지난번 그린 위치와 비교 (게임 시계 기준, 멈춰 있으면 그대로)
+// 움직이는 빠르기: 지난번 그린 위치와 비교 (게임 시계 기준, 멈춰 있으면 그대로). { vx, vy } m/초
 const motion = new Map();
-function isMoving(key, pos) {
+function velocityOf(key, pos) {
   const t = now();
   const m = motion.get(key);
-  if (!m) { motion.set(key, { x: pos.x, y: pos.y, t, v: 0 }); return false; }
+  if (!m) { motion.set(key, { x: pos.x, y: pos.y, t, vx: 0, vy: 0 }); return { vx: 0, vy: 0 }; }
   const dt = t - m.t;
-  if (dt <= 0) return m.v > 0.6;
   if (dt > 0.03) {
-    const v = Math.hypot(pos.x - m.x, pos.y - m.y) / dt;
-    m.v = dt > 0.5 ? 0 : m.v * 0.4 + v * 0.6;
+    const k = dt > 0.5 ? 0 : 0.6;
+    m.vx = m.vx * (1 - k) + ((pos.x - m.x) / dt) * k;
+    m.vy = m.vy * (1 - k) + ((pos.y - m.y) / dt) * k;
     m.x = pos.x; m.y = pos.y; m.t = t;
   }
-  return m.v > 0.6;
+  return { vx: m.vx, vy: m.vy };
+}
+// 달리기 / 옆으로 걷기 / 서 있음: 보는 방향과 움직이는 방향이 거의 직각이면 사이드 스텝
+function moveKind(v, look, pos) {
+  const sp = Math.hypot(v.vx, v.vy);
+  if (sp < 0.6) return null;
+  const lx = look.x - pos.x, ly = look.y - pos.y, ll = Math.hypot(lx, ly) || 1;
+  const along = Math.abs((v.vx * lx + v.vy * ly) / (ll * sp));
+  return along < 0.45 && sp < 4.5 ? 'shuffle' : 'run';
 }
 
 // 도트 선수 세우기 (js/view/sprites.js)
 let spriteBoxes = []; // 이번 화면에서 선수 그림이 차지한 곳 (js/view/hover.js 가 마우스로 선수를 고를 때)
-function drawSpritePlayer(e) {
+//  actorState: 지금 동작·보는 곳·점프 높이. sideX = 공이 코트 x 로 어느 쪽인지(+/-)
+function actorState(e) {
   const { pos, p } = e;
   const pose = poseAt(e.team, e.i);
   const seed = ((e.i * 0.37) + (e.team === 'opp' ? 0.5 : 0)) % 1;
-  if (pose) {
-    const sgn = pose.side ? Math.sign(pose.side) : (seed < 0.5 ? -1 : 1);
-    pose.sideScreen = flipped ? -sgn : sgn;
-  }
-  const fr = spriteFrame(pose, isMoving(e.team + ':' + e.i, pos), now(), seed);
-  const lift = poseLift(pose, p) + fr.hop;
+  const sideX = pose && pose.side ? Math.sign(pose.side) : (seed < 0.5 ? -1 : 1); // 모르면 선수마다 정해진 쪽
+  const look = lookOfPlayer(e, pos);
+  const fr = spriteFrame(pose, moveKind(velocityOf(e.team + ':' + e.i, pos), look, pos), now(), seed);
+  return { pose, look, fr, sideX, lift: poseLift(pose, p) + fr.hop, kit: kitOf(e.team, p) };
+}
+function drawSpritePlayer(e) {
+  const { pos, p } = e;
   const base = P(pos.x, pos.y);
   const vz = vzAt(base);
-  const box = blitSprite(p, kitOf(e.team, p), base.X, base.Y - lift * vz, vz, facingDir(e, pos), fr);
+  const sideScreen = flipped ? -e.sideX : e.sideX; // 공이 화면에서 어느 쪽인지 (몸 던지기·옆 리시브 방향)
+  const box = blitSprite(p, e.kit, base.X, base.Y - e.lift * vz, vz, facingDir(e, pos, e.look), e.fr, sideScreen);
   spriteBoxes.push({ team: e.team, i: e.i, Y: base.Y, ...box });
+}
+// 3D 선수가 화면에서 차지하는 네모 (마우스로 고를 때)
+function box3d(e) {
+  const f = P(e.pos.x, e.pos.y), hd = P(e.pos.x, e.pos.y, heightM(e.p) + e.lift);
+  const w = 0.35 * f.k * CAMS['3d'].VZ;
+  return { team: e.team, i: e.i, Y: f.Y, x0: f.X - w, x1: f.X + w, y0: hd.Y, y1: f.Y + 2 };
 }
 
 // 이름 (발밑)
@@ -720,7 +791,7 @@ function drawBallAt(x, y, h, rot = null, alpha = 1) {
 }
 
 // 공 (위치는 js/core/scene.js 의 ballView)
-function drawBall() {
+function drawBall(three = false) {
   const v = ballView();
   if (v.cross) {
     // 낙하 지점 표시
@@ -730,7 +801,7 @@ function drawBall() {
     ctx.beginPath(); ctx.moveTo(L - k, T - k); ctx.lineTo(L + k, T + k);
     ctx.moveTo(L + k, T - k); ctx.lineTo(L - k, T + k); ctx.stroke();
   }
-  for (const b of v.balls) drawBallAt(b.x, b.y, b.h, b.rot, b.alpha);
+  for (const b of v.balls) if (!(three && b.alpha === 1)) drawBallAt(b.x, b.y, b.h, b.rot, b.alpha);
 }
 
 function roundRect(x, y, w, h, r) {

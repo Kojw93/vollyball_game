@@ -161,8 +161,9 @@ const segEnd = (s) => s.t0 + s.dur * s.qEnd;
 
 // 리시브·디그 방법(js/core/rules.js ZONE) → 화면 동작 이름
 //  몸쪽·리시브 범위 = 언더핸드 리시브, 다이빙 범위 = 몸 던지기, 머리 위 = 오버핸드, 머리 위 높이 = 점프 오버핸드
-function recvPoseOf(zone) {
-  return { dive: 'dive', over: 'over', overJump: 'overJump' }[zone] || 'receive';
+//  dig = 서브가 아닌 공(스파이크 등)을 받을 때는 더 낮은 디그 자세
+function recvPoseOf(zone, dig = false) {
+  return { dive: 'dive', over: 'over', overJump: 'overJump' }[zone] || (dig ? 'dig' : 'receive');
 }
 
 // ---------- 랠리 계산 ----------
@@ -244,7 +245,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     if (plan.miscomm && plan.miscomm.type === 'collide') (plan.miscomm.who || plan.involved).forEach((i) => { if (i !== plan.idx) pose(D, i, 'fall', tC); });
     if (plan.idx != null && !(plan.wfs && plan.wfs[plan.idx] && plan.wfs[plan.idx].fell)) {
       const side = cp.x - pos(D, plan.idx, tC).x;
-      if (plan.touched) pose(D, plan.idx, recvPoseOf(plan.zone), tC, { side });
+      if (plan.touched) pose(D, plan.idx, recvPoseOf(plan.zone, b.kind !== 'serve'), tC, { side });
       else if (plan.actualIn) pose(D, plan.idx, 'dive', tC, { side }); // 못 받았지만 몸을 던져 봄
     }
     mark({ type: 'range', team: D, t0: b.t0 - 0.8, t1: tC + 0.2, idx: plan.idx });
