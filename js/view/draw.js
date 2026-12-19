@@ -23,7 +23,7 @@ const VIEW = { x0: -2.2, x1: 11.2, y0: -3, y1: 21.4 };
 //  DIST·HEIGHT = 카메라가 아래쪽 엔드라인 뒤 몇 m, 높이 몇 m 에 있는지 (코트 가운데를 봐요)
 const CAMS = {
   top: { label: '탑뷰', VZ: 0.7 },
-  tilt: { label: '비스듬히', VZ: 1.2, DIST: 10, HEIGHT: 30 },
+  tilt: { label: '비스듬히', VZ: 1.0, DIST: 10, HEIGHT: 30 }, // 12/19 사용자: 3등신은 머리가 커서 더 커 보여 조금 줄였어요 (1.2 → 1.0)
   '3d': { label: '3D', VZ: 1.3, DIST: 10, HEIGHT: 20 },
 };
 const CAM_IDS = Object.keys(CAMS);
