@@ -7,7 +7,7 @@
 //  type = 'league' | 'practice' | null (빈 슬롯). 슬롯 하나에는 둘 중 하나만 저장돼요 (js/core/storage.js)
 function slotSummary(n) {
   const type = slotType(n);
-  const out = { n, type, active: n === activeSlot, used: !!type || slotUsed(n), savedAt: slotSavedAt(n), teams: null, season: null, match: null };
+  const out = { n, type, active: n === activeSlot, used: !!type || slotUsed(n), savedAt: slotSavedAt(n), teams: null, season: null, match: null, scenario: null };
   if (!out.used) return out;
   const t = { ...DEFAULT_TEAMS, ...slotLoad(n, 'vb_teams_v1', {}) };
   out.teams = { our: teamInfo(t.our).name, opp: teamInfo(t.opp).name };
@@ -21,6 +21,15 @@ function slotSummary(n) {
         post: !!s.post, champion: s.post && s.post.champion ? teamInfo(s.post.champion).name : null,
       };
     } catch (e) { out.season = null; } // 망가진 저장은 요약만 빼요
+  }
+  const sc = slotLoad(n, 'vb_scenario_v1', null);
+  const info = sc && typeof scenarioInfo === 'function' && scenarioInfo(sc.id);
+  if (info) {
+    const res = (sc.results || []).filter(Boolean).map((r) => setsWon(r.hist));
+    const next = info.stages[sc.pending != null ? sc.pending : sc.stage];
+    out.scenario = { title: info.title, done: res.length, total: info.stages.length, over: sc.stage >= info.stages.length,
+      win: res.filter((r) => r.our > r.opp).length, lose: res.filter((r) => r.our < r.opp).length,
+      pending: sc.pending != null, next: next ? teamInfo(next.opp).name : '' };
   }
   const m = slotLoad(n, 'vb_match_v1', null);
   if (m && m.score && m.sets) {

@@ -21,7 +21,7 @@ const SETS = Number(args[0]) || 1;
 const SEED = args[1] != null ? Number(args[1]) : null;
 
 // index.html 과 같은 순서로 계산 파일만 불러와요
-const CORE = ['storage', 'rules', 'serves', 'tosses', 'attacks', 'rally', 'match', 'formation', 'coach', 'players', 'teams', 'squad', 'stats', 'league', 'slots', 'scene', 'game'];
+const CORE = ['storage', 'rules', 'serves', 'tosses', 'attacks', 'rally', 'match', 'formation', 'coach', 'players', 'teams', 'squad', 'stats', 'league', 'scenario', 'slots', 'scene', 'game'];
 const sandbox = { console, performance: { now: () => 0 }, Math: Object.create(Math) };
 if (SEED != null) {
   let s = SEED; // 시드가 있으면 매번 같은 난수
@@ -41,7 +41,7 @@ run('var __t = 0; clock.now = () => __t; game.play = "coach"; game.autoNext = fa
 for (const t of ['our', 'opp']) {
   const id = opt(t);
   if (!id) continue;
-  if (!run(`teamChoices().some((c) => c.id === ${JSON.stringify(id)})`)) throw new Error('모르는 팀 id: ' + id);
+  if (!run(`isTeamId(${JSON.stringify(id)})`)) throw new Error('모르는 팀 id: ' + id);
   run(`chooseTeam(${JSON.stringify(t)}, ${JSON.stringify(id)})`);
 }
 run('nextServe()');

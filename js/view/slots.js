@@ -7,7 +7,7 @@
 // =====================================================================
 
 const PLAY_KEY = 'vb_play_v1'; // 이 탭에서 게임 화면에 들어가 있는지 (sessionStorage: 탭을 닫으면 지워져요)
-const TYPE_NAME = { league: '🗓️ 리그', practice: '🏐 연습 경기' };
+const TYPE_NAME = { league: '🗓️ 리그', practice: '🏐 연습 경기', scenario: '🎬 시나리오' };
 
 function playFlag() { try { return sessionStorage.getItem(PLAY_KEY); } catch (e) { return 'practice'; } }
 function setPlayFlag(t) { try { sessionStorage.setItem(PLAY_KEY, t); } catch (e) { /* 무시 */ } }
@@ -35,6 +35,10 @@ function slotLines(s) {
       const who = se.my ? `우리 팀 <b>${escapeHtml(se.my)}</b>${se.rank ? ` (${se.rank}위)` : ''}` : 'CPU끼리 리그';
       lines.push(`${escapeHtml(se.name)} · ${who} · 정규리그 ${se.played}/${se.total}경기${se.champion ? ` · 🏆 ${escapeHtml(se.champion)} 우승` : se.post ? ' · 🌸 봄배구 중' : ''}${se.pending ? ' · 우리 경기 진행 중' : ''}`);
     } else lines.push('시즌을 아직 시작하지 않았어요');
+  } else if (s.type === 'scenario') {
+    const sc = s.scenario;
+    if (sc) lines.push(`${escapeHtml(sc.title)} · ${sc.over ? `🏁 끝 (${sc.win}승 ${sc.lose}패)` : `${sc.done}/${sc.total}경기 (${sc.win}승 ${sc.lose}패)${sc.pending ? ' · 경기 진행 중' : ` · 다음 상대 ${escapeHtml(sc.next)}`}`}`);
+    else lines.push('시나리오를 아직 시작하지 않았어요');
   } else if (s.type === 'practice' && s.teams) {
     const m = s.match;
     const score = m && m.started ? ` · ${m.over ? '경기 끝' : `${m.setNo}세트 ${m.score.our}:${m.score.opp}`} (세트 ${m.sets.our}:${m.sets.opp})` : ' · 새 경기';

@@ -1,8 +1,9 @@
 // =====================================================================
 //  시작 화면 (start.html) — 게임 화면과 따로 된 페이지예요
 //  - 첫 화면: 새 게임 / 이어하기
-//  - 새 게임: 🗓️ 리그 / 🏐 연습 경기 → 빈 슬롯에서 새로 시작 (빈 슬롯이 없으면 덮어쓸 슬롯 고르기)
+//  - 새 게임: 🏐 연습 경기 / 🗓️ 리그 / 🎬 시나리오 → 빈 슬롯에서 새로 시작 (빈 슬롯이 없으면 덮어쓸 슬롯 고르기)
 //    연습 경기는 그다음 우리 팀 / 상대 팀 고르기 화면이 나와요
+//    시나리오는 그다음 시나리오 고르기 화면 (지금은 "신인감독 김연경" 하나, js/core/scenario.js)
 //  - start.html#teams: 게임 화면의 "팀 다시 고르기"로 오면 지금 연습 경기 슬롯의 팀 고르기 화면
 //  - 이어하기: 저장 슬롯 고르기 (지우기도 여기서)
 //  - 고르면 js/view/slots.js playSlot 이 게임 화면(index.html)으로 보내요
@@ -12,8 +13,9 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-let startView = 'menu'; // 'menu' 첫 화면 / 'new' 새 게임 / 'full' 빈 슬롯 없음(덮어쓰기) / 'load' 이어하기 / 'teams' 팀 고르기
+let startView = 'menu'; // 'menu' 첫 화면 / 'new' 새 게임 / 'full' 빈 슬롯 없음(덮어쓰기) / 'load' 이어하기 / 'teams' 팀 고르기 / 'scenarios' 시나리오 고르기
 let newType = null;     // 새 게임에서 고른 종류
+let newScenarioId = null; // 새 게임 → 시나리오에서 고른 시나리오
 let teamSlot = null;    // 팀 고르기: 저장할 슬롯 { n, fresh(새 게임인지) }
 let teamPick = { ...DEFAULT_TEAMS }; // 팀 고르기에서 고른 두 팀
 
@@ -41,14 +43,27 @@ function renderStart() {
       <span class="st-card-title">${title}</span><span class="st-card-desc">${desc}</span></button>`;
     html = `${back}<h2 class="st-ask">어떤 게임을 할까요?</h2>
       <div class="st-cards">
-        ${card('league', '🗓️ 리그', 'V-리그 여자부 7개 팀 정규리그 · 봄배구. 우리 팀 경기는 직접 하고, 다른 경기는 CPU가 계산해요.')}
         ${card('practice', '🏐 연습 경기', '두 팀을 마음대로 골라 한 경기씩 해요. 리그 기록에는 안 들어가요.')}
+        ${card('league', '🗓️ 리그', 'V-리그 여자부 7개 팀 정규리그 · 봄배구. 우리 팀 경기는 직접 하고, 다른 경기는 CPU가 계산해요.')}
+        <button class="st-card" data-st="scenarios"><span class="st-card-title">🎬 시나리오</span>
+          <span class="st-card-desc">이야기 속 팀을 맡아 정해진 상대들과 순서대로 경기해요.</span></button>
       </div>
       <p class="note st-center">빈 세이브 슬롯에 새로 저장돼요.</p>`;
   } else if (startView === 'full') {
     html = `${back}<h2 class="st-ask">빈 슬롯이 없어요</h2>
       <p class="note st-center">새 ${TYPE_NAME[newType]}를 저장할 슬롯을 골라요. 고른 슬롯에 있던 게임은 지워져요.</p>
       ${slots.map((s) => slotCard(s, `<button class="small danger" data-over="${s.n}">이 슬롯에 덮어쓰기</button>`)).join('')}`;
+  } else if (startView === 'scenarios') {
+    html = `<button class="st-back" data-st="new">← 뒤로</button><h2 class="st-ask">🎬 시나리오</h2>
+      <div class="st-cards">${SCENARIOS.map((sc) => {
+        const t = teamInfo(sc.our);
+        return `<button class="st-card st-scenario" data-scn="${sc.id}" style="--team:${t.color.home}">
+          <span class="st-card-title">${escapeHtml(sc.title)}</span>
+          <span class="st-scn-sub">${escapeHtml(sc.sub)} · 감독 ${escapeHtml(t.coach || '')} · ${sc.stages.length}경기</span>
+          <span class="st-card-desc">${escapeHtml(sc.desc)}</span>
+          <span class="st-scn-opps">${sc.stages.map((st, i) => `${i + 1}. ${escapeHtml(teamInfo(st.opp).name)}`).join(' → ')}</span></button>`;
+      }).join('')}</div>
+      <p class="note st-center">빈 세이브 슬롯에 새로 저장돼요.</p>`;
   } else if (startView === 'teams') {
     const same = teamPick.our === teamPick.opp;
     const grid = (side) => `<div class="st-teams">${TEAM_DATA.map((t) => `<button class="st-team ${teamPick[side] === t.id ? 'on' : ''}" data-tside="${side}" data-tid="${t.id}">
@@ -63,7 +78,7 @@ function renderStart() {
       <p class="note st-center">V-리그 여자부 2026-27 실제 선수 명단이에요. 능력치·키는 아직 포지션별 임시값이에요.${teamSlot && !teamSlot.fresh ? ' 팀을 바꾸면 지금 하던 경기는 1세트 0:0부터 새로 시작해요.' : ''}</p>`;
   } else {
     html = `${back}<h2 class="st-ask">이어하기</h2>
-      <p class="note st-center">슬롯 하나에는 리그 또는 연습 경기 중 하나만 저장돼요.</p>
+      <p class="note st-center">슬롯 하나에는 연습 경기 · 리그 · 시나리오 중 하나만 저장돼요.</p>
       ${slots.map((s) => slotCard(s, s.type
         ? `<button class="small go" data-go="${s.n}">이어하기</button><button class="small danger" data-del="${s.n}">지우기</button>` : '')).join('')}`;
   }
@@ -76,8 +91,9 @@ document.getElementById('startBody').addEventListener('click', (e) => {
   if (!b || b.disabled) return;
   if (b.dataset.st === 'game') { playSlot(teamSlot.n); return; } // 팀 다시 고르기를 그만두고 경기로
   if (b.dataset.st) { show(b.dataset.st); return; }
-  if (b.dataset.new) {
-    newType = b.dataset.new;
+  if (b.dataset.new || b.dataset.scn) {
+    newType = b.dataset.new || 'scenario';
+    newScenarioId = b.dataset.scn || null;
     const empty = allSlots().find((s) => !s.type);
     if (empty) startNew(empty.n); else show('full');
     return;
@@ -101,10 +117,22 @@ document.getElementById('startBody').addEventListener('click', (e) => {
 
 // 새 게임 시작: 리그는 바로 게임 화면으로, 연습 경기는 팀 고르기 화면부터 (over = 덮어쓸 슬롯)
 function startNew(n, over = false) {
+  if (newType === 'scenario') { playScenario(n, over); return; }
   if (newType !== 'practice') { if (over) clearSlot(n); playSlot(n, newType); return; }
   teamSlot = { n, fresh: true, over };
   teamPick = { ...DEFAULT_TEAMS };
   show('teams');
+}
+// 시나리오 시작: 그 슬롯에 시나리오 진행(0번째 경기부터)과 두 팀을 저장하고 게임 화면으로
+function playScenario(n, over) {
+  const sc = scenarioInfo(newScenarioId);
+  if (!sc) return;
+  if (over) clearSlot(n);
+  const key = (k) => storeKey(k, n, 'scenario');
+  rawSet(key('vb_scenario_v1'), JSON.stringify({ id: sc.id, stage: 0, results: [], pending: null }));
+  rawSet(key('vb_teams_v1'), JSON.stringify({ our: sc.our, opp: sc.stages[0].opp }));
+  rawSet(slotTimeKey(n), String(Date.now()));
+  playSlot(n, 'scenario');
 }
 // 팀 고르기 → 경기 시작: 고른 두 팀을 그 슬롯(연습 경기 쪽)에 저장하고 게임 화면으로
 function playTeams() {

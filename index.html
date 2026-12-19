@@ -27,11 +27,12 @@
     </div>
   </header>
 
-  <!-- 메뉴는 시작 화면에서 고른 것(연습 경기 / 리그)에 따라 달라요 (data-modes, js/view/home.js) -->
+  <!-- 메뉴는 시작 화면에서 고른 것(연습 경기 / 리그 / 시나리오)에 따라 달라요 (data-modes, js/view/home.js) -->
   <nav id="tabs">
     <button id="backBtn" class="back-tab" title="이전 메뉴로 (맨 처음 메뉴면 시작 화면으로)">←<span>뒤로</span></button>
     <button data-tab="home" title="시작 화면으로">🏠<span>처음</span></button>
     <button data-tab="league" data-modes="league">🗓️<span>리그</span></button>
+    <button data-tab="scenario" data-modes="scenario">🎬<span>시나리오</span></button>
     <button data-tab="game" class="on">🏐<span>경기</span></button>
     <button data-tab="squad">👥<span>선수단</span><i class="badge" hidden></i></button>
     <button data-tab="serve">🎯<span>서브</span></button>
@@ -150,6 +151,13 @@
       <section id="league" class="panel">
         <h2>정규리그</h2>
         <div id="leagueBody"></div>
+      </section>
+    </div>
+
+    <div class="tab-page" data-page="scenario" hidden>
+      <section id="scenario" class="panel">
+        <h2>🎬 시나리오</h2>
+        <div id="scenarioBody"></div>
       </section>
     </div>
 
@@ -302,6 +310,7 @@
   <script src="js/core/squad.js"></script>
   <script src="js/core/stats.js"></script>
   <script src="js/core/league.js"></script>
+  <script src="js/core/scenario.js"></script>
   <script src="js/core/slots.js"></script>
   <script src="js/core/scene.js"></script>
   <script src="js/core/game.js"></script>
@@ -312,6 +321,7 @@
   <script src="js/view/hover.js"></script>
   <script src="js/view/defpic.js"></script>
   <script src="js/view/league.js"></script>
+  <script src="js/view/scenario.js"></script>
   <script src="js/view/slots.js"></script>
   <script src="js/view/home.js"></script>
   <!-- 시작 -->

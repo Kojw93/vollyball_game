@@ -4,11 +4,12 @@
 //  - 시작 화면에서 고른 쪽(리그 / 연습 경기)의 메뉴만 보여요.
 //    연습 경기: 처음 · 경기 · 선수단 · 서브 · 기록 · 능력치 · 도움말 (팀은 시작 화면의 팀 고르기 화면에서)
 //    리그:     처음 · 리그 · 경기 · 선수단 · 서브 · 기록 · 능력치 · 도움말
+//    시나리오: 처음 · 시나리오 · 경기 · 선수단 · 서브 · 기록 · 능력치 · 도움말
 //    (메뉴 버튼의 data-modes 로 정해요. 없으면 둘 다에 보여요)
 //  - 리그에서 지금 할 우리 경기가 없으면 경기 메뉴에 코트 대신 안내(leagueGate)를 보여줘요.
 // =====================================================================
 
-const MODE_NAME = { practice: '🏐 연습 경기', league: '🗓️ 리그' };
+const MODE_NAME = { practice: '🏐 연습 경기', league: '🗓️ 리그', scenario: '🎬 시나리오' };
 let leagueEndOpen = false; // 방금 끝난 리그 경기 결과를 경기 메뉴에서 보고 있는지 (메뉴를 떠나면 false)
 
 // 메뉴 버튼·제목을 지금 모드에 맞게
@@ -47,14 +48,17 @@ document.getElementById('backBtn').addEventListener('click', (e) => { e.currentT
 function renderGate() {
   const el = document.getElementById('leagueGate');
   if (!el) return;
-  if (leaguePending() && currentTab === 'game') leagueEndOpen = true; // 보던 경기가 끝나도 결과는 계속 보여줘요
-  const on = appMode === 'league' && !leaguePending() && !(match.leagueDone && leagueEndOpen);
+  if ((leaguePending() || scenarioPending() != null) && currentTab === 'game') leagueEndOpen = true; // 보던 경기가 끝나도 결과는 계속 보여줘요
+  const on = appMode === 'scenario' ? scenarioPending() == null && !(match.scenarioDone && leagueEndOpen)
+    : appMode === 'league' && !leaguePending() && !(match.leagueDone && leagueEndOpen);
   el.parentElement.classList.toggle('gated', on);
   el.hidden = !on;
   if (!on) return;
   const toLeague = '<button class="small" data-gate="league">🗓️ 리그 메뉴로</button>';
   let body;
-  if (!season) {
+  if (appMode === 'scenario') {
+    body = scenarioGateBody(); // js/view/scenario.js
+  } else if (!season) {
     body = `<p>리그 시즌이 아직 없어요.</p><p class="note">리그 메뉴에서 우리 팀을 고르고 새 시즌을 시작하세요.</p>${toLeague}`;
   } else {
     const n = nextGame();
@@ -79,7 +83,8 @@ document.getElementById('leagueGate').addEventListener('click', (e) => {
   if (!b) return;
   const act = b.dataset.gate;
   if (act === 'league') { showTab('league'); return; }
-  if (!startOurGame()) return; // js/view/league.js: 다음 우리 경기를 경기 메뉴에 열어요
+  if (act === 'scenario') { showTab('scenario'); return; }
+  if (!(appMode === 'scenario' ? startScenarioGame() : startOurGame())) return; // 다음 우리 경기를 경기 메뉴에 열어요 (js/view/scenario.js, js/view/league.js)
   if (act === 'quick') startAutoPlay('match', true);
   showTab('game');
 });

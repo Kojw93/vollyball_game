@@ -67,8 +67,10 @@ const TEAM_POS_ORDER = ['S', 'OH', 'OP', 'MB', 'L'];
 const DEFAULT_TEAMS = { our: 'hk', opp: 'gs' };
 // 고를 수 있는 팀 목록 [{ id, name, full }]
 const teamChoices = () => TEAM_DATA;
-const isTeamId = (id) => TEAM_DATA.some((t) => t.id === id);
-const teamInfo = (id) => TEAM_DATA.find((t) => t.id === id) || TEAM_DATA[0];
+// 리그 밖의 팀 (시나리오 팀 등, js/core/scenario.js 가 넣어요). 연습 경기 팀 고르기에는 안 보여요
+const EXTRA_TEAMS = [];
+const isTeamId = (id) => TEAM_DATA.some((t) => t.id === id) || EXTRA_TEAMS.some((t) => t.id === id);
+const teamInfo = (id) => TEAM_DATA.find((t) => t.id === id) || EXTRA_TEAMS.find((t) => t.id === id) || TEAM_DATA[0];
 
 // "11 김수지(C)" → { num: 11, name: '김수지', captain: 'C', injured: false }
 function parsePlayer(txt) {
@@ -163,4 +165,4 @@ function applyTeamNames(teams) {
   TEAM_NAME.opp = teamInfo(teams.opp).name;
 }
 
-if (typeof module !== 'undefined') module.exports = { TEAM_DATA, teamKits, colorGap, buildTeam, teamChoices, teamInfo, parsePlayer };
+if (typeof module !== 'undefined') module.exports = { TEAM_DATA, EXTRA_TEAMS, teamKits, colorGap, buildTeam, teamChoices, teamInfo, parsePlayer };
