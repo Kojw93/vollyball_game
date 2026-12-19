@@ -27,6 +27,8 @@ const POS_BASE = {
   MB: { acc: 50, pow: 60, height: 188, wingspan: 194, jump: 55, r: [3, 4, 5, 4, 3, 4], toss: 3, spike: 6, block: 7 },
   L:  { acc: 40, pow: 30, height: 168, wingspan: 172, jump: 45, r: [8, 8, 7, 8, 8, 7], toss: 5, spike: 1, block: 1 },
 };
+// 실제 키(cm)로 키·윙스팬 정하기. 윙스팬은 실제 값을 몰라서 키 + 포지션별 임시 차이 (임시)
+const bodyOf = (pos, height) => ({ height, wingspan: height + (POS_BASE[pos].wingspan - POS_BASE[pos].height) });
 // d = 능력치를 기본값보다 얼마나 올리거나 내릴지 (1~10 능력치 기준, 서브 능력은 그 5배)
 function benchPlayer(num, name, pos, d = 0, extra = {}) {
   const b = POS_BASE[pos];
