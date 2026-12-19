@@ -30,6 +30,19 @@ const ATTACK_RULES = {
   TOSS_PER_M: 0.15,    // 토스 오차 1m마다 성공 확률 -15%
   RADIUS_PER_PT: 0.06, // 공격 능력 1마다 목표 원이 6%씩 작아짐 (5가 기준)
   MIN: 0.1, MAX: 0.95,
+  // 공이 네트에 걸릴 확률 (실제로도 아주 드물어요). 토스가 네트에 바짝 붙거나 많이 벗어나면 조금 올라가요
+  NET_BASE: 0.01,      // 기본 1%
+  NET_TIP: 0.5,        // 팁은 살짝 넘기는 공이라 절반
+  NET_TIGHT_M: 0.6,    // 토스가 네트에서 이 거리(m)보다 가까우면 "붙은 토스"
+  NET_TIGHT: 0.03,     //   붙은 토스 +3%
+  NET_TOSS_PER_M: 0.02, // 토스 오차 1m마다 +2%
+  NET_STAT: 0.002,     // 공격 능력 5에서 1 오를 때마다 -0.2%
+  netChance(p, id, set) {
+    let c = this.NET_BASE + (set.err || 0) * this.NET_TOSS_PER_M - ((p.spike || 5) - 5) * this.NET_STAT;
+    if (RULES.NET_Y - set.land.y < this.NET_TIGHT_M) c += this.NET_TIGHT;
+    if (id === 'tip') c *= this.NET_TIP;
+    return Math.max(0.003, c);
+  },
 
   // 레프트/라이트에 맞게 좌우 뒤집기
   aimFor(id, side) {
@@ -71,7 +84,9 @@ const ATTACK_RULES = {
     out.target = this.aimFor(id, side);
     out.radius = this.radius(p, id);
     out.chance = Math.max(this.MIN, this.chance(p, id, set.err) - (play ? play.diff : 0));
-    out.success = rand() < out.chance;
+    out.netChance = this.netChance(p, id, set);
+    out.net = rand() < out.netChance;
+    out.success = !out.net && rand() < out.chance;
     if (out.success) {
       out.land = randomInCircle(out.target, out.radius, rand);
     } else {
@@ -81,7 +96,7 @@ const ATTACK_RULES = {
     // 네트를 넘어가야 해요: 우리 코트 쪽으로만
     out.land.y = Math.max(RULES.NET_Y + 0.3, out.land.y);
     out.in = RULES.isInOurs(out.land);
-    out.result = !out.in ? 'out' : dist(out.land, out.target) <= out.radius ? 'good' : 'wide';
+    out.result = out.net ? 'net' : !out.in ? 'out' : dist(out.land, out.target) <= out.radius ? 'good' : 'wide';
     out.flight = Math.max(0.35, dist(hit, out.land) / a.speed);
     out.arc = a.arc;
     return out;
