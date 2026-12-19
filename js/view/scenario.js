@@ -9,6 +9,8 @@ let scenarioSel = null; // 기록을 보고 있는 경기 번호
 const histText = (hist) => hist.map(([o, p]) => `${o}:${p}`).join(', ');
 const startersText = (s) => `세터 ${s.S} · 아웃사이드 ${s.OH.join(', ')} · 아포짓 ${s.OP} · 미들 ${s.MB.join(', ')} · 리베로 ${s.L}`;
 const wlText = (h) => { const w = setsWon(h); return `${w.our}:${w.opp} ${w.our > w.opp ? '승' : '패'}`; };
+// 실제 방송 결과 칸 (방송 전이면 real 이 null)
+const realText = (real) => (real ? `${wlText(real)}<br><small class="note">${histText(real)}</small>` : '<span class="note">아직 방송 전</span>');
 
 // 점수판 위 한 줄 (js/view/panels.js leagueLine 대신)
 function scenarioLine() {
@@ -28,13 +30,15 @@ function renderScenario() {
   const res = scenario.results;
   const done = res.filter(Boolean).map((r) => setsWon(r.hist));
   const win = done.filter((w) => w.our > w.opp).length;
-  const realWin = sc.stages.filter((st) => { const w = setsWon(st.real); return w.our > w.opp; }).length;
+  const aired = sc.stages.filter((st) => st.real);
+  const realWin = aired.filter((st) => { const w = setsWon(st.real); return w.our > w.opp; }).length;
+  const realText2 = `실제 방송 ${realWin}승 ${aired.length - realWin}패${aired.length < sc.stages.length ? ` (방송된 ${aired.length}경기)` : ''}`;
   const p = scenarioPending();
   const busy = !!game.autoPlay;
 
   let head = `<p class="lg-head"><b>${escapeHtml(sc.title)}</b> · ${escapeHtml(sc.sub)} · 감독 ${escapeHtml(teamInfo(sc.our).coach || '')}<br>
     <span class="note">${escapeHtml(sc.desc)}</span></p>
-    <p class="lg-head">우리 성적 <b>${win}승 ${done.length - win}패</b> (${done.length}/${sc.stages.length}경기) · 실제 방송 ${realWin}승 ${sc.stages.length - realWin}패</p>`;
+    <p class="lg-head">우리 성적 <b>${win}승 ${done.length - win}패</b> (${done.length}/${sc.stages.length}경기) · ${realText2}</p>`;
 
   // 다음 경기 상자
   let ctrl = '';
@@ -49,10 +53,10 @@ function renderScenario() {
     ctrl = `<div class="lg-our"><b>🏐 ${scenario.stage + 1}번째 경기</b> · vs ${tname(st.opp)} <small class="note">${escapeHtml(teamInfo(st.opp).full)}</small><br>
       <button class="small go" data-sc="play">경기 하러 가기</button>
       <button class="small" data-sc="quick">결과만 보기</button>
-      <p class="note">실제 이 경기 선발로 시작해요: ${escapeHtml(startersText(st.starters))}<br>
+      <p class="note">${st.starters ? `실제 이 경기 선발로 시작해요: ${escapeHtml(startersText(st.starters))}` : '이 경기 실제 선발은 아직 몰라서 팀 기본 선발로 시작해요.'}<br>
       1세트 선발 고르기에서 바꿀 수 있어요. 이기든 지든 끝나면 다음 상대가 열려요.</p></div>`;
   } else {
-    ctrl = `<div class="lg-our"><b>🏁 시나리오 끝!</b> ${win}승 ${done.length - win}패 (실제 방송 ${realWin}승 ${sc.stages.length - realWin}패)<br>
+    ctrl = `<div class="lg-our"><b>🏁 시나리오 끝!</b> ${win}승 ${done.length - win}패 (${realText2})<br>
       <button class="small" data-sc="restart">처음부터 다시</button></div>`;
   }
 
@@ -62,7 +66,7 @@ function renderScenario() {
     const state = r ? `<b>${wlText(r.hist)}</b><br><small class="note">${histText(r.hist)}</small>`
       : i === p ? '<span class="lg-run">진행 중</span>'
       : i === scenario.stage ? '<span class="lg-run">다음 경기</span>' : '<span class="note">아직</span>';
-    const real = `${wlText(st.real)}<br><small class="note">${histText(st.real)}</small>`;
+    const real = realText(st.real);
     return `<tr class="${i === p || (p == null && i === scenario.stage) ? 'mine' : ''}">
       <td>${i + 1}</td><td class="nm">${tname(st.opp)}<br><small class="note">${escapeHtml(teamInfo(st.opp).full)}</small></td>
       <td>${r ? `<button class="lg-game played ${scenarioSel === i ? 'on' : ''}" data-sc-game="${i}">${state}</button>` : state}</td>
@@ -80,7 +84,7 @@ function renderScenario() {
       ${recMatch(unpackBox(sr.box), `세트 ${histText(sr.hist)}`)}</div>`;
   }
 
-  const note = `<p class="note">출처: 나무위키 "필승 원더독스" 시즌 1 명단·전적. 상대 팀은 그 경기 선발 7명만 알려져 있어서 교체 선수가 없어요.
+  const note = `<p class="note">${escapeHtml(sc.source || '')}
     능력치·키는 아직 포지션별 임시값이라 같은 포지션이면 실력이 똑같아요 (밸런스는 나중에).
     ${p == null ? '<button class="link" data-sc="restart">시나리오 처음부터 다시</button>' : ''}</p>`;
   el.innerHTML = head + ctrl + box + table + note;
