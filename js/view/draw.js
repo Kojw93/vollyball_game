@@ -1,5 +1,5 @@
 // =====================================================================
-//  그리기 파일 (지금은 위에서 내려다본 2D 캔버스)
+//  그리기 파일 (2D 캔버스 · 도트 선수 · 시점 2가지: 탑뷰 / 비스듬한 시점)
 //  - 게임 상태(js/core/)를 "읽기만" 해서 코트·선수·공·원들을 그려요. 상태를 바꾸지 않아요.
 //  - 선수·공 위치 계산은 js/core/scene.js 에 있어요. 여기는 "어떻게 보이게 할지"만.
 //  - 그래픽을 도트 그림 / 2.5D / 다른 엔진으로 바꿀 때는 이 파일을 새로 만들면 돼요.
@@ -14,13 +14,33 @@ const GRADE_COLOR = {
 // 화면에 보이는 영역(m): 코트 바깥 여유 공간 포함
 const VIEW = { x0: -2.2, x1: 11.2, y0: -3, y1: 21.4 };
 
+// ---------- 시점 (카메라) ----------
+//  top  = 위에서 내려다보는 탑뷰 (원래 화면). 선수·공 높이는 화면 위쪽으로 VZ 만큼 올려서 보여요
+//  tilt = 비스듬한 시점 (훕랜드처럼 아래쪽 팀 뒤 높은 곳에서 비스듬히 내려다봄). 먼 쪽 코트가 조금 작아 보여요
+const CAMS = {
+  top: { label: '탑뷰', VZ: 0.7 },
+  tilt: { label: '비스듬히', VZ: 1.2, DIST: 10, HEIGHT: 30 }, // 카메라: 아래쪽 엔드라인 뒤 DIST m, 높이 HEIGHT m
+};
+const CAM_IDS = Object.keys(CAMS);
+
 // 화면에 무엇을 보여줄지 (계산에는 영향 없음)
 const display = {
   showRecv: load('vb_showrecv_v1', true), // 리시브 원들을 화면에 보여줄지 (전체 켜기/끄기)
   // 범위별로 보여줄지: 서브 전 예측, 낙하 예상, 리시브 범위, 다이빙 범위, 수비 인지 범위, 겹친 곳, 토스 공격 자리, 공격 목표
   layers: { pre: true, post: true, rng: true, dive: true, aware: true, mc: true, toss: true, atk: true, ...load('vb_layers_v1', {}) },
   flip: load('vb_flip_v1', false), // 세트마다 코트 바꾸기 (켜면 실제처럼 우리 팀이 위·아래로 바뀌어요)
+  cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
 };
+const tiltOn = () => display.cam === 'tilt';
+// 시점 바꾸기 (코트 오른쪽 위 🎥 버튼, 키보드 V)
+function setCam(id) {
+  if (!CAMS[id]) return;
+  display.cam = id;
+  save('vb_cam_v1', id);
+  resize();
+}
+function nextCam() { setCam(CAM_IDS[(CAM_IDS.indexOf(display.cam) + 1) % CAM_IDS.length]); }
+
 // 지금 코트가 바뀌어 있는지 (우리 팀이 위쪽): 2·4세트, 5세트는 한 팀이 8점을 내면 바꿔요
 //  계산(js/core)은 늘 우리 팀이 아래인 좌표 그대로이고, 화면에 그릴 때만 180° 돌려요
 let flipped = false;
@@ -34,34 +54,96 @@ function courtFlipped() {
 
 const canvas = document.getElementById('court');
 const ctx = canvas.getContext('2d');
-let scale = 20, dpr = 1;
+let scale = 20, dpr = 1; // scale = 1m 가 몇 픽셀인지 (비스듬한 시점은 코트 가운데 기준)
+const tilt = { F: 1, ox: 0, oy: 0 }; // 비스듬한 시점: 화면 맞추기 값
+
+// 비스듬한 시점: 바닥의 한 점(m, 돌린 뒤) → 카메라 기준 (u, v, 거리)
+function tiltRaw(x, y) {
+  const C = CAMS.tilt;
+  const phi = Math.atan2(C.HEIGHT, 9 + C.DIST);
+  const c = Math.cos(phi), s = Math.sin(phi);
+  const rf = 18 + C.DIST - y; // 카메라에서 앞으로 떨어진 거리
+  const d = rf * c + C.HEIGHT * s;
+  const up = rf * s - C.HEIGHT * c;
+  return { u: (x - 4.5) / d, v: -up / d, d };
+}
 
 // ---------- 화면 크기 맞추기 ----------
 function resize() {
   const stage = document.getElementById('stage');
   const w = stage.clientWidth, h = stage.clientHeight;
-  const vw = VIEW.x1 - VIEW.x0, vh = VIEW.y1 - VIEW.y0;
-  scale = Math.min(w / vw, h / vh);
   dpr = window.devicePixelRatio || 1;
-  canvas.style.width = vw * scale + 'px';
-  canvas.style.height = vh * scale + 'px';
-  canvas.width = Math.round(vw * scale * dpr);
-  canvas.height = Math.round(vh * scale * dpr);
+  let cw, ch;
+  if (!tiltOn()) {
+    const vw = VIEW.x1 - VIEW.x0, vh = VIEW.y1 - VIEW.y0;
+    scale = Math.min(w / vw, h / vh);
+    cw = vw * scale; ch = vh * scale;
+  } else {
+    // 보이는 영역의 네 모서리 + 먼 쪽 선수 머리 높이까지 들어가게 맞춰요
+    const VZ = CAMS.tilt.VZ;
+    const pts = [];
+    for (const x of [VIEW.x0, VIEW.x1]) for (const y of [VIEW.y0 + 0.6, VIEW.y1]) {
+      const r = tiltRaw(x, y);
+      pts.push([r.u, r.v]);
+      if (y < 9) pts.push([r.u, r.v - (2.8 * VZ) / r.d]);
+    }
+    const u0 = Math.min(...pts.map((q) => q[0])), u1 = Math.max(...pts.map((q) => q[0]));
+    const v0 = Math.min(...pts.map((q) => q[1])), v1 = Math.max(...pts.map((q) => q[1]));
+    tilt.F = Math.min(w / (u1 - u0), h / (v1 - v0));
+    tilt.ox = -u0 * tilt.F; tilt.oy = -v0 * tilt.F;
+    cw = (u1 - u0) * tilt.F; ch = (v1 - v0) * tilt.F;
+    scale = tilt.F / tiltRaw(4.5, 9).d;
+  }
+  canvas.style.width = cw + 'px';
+  canvas.style.height = ch + 'px';
+  canvas.width = Math.round(cw * dpr);
+  canvas.height = Math.round(ch * dpr);
+  // 코트 위 지시 창이 네트에 맞춰 붙도록 네트 높이(%)를 알려줘요 (style.css .court-ov)
+  const wrap = document.getElementById('courtWrap');
+  if (wrap) wrap.style.setProperty('--net', ((P(4.5, 9).Y / ch) * 100).toFixed(2) + '%');
 }
 
-// 미터 → 화면 픽셀 (코트가 바뀌어 있으면 코트 가운데를 기준으로 180° 돌려요)
-const sx = (x) => ((flipped ? 9 - x : x) - VIEW.x0) * scale;
-const sy = (y) => ((flipped ? 18 - y : y) - VIEW.y0) * scale;
+// 미터 → 화면 픽셀. h = 바닥에서의 높이(m). 코트가 바뀌어 있으면 코트 가운데를 기준으로 180° 돌려요
+//  돌려주는 값: { X, Y, k } k = 그 자리에서 1m 가 몇 픽셀인지
+function P(x, y, h = 0) {
+  if (flipped) { x = 9 - x; y = 18 - y; }
+  if (!tiltOn()) return { X: (x - VIEW.x0) * scale, Y: (y - VIEW.y0 - h * CAMS.top.VZ) * scale, k: scale };
+  const r = tiltRaw(x, y), k = tilt.F / r.d;
+  return { X: tilt.ox + r.u * tilt.F, Y: tilt.oy + r.v * tilt.F - h * k * CAMS.tilt.VZ, k };
+}
+// 높이 1m 가 화면에서 몇 픽셀인지 (선수 키·점프)
+const vzAt = (pt) => pt.k * CAMS[display.cam].VZ;
 // 미터로 정한 네모 (x, y 에서 w, h 만큼) 칠하기·테두리 (돌려도 맞게)
 function rectM(x, y, w, h, stroke = false, pad = 0) {
-  const a = sx(x), b = sx(x + w), c = sy(y), d = sy(y + h);
-  const args = [Math.min(a, b), Math.min(c, d), Math.abs(b - a) + pad, Math.abs(d - c) + pad];
-  stroke ? ctx.strokeRect(...args) : ctx.fillRect(...args);
+  if (!tiltOn()) {
+    const a = P(x, y), b = P(x + w, y + h);
+    const args = [Math.min(a.X, b.X), Math.min(a.Y, b.Y), Math.abs(b.X - a.X) + pad, Math.abs(b.Y - a.Y) + pad];
+    stroke ? ctx.strokeRect(...args) : ctx.fillRect(...args);
+    return;
+  }
+  ctx.beginPath();
+  [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].forEach(([a, b], i) => {
+    const q = P(a, b); i ? ctx.lineTo(q.X, q.Y) : ctx.moveTo(q.X, q.Y);
+  });
+  ctx.closePath();
+  if (stroke) ctx.stroke();
+  else { ctx.fill(); if (pad) { ctx.lineWidth = pad; ctx.strokeStyle = ctx.fillStyle; ctx.stroke(); } }
 }
-// 화면 픽셀 → 미터 (터치한 곳)
+// 화면 픽셀 → 미터 (터치한 곳, 바닥 기준)
 function toCourt(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
-  const x = (clientX - rect.left) / scale + VIEW.x0, y = (clientY - rect.top) / scale + VIEW.y0;
+  const X = clientX - rect.left, Y = clientY - rect.top;
+  let x, y;
+  if (!tiltOn()) { x = X / scale + VIEW.x0; y = Y / scale + VIEW.y0; }
+  else {
+    const C = CAMS.tilt;
+    const phi = Math.atan2(C.HEIGHT, 9 + C.DIST);
+    const c = Math.cos(phi), s = Math.sin(phi);
+    const u = (X - tilt.ox) / tilt.F, v = (Y - tilt.oy) / tilt.F;
+    const rf = (C.HEIGHT * (c - v * s)) / (s + v * c);
+    const d = rf * c + C.HEIGHT * s;
+    x = 4.5 + u * d; y = 18 + C.DIST - rf;
+  }
   return flipped ? { x: 9 - x, y: 18 - y } : { x, y };
 }
 
@@ -85,6 +167,7 @@ function draw() {
   ctx.lineWidth = Math.max(2, scale * 0.08);
   rectM(0, 0, 9, 18, true);
   line(0, 6, 9, 6); line(0, 12, 9, 12); // 어택 라인
+  if (tiltOn()) line(0, 9, 9, 9); // 가운데 선 (탑뷰는 네트 띠에 가려요)
 
   // 지난 서브 낙하 지점
   for (const h of game.history) {
@@ -120,38 +203,56 @@ function draw() {
 
   drawSetterRun(oppServing);
 
-  // 우리 선수
+  // 선수 목록 (우리 → 상대). 먼저 바닥에 붙는 것(원·그림자·자리 고리)을 다 그리고, 그다음 선수를 먼 쪽부터 세워요
+  const people = [];
   game.our.forEach((p, i) => {
     const pos = ourPos(i);
     const active = rangeMark && rangeMark.team === 'our' && rangeMark.idx === i;
-    if (display.showRecv && ((rangeMark && rangeMark.team === 'our') || oppServing)) drawRanges(pos, p, active);
-    drawPlayer(pos, p, kitOf('our', p), isFrontRow(posOf(match.rot.our, i)), (!inRally() && !oppServing && i === game.serverIdx) || active);
-    if (!inRally()) drawStamina(pos, p);
-    if (inRally()) drawFacing(pos, 'our:' + i);
-    if (!inRally()) drawPosBadge(pos, posOf(match.rot.our, i));
-    drawTags(pos, inRally() ? rallyTags('our:' + i, rt) : []);
+    people.push({ team: 'our', i, p, pos, front: isFrontRow(posOf(match.rot.our, i)),
+      hi: (!inRally() && !oppServing && i === game.serverIdx) || active,
+      ranges: display.showRecv && ((rangeMark && rangeMark.team === 'our') || oppServing), active,
+      facing: inRally() ? 'our:' + i : null, badge: posOf(match.rot.our, i),
+      tags: inRally() ? rallyTags('our:' + i, rt) : [] });
   });
-
-  // 상대 선수
   game.opp.forEach((_, i) => {
-    const p = receiverPos(i);
+    const pos = receiverPos(i);
     const active = inRally() ? !!(rangeMark && rangeMark.team === 'opp' && rangeMark.idx === i)
       : oppServing ? i === match.rot.opp[0]
       : !!(game.shot && game.shot.rec && game.shot.rec.receiverIndex === i);
-    if (display.showRecv && !oppServing && (!inRally() || (rangeMark && rangeMark.team === 'opp'))) drawRanges(p, game.opp[i], active);
-    drawPlayer(p, game.opp[i], kitOf('opp', game.opp[i]), isFrontRow(posOf(match.rot.opp, i)), active);
-    if (!inRally()) drawStamina(p, game.opp[i]);
-    drawFacing(p, inRally() ? 'opp:' + i : i);
-    if (!inRally()) drawPosBadge(p, posOf(match.rot.opp, i));
     const tags = [];
     if (game.panic[i]) tags.push('😵 당황');
     if (inRally()) tags.push(...rallyTags('opp:' + i, rt));
     else { const st = receiverStatus(i); if (st) tags.push(st); }
-    drawTags(p, tags);
+    people.push({ team: 'opp', i, p: game.opp[i], pos, front: isFrontRow(posOf(match.rot.opp, i)), hi: active,
+      ranges: display.showRecv && !oppServing && (!inRally() || (rangeMark && rangeMark.team === 'opp')), active,
+      facing: inRally() ? 'opp:' + i : i, badge: posOf(match.rot.opp, i), tags });
   });
 
-  // 네트 (위에서 본 모습)
-  drawNet();
+  // 바닥: 리시브 원, 그림자, 전위/후위 고리, 서버·공 다루는 선수 노란 고리, 보는 방향
+  for (const e of people) {
+    if (e.ranges) drawRanges(e.pos, e.p, e.active);
+    drawFloorMarks(e);
+    if (e.facing != null) drawFacing(e.pos, e.facing);
+  }
+  if (!tiltOn()) drawNet(); // 탑뷰: 네트는 바닥에 그린 띠라서 선수보다 먼저
+
+  // 선수 세우기: 화면에서 먼 쪽(위)부터. 비스듬한 시점은 네트도 같이 순서대로
+  spriteBoxes = [];
+  const order = people.map((e) => ({ e, Y: P(e.pos.x, e.pos.y).Y }));
+  if (tiltOn()) order.push({ net: true, Y: P(4.5, RULES.NET_Y).Y });
+  order.sort((a, b) => a.Y - b.Y);
+  for (const o of order) {
+    if (o.net) drawNet();
+    else drawSpritePlayer(o.e);
+  }
+
+  // 글자: 체력 막대, 자리 번호, 이름, 상태 글자 (선수 그림에 안 가리게 맨 위에)
+  for (const e of people) {
+    if (!inRally()) drawStamina(e.pos, e.p);
+    if (!inRally()) drawPosBadge(e.pos, e.badge, e.p);
+    drawName(e.pos, e.p);
+    drawTags(e.pos, e.tags, e.p);
+  }
   if (inRally()) drawRallyMarks(rt);
 
   // 공
@@ -188,35 +289,39 @@ function drawFastCover(W, H) {
 }
 
 // 로테이션 자리 번호 (1~6) 작은 동그라미: 서브 전에만 보여요
-function drawPosBadge(pos, n) {
-  const x = pos.x - 0.42, y = pos.y - 0.42, r = 0.21;
+function drawPosBadge(pos, n, p) {
+  const c = P(pos.x - 0.42, pos.y, heightM(p) * 0.98);
+  const R = Math.max(6, 0.21 * c.k);
   ctx.fillStyle = 'rgba(10,18,32,0.85)';
-  circle(x, y, r, true);
+  ctx.beginPath(); ctx.arc(c.X, c.Y, R, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = n === 1 ? '#ffd23f' : 'rgba(255,255,255,0.7)';
   ctx.lineWidth = 1.2;
-  circle(x, y, r, false);
+  ctx.stroke();
   ctx.fillStyle = n === 1 ? '#ffd23f' : '#ffffff';
-  ctx.font = `700 ${Math.max(8, scale * 0.28)}px sans-serif`;
+  ctx.font = `700 ${Math.max(8, c.k * 0.28)}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(n, sx(x), sy(y) + 0.5);
+  ctx.fillText(n, c.X, c.Y + 0.5);
 }
 
 // ---------- 랠리 그리기 (js/core/rally.js 의 타임라인) ----------
-function drawTags(p, tags) {
+function drawTags(p, tags, player) {
   if (!tags.length) return;
+  const c = P(p.x, p.y, heightM(player) + 0.55);
   ctx.fillStyle = '#ffd23f';
-  ctx.font = `700 ${Math.max(9, scale * 0.36)}px sans-serif`;
+  ctx.font = `700 ${Math.max(9, c.k * 0.36)}px sans-serif`;
   ctx.textAlign = 'center';
-  ctx.fillText(tags.join(' '), sx(p.x), sy(p.y - 0.75));
+  ctx.textBaseline = 'middle';
+  ctx.fillText(tags.join(' '), c.X, c.Y);
 }
 // 글자 + 어두운 배경
-function boxLabel(text, x, y, color) {
+function boxLabel(text, x, y, color, h = 0) {
+  const c = P(x, y, h);
   ctx.font = `700 ${Math.max(9, scale * 0.34)}px sans-serif`;
   const w = ctx.measureText(text).width + 10;
   ctx.fillStyle = 'rgba(10,18,32,0.75)';
-  roundRect(sx(x) - w / 2, sy(y) - scale * 0.25, w, scale * 0.5, 6); ctx.fill();
-  label(text, x, y, color);
+  roundRect(c.X - w / 2, c.Y - scale * 0.25, w, scale * 0.5, 6); ctx.fill();
+  label(text, x, y, color, h);
 }
 function drawRallyMarks(t) {
   const tl = game.shot.tl;
@@ -240,10 +345,11 @@ function drawRallyMarks(t) {
     } else if (m.type === 'x') {
       drawX(m.x, m.y, m.k || 0.25, m.color, 3);
     } else if (m.type === 'text') {
-      let { x, y } = m;
-      if (m.follow) { const p = tlPos(tl, m.follow, t); x = p.x; y = p.y + m.dy; }
-      if (m.box) boxLabel(m.text, x, y, m.color);
-      else label(m.text, x, y, m.color);
+      let { x, y } = m, h = 0;
+      // 선수를 따라다니는 글자: 위쪽(dy < 0)이면 머리 위, 아래쪽이면 발밑
+      if (m.follow) { const p = tlPos(tl, m.follow, t); x = p.x; y = p.y; if (m.dy < 0) h = 2.9; else y += m.dy; }
+      if (m.box) boxLabel(m.text, x, y, m.color, h);
+      else label(m.text, x, y, m.color, h);
     }
   }
 }
@@ -300,17 +406,18 @@ function drawFacing(pos, key) {
 
 function drawX(x, y, k, color, width = 2) {
   ctx.strokeStyle = color; ctx.lineWidth = width;
-  const X = sx(x), Y = sy(y), K = k * scale;
-  ctx.beginPath(); ctx.moveTo(X - K, Y - K); ctx.lineTo(X + K, Y + K);
-  ctx.moveTo(X + K, Y - K); ctx.lineTo(X - K, Y + K); ctx.stroke();
+  const c = P(x, y), K = k * c.k;
+  ctx.beginPath(); ctx.moveTo(c.X - K, c.Y - K); ctx.lineTo(c.X + K, c.Y + K);
+  ctx.moveTo(c.X + K, c.Y - K); ctx.lineTo(c.X - K, c.Y + K); ctx.stroke();
 }
 
-function label(text, x, y, color) {
+function label(text, x, y, color, h = 0) {
+  const c = P(x, y, h);
   ctx.fillStyle = color;
   ctx.font = `700 ${Math.max(9, scale * 0.32)}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, sx(x), sy(y));
+  ctx.fillText(text, c.X, c.Y);
 }
 
 function drawPredictions() {
@@ -393,27 +500,78 @@ function drawSetterRun(oppServing) {
 }
 
 function line(x1, y1, x2, y2) {
-  ctx.beginPath(); ctx.moveTo(sx(x1), sy(y1)); ctx.lineTo(sx(x2), sy(y2)); ctx.stroke();
+  const a = P(x1, y1), b = P(x2, y2);
+  ctx.beginPath(); ctx.moveTo(a.X, a.Y); ctx.lineTo(b.X, b.Y); ctx.stroke();
 }
+// 바닥에 그린 원 (비스듬한 시점에서는 납작한 타원으로 보여요)
 function circle(x, y, r, fill) {
-  ctx.beginPath(); ctx.arc(sx(x), sy(y), r * scale, 0, Math.PI * 2);
+  ctx.beginPath();
+  if (!tiltOn()) {
+    const c = P(x, y);
+    ctx.arc(c.X, c.Y, r * scale, 0, Math.PI * 2);
+  } else {
+    const n = Math.max(16, Math.min(48, Math.round(r * 24)));
+    for (let k = 0; k <= n; k++) {
+      const a = (k / n) * Math.PI * 2, q = P(x + Math.cos(a) * r, y + Math.sin(a) * r);
+      k ? ctx.lineTo(q.X, q.Y) : ctx.moveTo(q.X, q.Y);
+    }
+    ctx.closePath();
+  }
   fill ? ctx.fill() : ctx.stroke();
 }
 
 function drawNet() {
-  const y = sy(RULES.NET_Y), h = scale * 0.35;
+  if (tiltOn()) { drawNetTilt(); return; }
+  const NY = RULES.NET_Y;
+  const a = P(-0.5, NY), b = P(9.5, NY);
+  const y = a.Y, h = scale * 0.35;
   ctx.fillStyle = 'rgba(20,20,20,0.35)';
-  ctx.fillRect(Math.min(sx(-0.5), sx(9.5)), y - h / 2, 10 * scale, h);
+  ctx.fillRect(Math.min(a.X, b.X), y - h / 2, 10 * scale, h);
   ctx.strokeStyle = 'rgba(255,255,255,0.6)';
   ctx.lineWidth = 1;
   for (let x = -0.5; x <= 9.5; x += 0.25) {
-    ctx.beginPath(); ctx.moveTo(sx(x), y - h / 2); ctx.lineTo(sx(x), y + h / 2); ctx.stroke();
+    const X = P(x, NY).X;
+    ctx.beginPath(); ctx.moveTo(X, y - h / 2); ctx.lineTo(X, y + h / 2); ctx.stroke();
   }
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = Math.max(2, scale * 0.1);
-  ctx.beginPath(); ctx.moveTo(sx(-0.5), y - h / 2); ctx.lineTo(sx(9.5), y - h / 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(a.X, y - h / 2); ctx.lineTo(b.X, y - h / 2); ctx.stroke();
   ctx.fillStyle = '#ddd';
-  for (const px of [-0.9, 9.6]) ctx.fillRect(Math.min(sx(px), sx(px + 0.3)), y - h, scale * 0.3, h * 2);
+  for (const px of [-0.9, 9.6]) {
+    const l = P(px, NY).X, r = P(px + 0.3, NY).X;
+    ctx.fillRect(Math.min(l, r), y - h, scale * 0.3, h * 2);
+  }
+}
+
+// 비스듬한 시점의 네트: 바닥에서 세워진 그물 (여자부 네트 높이 2.24m)
+function drawNetTilt() {
+  const NY = RULES.NET_Y, TOP = 2.24, BOT = 1.24;
+  const seg2 = (a, b) => { ctx.beginPath(); ctx.moveTo(a.X, a.Y); ctx.lineTo(b.X, b.Y); ctx.stroke(); };
+  // 기둥
+  ctx.strokeStyle = '#d9dde3';
+  for (const px of [-0.9, 9.9]) { const g = P(px, NY); ctx.lineWidth = Math.max(2, g.k * 0.12); seg2(g, P(px, NY, 2.55)); }
+  // 그물
+  const q = [P(-0.5, NY, TOP), P(9.5, NY, TOP), P(9.5, NY, BOT), P(-0.5, NY, BOT)];
+  ctx.fillStyle = 'rgba(15,18,24,0.3)';
+  ctx.beginPath(); q.forEach((c, i) => (i ? ctx.lineTo(c.X, c.Y) : ctx.moveTo(c.X, c.Y))); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 1;
+  for (let x = -0.5; x <= 9.5 + 1e-6; x += 0.25) seg2(P(x, NY, BOT), P(x, NY, TOP));
+  for (let h = BOT; h <= TOP + 1e-6; h += 0.25) seg2(P(-0.5, NY, h), P(9.5, NY, h));
+  // 위·아래 띠
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(2, scale * 0.08);
+  seg2(P(-0.5, NY, TOP), P(9.5, NY, TOP));
+  ctx.lineWidth = Math.max(1, scale * 0.04);
+  seg2(P(-0.5, NY, BOT), P(9.5, NY, BOT));
+  // 안테나 (빨강·흰색 줄무늬, 사이드라인 위)
+  ctx.lineWidth = Math.max(2, scale * 0.06);
+  for (const ax of [0, 9]) {
+    for (let k = 0; k < 8; k++) {
+      ctx.strokeStyle = k % 2 ? '#ffffff' : '#e8413c';
+      seg2(P(ax, NY, TOP - 0.2 + k * 0.1), P(ax, NY, TOP - 0.1 + k * 0.1));
+    }
+  }
 }
 
 function drawTarget() {
@@ -451,62 +609,111 @@ function kitOf(team, p) {
 // 선수 아래 작은 체력 막대 (절반 아래 노랑, 30% 아래 빨강)
 function drawStamina(pos, p) {
   const f = Math.max(0, Math.min(1, p.stamina / staminaMax(p)));
-  const w = 0.7 * scale, h = 0.09 * scale + 1;
-  const left = sx(pos.x) - w / 2, top = Math.min(sy(pos.y + 1.04), sy(pos.y + 1.04 + 0.09)); // 화면에서 왼쪽부터 차요
+  const c = P(pos.x, pos.y + 0.92);
+  const w = 0.7 * c.k, h = 0.09 * c.k + 1;
+  const left = c.X - w / 2, top = c.Y; // 화면에서 왼쪽부터 차요
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.fillRect(left, top, w, h);
   ctx.fillStyle = f < SQUAD_RULES.CPU_SUB_LOW ? '#ff5d5d' : f < SQUAD_RULES.LOW ? '#ffd23f' : '#5fd08a';
   ctx.fillRect(left, top, w * f, h);
 }
-function drawPlayer(pos, p, kit, front, highlight) {
-  const r = 0.42;
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  circle(pos.x + 0.08, pos.y + 0.1, r, true);
-  ctx.fillStyle = kit.fill;
-  circle(pos.x, pos.y, r, true);
-  // 가장자리 띠: 전위/후위 색. 흰 옷에서도 보이게 띠 안쪽·바깥쪽에 얇은 어두운 선
-  const band = 0.1;
-  ctx.strokeStyle = front ? ROW_EDGE.front : ROW_EDGE.back;
-  ctx.lineWidth = band * scale;
-  circle(pos.x, pos.y, r - band / 2, false);
-  ctx.strokeStyle = 'rgba(10,14,20,0.55)';
-  ctx.lineWidth = 1;
-  circle(pos.x, pos.y, r - band, false);
-  circle(pos.x, pos.y, r, false);
-  // 서버·지금 공을 다루는 선수: 바깥에 노란 고리
-  if (highlight) {
+// 선수 키(m)
+const heightM = (p) => ((p && p.height) || 180) / 100;
+
+// 선수 발밑 바닥 표시: 그림자, 전위(흰색)/후위(검은색) 고리, 서버·공 다루는 선수 노란 고리
+function drawFloorMarks(e) {
+  const { pos } = e;
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  circle(pos.x, pos.y, 0.3, true);
+  ctx.strokeStyle = e.front ? ROW_EDGE.front : ROW_EDGE.back;
+  ctx.globalAlpha = 0.85;
+  ctx.lineWidth = Math.max(1.5, scale * 0.06);
+  circle(pos.x, pos.y, 0.42, false);
+  ctx.globalAlpha = 1;
+  if (e.hi) {
     ctx.strokeStyle = '#ffd23f';
     ctx.lineWidth = 3;
-    circle(pos.x, pos.y, r + 0.1, false);
+    circle(pos.x, pos.y, 0.55, false);
   }
-  ctx.fillStyle = kit.text;
+}
+
+// 선수가 화면에서 어느 쪽을 보는지: 'back'(화면 위쪽을 봄 = 등이 보임) 'front' 'left' 'right'
+function facingDir(e, pos) {
+  let look;
+  if (inRally() || e.team === 'opp') look = lookAt(pos, e.facing != null ? e.facing : e.i);
+  else if (game.phase === 'oppServe') look = OPP_SERVE_SPOT;
+  else look = { x: pos.x, y: pos.y - 5 }; // 우리 서브 전후: 네트 쪽
+  const a = P(pos.x, pos.y), b = P(look.x, look.y);
+  const dx = b.X - a.X, dy = b.Y - a.Y;
+  if (Math.abs(dy) >= Math.abs(dx) * 0.7) return dy < 0 ? 'back' : 'front';
+  return dx > 0 ? 'right' : 'left';
+}
+
+// 달리는 중인지: 지난번 그린 위치와 비교 (게임 시계 기준, 멈춰 있으면 그대로)
+const motion = new Map();
+function isMoving(key, pos) {
+  const t = now();
+  const m = motion.get(key);
+  if (!m) { motion.set(key, { x: pos.x, y: pos.y, t, v: 0 }); return false; }
+  const dt = t - m.t;
+  if (dt <= 0) return m.v > 0.6;
+  if (dt > 0.03) {
+    const v = Math.hypot(pos.x - m.x, pos.y - m.y) / dt;
+    m.v = dt > 0.5 ? 0 : m.v * 0.4 + v * 0.6;
+    m.x = pos.x; m.y = pos.y; m.t = t;
+  }
+  return m.v > 0.6;
+}
+
+// 도트 선수 세우기 (js/view/sprites.js)
+let spriteBoxes = []; // 이번 화면에서 선수 그림이 차지한 곳 (js/view/hover.js 가 마우스로 선수를 고를 때)
+function drawSpritePlayer(e) {
+  const { pos, p } = e;
+  const pose = poseAt(e.team, e.i);
+  const seed = ((e.i * 0.37) + (e.team === 'opp' ? 0.5 : 0)) % 1;
+  if (pose) {
+    const sgn = pose.side ? Math.sign(pose.side) : (seed < 0.5 ? -1 : 1);
+    pose.sideScreen = flipped ? -sgn : sgn;
+  }
+  const fr = spriteFrame(pose, isMoving(e.team + ':' + e.i, pos), now(), seed);
+  const lift = poseLift(pose, p) + fr.hop;
+  const base = P(pos.x, pos.y);
+  const vz = vzAt(base);
+  const box = blitSprite(p, kitOf(e.team, p), base.X, base.Y - lift * vz, vz, facingDir(e, pos), fr);
+  spriteBoxes.push({ team: e.team, i: e.i, Y: base.Y, ...box });
+}
+
+// 이름 (발밑)
+function drawName(pos, p) {
+  const c = P(pos.x, pos.y + 0.66);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `700 ${Math.max(10, scale * 0.42)}px sans-serif`;
-  ctx.fillText(p.num, sx(pos.x), sy(pos.y) + 1);
-  ctx.font = `${Math.max(9, scale * 0.34)}px sans-serif`;
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
-  ctx.fillText(p.name, sx(pos.x), sy(pos.y + r + 0.35));
+  ctx.font = `${Math.max(9, c.k * 0.32)}px sans-serif`;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(10,16,28,0.7)';
+  ctx.strokeText(`${p.num} ${p.name}`, c.X, c.Y);
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.fillText(`${p.num} ${p.name}`, c.X, c.Y);
 }
 
 // 공: 바닥 그림자 + 높이만큼 위로 그린 공
 function drawBallAt(x, y, h, rot = null, alpha = 1) {
   ctx.globalAlpha = alpha;
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  if (alpha === 1) circle(x, y, 0.18, true);
-  const by = y - h * 0.45;
-  const r = 0.2 + h * 0.02;
+  if (alpha === 1) circle(x, y, 0.16, true);
+  const c = P(x, y, h);
+  const R = tiltOn() ? Math.max(3, c.k * 0.17 * (1 + h * 0.03)) : (0.2 + h * 0.02) * scale;
   ctx.fillStyle = '#fff6c7';
-  circle(x, by, r, true);
+  ctx.beginPath(); ctx.arc(c.X, c.Y, R, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#2459c4';
   ctx.lineWidth = 1.5;
-  circle(x, by, r, false);
+  ctx.stroke();
   if (rot !== null && alpha === 1) {
     // 공의 줄무늬: 돌아가는 속도로 회전이 보여요 (플로터는 거의 안 돌아요)
-    const cx = sx(x), cy = sy(by), rr = r * scale * 0.9;
+    const rr = R * 0.9;
     ctx.beginPath();
-    ctx.moveTo(cx - Math.cos(rot) * rr, cy - Math.sin(rot) * rr);
-    ctx.lineTo(cx + Math.cos(rot) * rr, cy + Math.sin(rot) * rr);
+    ctx.moveTo(c.X - Math.cos(rot) * rr, c.Y - Math.sin(rot) * rr);
+    ctx.lineTo(c.X + Math.cos(rot) * rr, c.Y + Math.sin(rot) * rr);
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -519,7 +726,7 @@ function drawBall() {
     // 낙하 지점 표시
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 2;
-    const L = sx(v.cross.x), T = sy(v.cross.y), k = scale * 0.22;
+    const c = P(v.cross.x, v.cross.y), L = c.X, T = c.Y, k = c.k * 0.22;
     ctx.beginPath(); ctx.moveTo(L - k, T - k); ctx.lineTo(L + k, T + k);
     ctx.moveTo(L + k, T - k); ctx.lineTo(L - k, T + k); ctx.stroke();
   }
@@ -554,10 +761,11 @@ function drawCoachOverlay() {
         ctx.setLineDash([]);
         ctx.globalAlpha = on ? 1 : 0.7;
         ctx.fillStyle = on ? '#ffd23f' : '#ffffff';
-        ctx.font = `800 ${scale * 0.9}px sans-serif`;
+        const zc = P(r.x0 + 1.5, r.y0 + 1.5);
+        ctx.font = `800 ${zc.k * 0.9}px sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(z, sx(r.x0 + 1.5), sy(r.y0 + 1.5));
+        ctx.fillText(z, zc.X, zc.Y);
         ctx.globalAlpha = 1;
       }
     }
@@ -582,7 +790,7 @@ function drawCoachOverlay() {
 function drawAnnounce() {
   if (game.phase !== 'announce' || !game.announce) return;
   const W = canvas.width / dpr;
-  const bx = W * 0.08, bw = W * 0.84, by = sy(11.2), bh = scale * 3.6;
+  const bx = W * 0.08, bw = W * 0.84, by = P(4.5, 11.2).Y, bh = scale * 3.6;
   ctx.fillStyle = 'rgba(10,18,32,0.9)';
   roundRect(bx, by, bw, bh, 14); ctx.fill();
   ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3;
@@ -606,7 +814,7 @@ function drawOppAnnounce() {
   if (game.phase !== 'oppServe' || !game.pending || game.oppWait) return; // 고르는 중에는 코트 위 고르기 창이 보여요
   const o = game.pending;
   const W = canvas.width / dpr;
-  const bx = W * 0.08, bw = W * 0.84, by = sy(1.6), bh = scale * 3.2;
+  const bx = W * 0.08, bw = W * 0.84, by = P(4.5, 1.6).Y, bh = scale * 3.2;
   ctx.fillStyle = 'rgba(10,18,32,0.9)';
   roundRect(bx, by, bw, bh, 14); ctx.fill();
   ctx.strokeStyle = '#ff7a7a'; ctx.lineWidth = 3;

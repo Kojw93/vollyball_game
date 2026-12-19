@@ -437,6 +437,9 @@ function startRally(shot, g, cp) {
     our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, order: match.atkOrder && match.atkOrder.our, defSys: match.defSys.our },
   };
   tl.acts = [{ team: 'opp', i: shot.rec.receiverIndex, kind: 'receive' }]; // 선수 동작 기록 (js/core/rally.js act)
+  // 화면용 동작: 서브를 받는 순간 (js/core/scene.js poseAt)
+  const rp = tlPos(tl, 'opp:' + shot.rec.receiverIndex, 0);
+  tl.poses = [{ key: 'opp:' + shot.rec.receiverIndex, kind: recvPoseOf(plan.zone), t: 0, side: cp.x - rp.x }];
   const rb = rallyBuilder(teams, tl);
   if (g === '/') {
     // 리시브가 바로 우리 코트로 넘어옴 → 우리 팀이 받아서 공격

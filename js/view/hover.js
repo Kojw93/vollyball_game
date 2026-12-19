@@ -32,6 +32,11 @@ function weServe() {
 
 // ---------- 화면 좌표에 있는 선수 찾기 ----------
 function playerAt(clientX, clientY) {
+  // 먼저 서 있는 선수 그림 위를 가리켰는지 (앞에 있는 선수부터)
+  const rect = canvas.getBoundingClientRect();
+  const X = clientX - rect.left, Y = clientY - rect.top;
+  const hit = spriteBoxes.filter((b) => X >= b.x0 && X <= b.x1 && Y >= b.y0 && Y <= b.y1).sort((a, b) => b.Y - a.Y)[0];
+  if (hit) return { team: hit.team, i: hit.i };
   const c = toCourt(clientX, clientY);
   let best = null, bestD = HOVER.PICK_R;
   const check = (team, i, pos) => {

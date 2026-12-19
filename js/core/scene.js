@@ -218,3 +218,83 @@ function overlapCells() {
   }
   return overlapCache;
 }
+
+// ---------- 선수 동작 (도트 그림용) ----------
+//  "지금 이 선수가 무슨 동작을 하는지"만 계산해요. 어떤 그림으로 보일지는 js/view/sprites.js 가 정해요.
+//  돌려주는 값: null(특별한 동작 없음: 기본 자세나 달리기) 또는
+//   { kind, q, side, serve }
+//    kind = receive(언더 리시브·디그) over(오버핸드 리시브) overJump(점프 오버핸드) dive(몸 던지기) set(토스) setJump(점프 토스)
+//           spike(스파이크) tip(팁) block(블록) serve(서브 때림) serveHold(서브 전 공 들고) serveToss(공 띄우기) fall(넘어짐)
+//           cheer(득점 기쁨) sad(실점)
+//    q = 기준 순간(공에 닿는 순간·뛰는 순간)에서 지난 시간(초). 기준 순간 전이면 음수. serveToss 는 0~1 (공을 얼마나 띄웠는지)
+//    side = 공이 몸의 어느 쪽에 있었는지 (코트 x 차이, 몸 던지는 방향), serve = 서브 종류
+const POSE_WIN = {
+  receive: [-0.4, 0.35], over: [-0.35, 0.3], overJump: [-0.45, 0.4], dive: [-0.35, 1.1],
+  set: [-0.4, 0.3], setJump: [-0.45, 0.4], spike: [-0.75, 0.45], tip: [-0.75, 0.45],
+  block: [-0.45, 0.5], serve: [-0.05, 0.45], fall: [0, 1.6],
+};
+const JUMP_SERVES = ['jumpFloat', 'jumpSpike'];
+
+function poseAt(team, i) {
+  const key = team + ':' + i;
+  if (inRally()) {
+    const tl = game.shot.tl, rt = rallyT();
+    let best = null;
+    for (const e of tl.poses || []) {
+      if (e.key !== key || !POSE_WIN[e.kind]) continue;
+      const w = POSE_WIN[e.kind], q = rt - e.t;
+      if (q >= w[0] && q <= w[1] && (!best || e.t > best.t)) best = e;
+    }
+    if (best) return { kind: best.kind, q: rt - best.t, side: best.side || 0, serve: best.serve || null };
+    // 랠리가 끝나면 득점한 팀은 기뻐하고, 실점한 팀은 아쉬워해요
+    const tEnd = tl.end - RALLY_RULES.END_SHOW;
+    if (tl.win && tl.win.team && rt > tEnd + 0.15) return { kind: tl.win.team === team ? 'cheer' : 'sad', q: rt - tEnd };
+    return null;
+  }
+  const t = now() - game.phaseStart;
+  // 서버
+  if (team === 'our' && i === game.serverIdx) {
+    if (game.phase === 'aim' || game.phase === 'announce') return { kind: 'serveHold', q: 0 };
+    if (game.phase === 'toss') return { kind: 'serveToss', q: Math.min(1, t / (game.ringTime || 1)), serve: game.serveId };
+    if (game.phase === 'flight' && t <= POSE_WIN.serve[1] && game.shot) return { kind: 'serve', q: t, serve: game.shot.serveId };
+  }
+  if (team === 'opp' && game.phase === 'oppServe' && i === match.rot.opp[0]) {
+    if (game.oppWait) return { kind: 'serveHold', q: 0 };
+    return { kind: 'serveToss', q: Math.min(1, t / MATCH_RULES.OPP_ANNOUNCE), serve: game.pending && game.pending.prof && game.pending.prof.id };
+  }
+  // 우리 서브를 받는 상대 리시버 (랠리 전)
+  const plan = team === 'opp' && game.shot && !game.shot.oppServe && game.shot.rec && game.shot.rec.plan;
+  if (plan && ['flight', 'receive', 'result'].includes(game.phase)) {
+    const wf = plan.wfs && plan.wfs[i];
+    if (wf && wf.fell) {
+      const q = game.phase === 'flight' ? t - RULES.REACTION : 0.8;
+      return q >= 0 ? { kind: 'fall', q } : null;
+    }
+    if (i !== plan.idx) return null;
+    const kind = plan.touched ? recvPoseOf(plan.zone) : plan.actualIn ? 'dive' : null;
+    if (!kind) return null;
+    const tc = game.shot.flight * (game.shot.flightEnd ?? 1);
+    const q = game.phase === 'flight' ? t - tc : game.phase === 'receive' ? t : 0.2;
+    const w = POSE_WIN[kind];
+    const hp = game.shot.hitPoint || game.shot.landing;
+    const me = receiverPos(i);
+    return q >= w[0] && q <= w[1] ? { kind, q, side: hp ? hp.x - me.x : 0 } : null;
+  }
+  return null;
+}
+
+// 동작 때문에 몸이 바닥에서 뜬 높이(m). p = 선수 (점프력 jump cm)
+function poseLift(pose, p) {
+  if (!pose) return 0;
+  const J = ((p && p.jump) || 50) / 100;
+  const arc = (q, t0, t1, k) => { const w = (q - t0) / (t1 - t0); return w > 0 && w < 1 ? J * k * 4 * w * (1 - w) : 0; };
+  switch (pose.kind) {
+    case 'spike': case 'tip': return arc(pose.q, -0.42, 0.3, 1);
+    case 'block': return arc(pose.q, -0.3, 0.42, 0.8);
+    case 'setJump': return arc(pose.q, -0.35, 0.3, 0.6);
+    case 'overJump': return arc(pose.q, -0.3, 0.3, 0.7);
+    case 'serve': return JUMP_SERVES.includes(pose.serve) ? J * (pose.serve === 'jumpSpike' ? 0.9 : 0.5) * Math.max(0, 1 - pose.q / 0.32) : 0;
+    case 'serveToss': return JUMP_SERVES.includes(pose.serve) && pose.q > 0.85 ? J * (pose.serve === 'jumpSpike' ? 0.9 : 0.5) * (pose.q - 0.85) / 0.15 : 0;
+    default: return 0;
+  }
+}

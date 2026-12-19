@@ -199,6 +199,7 @@ function buildOppServe(o) {
     tlMove(tl, 'opp:' + i, i === si ? 0.3 : 0, game.oppDef[i], i === si ? RULES.moveSpeed(r) : DEF_RULES.speed(r));
   });
   tl.log.push({ team: 'opp', text: `${o.who} 서브: ${o.what}` });
+  tl.poses = [{ key: 'opp:' + si, kind: 'serve', t: 0, serve: prof.id }]; // 화면용 동작: 서브 때리는 순간 (js/core/scene.js poseAt)
 
   if (outcome === 'net') {
     const np = path(1);
