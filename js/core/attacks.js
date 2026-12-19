@@ -133,6 +133,15 @@ const PLAY_RULES = {
   BACK_LINE: 6.0,                // 3m 라인 (팀 기준 y)
   APPROACH_SPEED: 5,             // 도움닫기 자리로 가는 속도(m/초)
 
+  // 역할마다 기본 공격 자리 (토스가 안 와도 공을 받으면 이 공격의 도움닫기 자리로 가서 준비해요)
+  //  role = formation.js 의 ROLE_NAMES 하나, front = 앞줄인지. 공격 안 하는 역할(세터)은 null
+  HOME_PLAY: { front: { OH: 'openL', OPP: 'openR', MB: 'quick' }, back: { OH: 'pipe', OPP: 'backR' } },
+  homePlay(role, front) {
+    if (!role) return null;
+    const t = this.HOME_PLAY[front ? 'front' : 'back'];
+    return t[role.replace(/\d$/, '')] || null;
+  },
+
   // 이 공격을 때릴 선수 (slot). 없으면 null
   //  t: { players, roles(slot 순서 역할 또는 null), front(앞줄 slot들), tosser(토스하는 slot), pos(slot→팀 기준 좌표) }
   attacker(id, t) {
