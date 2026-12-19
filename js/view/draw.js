@@ -301,15 +301,15 @@ function draw() {
     order.sort((a, b) => a.Y - b.Y);
     for (const o of order) {
       if (o.net) drawNet();
-      else drawSpritePlayer(o.e);
+      else { drawSpritePlayer(o.e); drawName(o.e.pos, o.e.p); } // 이름은 그 선수 바로 다음에: 앞(아래)에 선 선수가 뒤 선수 이름을 덮어요
     }
   }
 
-  // 글자: 체력 막대, 자리 번호, 이름, 상태 글자 (선수 그림에 안 가리게 맨 위에)
+  // 글자: 체력 막대, 자리 번호, 상태 글자 (선수 그림에 안 가리게 맨 위에). 이름은 도트 시점이면 위에서 선수와 같이 그렸어요
   for (const e of people) {
     if (!inRally()) drawStamina(e.pos, e.p);
     if (!inRally()) drawPosBadge(e.pos, e.badge, e.p);
-    drawName(e.pos, e.p);
+    if (three) drawName(e.pos, e.p);
     drawTags(e.pos, e.tags, e.p);
   }
   if (inRally()) drawRallyMarks(rt);
@@ -668,9 +668,10 @@ function kitOf(team, p) {
 // 선수 아래 작은 체력 막대 (절반 아래 노랑, 30% 아래 빨강)
 function drawStamina(pos, p) {
   const f = Math.max(0, Math.min(1, p.stamina / staminaMax(p)));
-  const c = P(pos.x, pos.y + 0.92);
+  const c = P(pos.x, pos.y);
   const w = 0.7 * c.k, h = 0.09 * c.k + 1;
-  const left = c.X - w / 2, top = c.Y; // 화면에서 왼쪽부터 차요
+  // 이름(drawName) 바로 아래. 화면 기준이라 코트를 뒤집어도 선수 아래쪽이에요
+  const left = c.X - w / 2, top = c.Y + Math.max(4, c.k * 0.12) + Math.max(9, c.k * 0.26) + 2; // 화면에서 왼쪽부터 차요
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.fillRect(left, top, w, h);
   ctx.fillStyle = f < SQUAD_RULES.CPU_SUB_LOW ? '#ff5d5d' : f < SQUAD_RULES.LOW ? '#ffd23f' : '#5fd08a';
@@ -763,17 +764,19 @@ function box3d(e) {
   return { team: e.team, i: e.i, Y: f.Y, x0: f.X - w, x1: f.X + w, y0: hd.Y, y1: f.Y + 2 };
 }
 
-// 이름 (발밑)
+// 이름 (발밑): 화면에서 발 바로 아래에 써요. 코트를 뒤집어도 늘 선수 아래쪽이라 몸을 안 가려요
 function drawName(pos, p) {
-  const c = P(pos.x, pos.y + 0.66);
+  const c = P(pos.x, pos.y);
+  const size = Math.max(9, c.k * 0.26);
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `${Math.max(9, c.k * 0.32)}px sans-serif`;
+  ctx.textBaseline = 'top';
+  ctx.font = `${size}px sans-serif`;
+  const Y = c.Y + Math.max(4, c.k * 0.12);
   ctx.lineWidth = 3;
   ctx.strokeStyle = 'rgba(10,16,28,0.7)';
-  ctx.strokeText(`${p.num} ${p.name}`, c.X, c.Y);
+  ctx.strokeText(`${p.num} ${p.name}`, c.X, Y);
   ctx.fillStyle = 'rgba(255,255,255,0.95)';
-  ctx.fillText(`${p.num} ${p.name}`, c.X, c.Y);
+  ctx.fillText(`${p.num} ${p.name}`, c.X, Y);
 }
 
 // 공: 바닥 그림자 + 높이만큼 위로 그린 공
