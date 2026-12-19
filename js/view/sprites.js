@@ -656,11 +656,12 @@ function spriteImage(p, kit, dir, fr, mirror) {
 
 // ---------- AI 그림 선수 ----------
 //  힉스필드(이미지 AI)로 만든 동작 그림을 코드 도트 대신 붙여요. 지금은 백채림 선수만.
-//  그림: img/players/<폴더>/<방향>_<동작>.png (방향 front/back/side). ART_MAN = 그림 크기와 발 위치(가로 px).
+//  그림: img/players/<폴더>/<방향>_<동작>.png (방향 front/back/side). 키 약 72칸짜리 진짜 도트(색 48개를 같이 써요).
+//  ART_MAN = 그림 크기와 발 위치(가로 칸). 만드는 법: AI 시트를 잘라 칸마다 가장 많은 색으로 채우고 바깥 테두리를 검게
 //  그림이 아직 안 불러와졌거나 없는 동작이면 코드 도트로 그려요.
 const ART_PLAYERS = { '백채림': 'baek' };
-const ART_MAN = {"front_ready":{"w":102,"h":190,"ax":55.4},"front_recv":{"w":109,"h":188,"ax":53.5},"front_set":{"w":119,"h":191,"ax":66.5},"front_fists":{"w":108,"h":190,"ax":58.2},"front_spike":{"w":144,"h":189,"ax":65.6},"front_block":{"w":112,"h":194,"ax":46.4},"front_jump":{"w":103,"h":192,"ax":50.2},"front_cheer":{"w":126,"h":188,"ax":64.1},"front_recvPrep":{"w":102,"h":190,"ax":55.6},"front_setOut":{"w":112,"h":192,"ax":46.7},"front_follow":{"w":129,"h":194,"ax":58.3},"front_hit":{"w":134,"h":190,"ax":46.7},"front_land":{"w":112,"h":185,"ax":63.5},"front_blockPrep":{"w":120,"h":190,"ax":64.5},"front_approach":{"w":100,"h":188,"ax":60.5},"front_sad":{"w":99,"h":186,"ax":51.5},"back_ready":{"w":103,"h":188,"ax":54.6},"back_recv":{"w":108,"h":189,"ax":51.4},"back_set":{"w":104,"h":190,"ax":51.5},"back_fists":{"w":106,"h":190,"ax":55.0},"back_spike":{"w":145,"h":190,"ax":65.5},"back_block":{"w":113,"h":195,"ax":46.5},"back_jump":{"w":104,"h":193,"ax":50.5},"back_cheer":{"w":126,"h":189,"ax":64.5},"back_recvPrep":{"w":104,"h":190,"ax":55.2},"back_setPrep":{"w":105,"h":191,"ax":51.2},"back_setOut":{"w":117,"h":195,"ax":58.4},"back_approach":{"w":127,"h":186,"ax":60.1},"back_rise":{"w":112,"h":195,"ax":46.6},"back_hit":{"w":148,"h":192,"ax":64.5},"back_land":{"w":103,"h":188,"ax":55.2},"back_blockPrep":{"w":126,"h":190,"ax":64.3},"back_sad":{"w":108,"h":186,"ax":42.0},"side_runA":{"w":127,"h":187,"ax":63.5},"side_runB":{"w":116,"h":189,"ax":58.0}};
-const ART_H = 160; // 이 높이(px)를 선수 키로 맞춰요 (그림엔 머리끈·꽁지머리까지 있어서 조금 작게 잡아 코드 도트와 크기를 맞춰요)
+const ART_MAN = {"front_ready":{"w":39,"h":72,"ax":21.0},"front_recv":{"w":41,"h":71,"ax":19.2},"front_set":{"w":45,"h":72,"ax":23.8},"front_fists":{"w":41,"h":72,"ax":21.3},"front_spike":{"w":55,"h":72,"ax":20.4},"front_block":{"w":42,"h":74,"ax":17.5},"front_jump":{"w":39,"h":73,"ax":19.0},"front_cheer":{"w":48,"h":71,"ax":23.8},"front_recvPrep":{"w":39,"h":72,"ax":21.0},"front_setOut":{"w":42,"h":73,"ax":17.4},"front_follow":{"w":49,"h":74,"ax":22.9},"front_hit":{"w":51,"h":72,"ax":18.6},"front_land":{"w":43,"h":70,"ax":24.1},"front_blockPrep":{"w":46,"h":72,"ax":25.3},"front_approach":{"w":38,"h":71,"ax":23.0},"front_sad":{"w":38,"h":70,"ax":19.8},"back_ready":{"w":39,"h":71,"ax":19.4},"back_recv":{"w":41,"h":71,"ax":18.4},"back_set":{"w":39,"h":72,"ax":19.5},"back_fists":{"w":40,"h":72,"ax":20.6},"back_spike":{"w":55,"h":72,"ax":20.4},"back_block":{"w":43,"h":74,"ax":17.9},"back_jump":{"w":39,"h":73,"ax":19.0},"back_cheer":{"w":48,"h":72,"ax":23.8},"back_recvPrep":{"w":39,"h":72,"ax":19.4},"back_setPrep":{"w":40,"h":72,"ax":18.8},"back_setOut":{"w":44,"h":74,"ax":22.0},"back_approach":{"w":48,"h":70,"ax":20.7},"back_rise":{"w":43,"h":74,"ax":17.9},"back_hit":{"w":56,"h":73,"ax":21.5},"back_land":{"w":39,"h":71,"ax":21.2},"back_blockPrep":{"w":48,"h":72,"ax":24.5},"back_sad":{"w":41,"h":70,"ax":16.0},"side_runA":{"w":48,"h":71,"ax":24.0},"side_runB":{"w":44,"h":72,"ax":22.0}};
+const ART_H = 61; // 이 높이(칸)를 선수 키로 맞춰요 (그림 키는 약 72칸, 머리끈·꽁지머리까지 있어서 조금 작게 잡아 코드 도트와 크기를 맞춰요)
 // 장면 이름(SKEL) → 그림 동작
 const ART_POSE = {
   stand: 'ready', ready0: 'ready', ready1: 'ready', serveHold: 'ready',
@@ -718,7 +719,7 @@ function blitSprite(p, kit, X, Y, pxPerM, dir, fr, sideScreen = 1) {
   const k = (heightM * pxPerM) / s.H; // 작은 그림 1픽셀 → 화면 픽셀
   const rot = (fr.rot || 0) * (sideScreen < 0 ? -1 : 1);
   ctx.save();
-  ctx.imageSmoothingEnabled = !!art; // AI 그림은 크기를 줄여 그려서 부드럽게
+  ctx.imageSmoothingEnabled = false; // 도트는 칸이 또렷하게
   ctx.translate(X, Y);
   if (rot) {
     // 눕기: 골반 쯤을 기준으로 돌려요. 눕는 만큼 몸을 바닥 쪽으로 내려요
