@@ -50,7 +50,9 @@ main { max-width: 520px; margin: 0 auto; padding: 0 16px 40px; }
   justify-content: center;
 }
 #courtWrap { position: relative; height: 100%; }
+#court3d { position: absolute; left: 0; top: 0; pointer-events: none; border-radius: 10px; display: none; }
 #court {
+  position: relative; /* 3D 캔버스(#court3d) 위에 겹쳐요 */
   height: 100%;
   max-width: 100%;
   touch-action: none;
@@ -399,6 +401,8 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 }
 #speedBox button:disabled { opacity: 0.35; cursor: default; }
 #speedBox.paused [data-speed="pause"] { background: var(--accent); color: #111; border-color: var(--accent); }
+#speedBox [data-cam] { font-size: 13px; padding: 0 6px; white-space: nowrap; }
+#speedBox [data-cam] span { font-size: 11px; font-weight: 700; }
 #speedLabel { min-width: 34px; text-align: center; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* 코트 위 경기 지시 창 (js/view/panels.js renderCoach)
@@ -413,8 +417,8 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
   padding: 6px 8px; text-align: center;
   box-shadow: 0 4px 14px rgba(0,0,0,0.4);
 }
-.court-ov.ov-bottom { top: calc(49.2% + 6px); }
-.court-ov.ov-top { bottom: calc(50.8% + 6px); max-height: calc(50.8% - 52px); } /* 오른쪽 위 속도 버튼을 안 가리게 */
+.court-ov.ov-bottom { top: calc(var(--net, 49.2%) + 6px); max-height: calc(100% - var(--net, 49.2%) - 8px); }
+.court-ov.ov-top { bottom: calc(100% - var(--net, 49.2%) + 6px); max-height: calc(var(--net, 49.2%) - 52px); } /* 오른쪽 위 속도 버튼을 안 가리게. --net = 네트 높이 (js/view/draw.js resize, 시점마다 달라요) */
 #serveOverlay { border-color: rgba(127,184,255,0.7); }
 #recvOverlay { border-color: rgba(255,122,122,0.7); }
 .court-ov .coach-path { margin: 0 0 5px; }

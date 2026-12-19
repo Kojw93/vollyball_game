@@ -22,6 +22,8 @@ canvas.addEventListener('pointerdown', (ev) => {
 btn.addEventListener('click', onAction);
 // 일시정지 · 느리게 · 빠르게 (코트 오른쪽 위 버튼, 키보드 P [ ])
 document.getElementById('speedBox').addEventListener('click', (ev) => {
+  const c = ev.target.closest('[data-cam]');
+  if (c) { nextCam(); renderCam(); c.blur(); return; }
   const b = ev.target.closest('[data-speed]');
   if (!b) return;
   if (b.dataset.speed === 'pause') togglePause();
@@ -33,6 +35,7 @@ document.addEventListener('keydown', (ev) => {
   if (ev.code === 'KeyP') togglePause();
   else if (ev.code === 'BracketLeft') stepSpeed(-1);
   else if (ev.code === 'BracketRight') stepSpeed(1);
+  else if (ev.code === 'KeyV') { nextCam(); renderCam(); }
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.code === 'Space' || ev.code === 'Enter') {
@@ -190,3 +193,10 @@ document.getElementById('squadBox').addEventListener('click', (ev) => {
 document.getElementById('squadAlert').addEventListener('click', (ev) => {
   if (ev.target.closest('[data-libout]')) doLiberoOut();
 });
+
+// 시점 버튼 글자 (지금 시점)
+function renderCam() {
+  const el = document.getElementById('camLabel');
+  if (el) el.textContent = ' ' + CAMS[display.cam].label;
+}
+renderCam();

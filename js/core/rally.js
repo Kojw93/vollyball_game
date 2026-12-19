@@ -159,6 +159,13 @@ function segAt(s, q) {
 }
 const segEnd = (s) => s.t0 + s.dur * s.qEnd;
 
+// 리시브·디그 방법(js/core/rules.js ZONE) → 화면 동작 이름
+//  몸쪽·리시브 범위 = 언더핸드 리시브, 다이빙 범위 = 몸 던지기, 머리 위 = 오버핸드, 머리 위 높이 = 점프 오버핸드
+//  dig = 서브가 아닌 공(스파이크 등)을 받을 때는 더 낮은 디그 자세
+function recvPoseOf(zone, dig = false) {
+  return { dive: 'dive', over: 'over', overJump: 'overJump' }[zone] || (dig ? 'dig' : 'receive');
+}
+
 // ---------- 랠리 계산 ----------
 //  teams = { our: { players, front: [앞줄 번호 3개], def: [수비 자리(화면 좌표)] }, opp: {...} }
 //  tl 에는 시작 위치(tracks)가 이미 들어 있어야 해요.
@@ -170,6 +177,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   const log = (team, text) => tl.log.push({ team, text });
   // 선수 동작 기록 (체력·기록용): kind = 'receive' | 'dig' | 'toss' | 'attack' | 'block'
   const act = (team, i, kind) => (tl.acts ||= []).push({ team, i, kind });
+  // 화면용 선수 동작 (js/core/scene.js poseAt → 도트 그림). t = 공에 닿는(뛰는) 순간, side = 공이 몸의 어느 쪽(x)인지
+  const pose = (team, i, kind, t, extra) => (tl.poses ||= []).push({ key: key(team, i), kind, t, ...extra });
   // 선수별 기록용 사건 (js/core/stats.js 가 KOVO식 기록으로 바꿔요). i = 경기장 자리(slot)
   //  srv 서브(res: ace/err/in, 서버는 stats.js 가 채워요) · rec 리시브(g 등급) · dig 디그(ok) · set 토스(ok = 득점으로 이어짐, err = 연결 실패)
   //  atk 공격(back 후위, res: kill/err/blocked/play) · blkA 블록 시도 · blk 블로킹 득점 · blkEff 유효블로킹
@@ -231,6 +240,14 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     ball(seg);
     const tC = segEnd(seg);
     const cp = segAt(seg, seg.qEnd);
+    // 도트 그림 동작: 역동작에 넘어진 선수, 부딪힌 선수, 받는(받으려고 몸을 던진) 선수
+    for (const [i, wf] of Object.entries(plan.wfs || {})) if (wf && wf.fell) pose(D, +i, 'fall', b.t0 + RULES.REACTION);
+    if (plan.miscomm && plan.miscomm.type === 'collide') (plan.miscomm.who || plan.involved).forEach((i) => { if (i !== plan.idx) pose(D, i, 'fall', tC); });
+    if (plan.idx != null && !(plan.wfs && plan.wfs[plan.idx] && plan.wfs[plan.idx].fell)) {
+      const side = cp.x - pos(D, plan.idx, tC).x;
+      if (plan.touched) pose(D, plan.idx, recvPoseOf(plan.zone, b.kind !== 'serve'), tC, { side });
+      else if (plan.actualIn) pose(D, plan.idx, 'dive', tC, { side }); // 못 받았지만 몸을 던져 봄
+    }
     mark({ type: 'range', team: D, t0: b.t0 - 0.8, t1: tC + 0.2, idx: plan.idx });
 
     const serve = b.kind === 'serve';
@@ -370,6 +387,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     if (note) log(A, note);
     if (!set.reached) {
       mark({ type: 'text', t0: tSet - 0.2, t1: tSet + 99, follow: key(A, set.index), dy: -1.35, text: '못 닿음', color: '#ff7a7a' });
+      pose(A, set.index, 'dive', tSet, { side: destR.x - pos(A, set.index, tSet).x });
       ball({ t0: tSet, dur: 0.45, qEnd: 1, from: { ...destR, h: TOSS_RULES.CONTACT_H }, to: { x: destR.x + (rand() - 0.5), y: destR.y + (rand() - 0.5), h: 0 }, arc: 0.2 });
       ev({ k: 'set', team: A, i: set.index, err: true });
       end(D, `${TEAM_NAME[A]} 토스 연결 실패`, tSet + 0.45);
@@ -408,6 +426,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
     const st = aimed;
     act(A, st.index, 'toss');
+    pose(A, st.index, st.toss === 'under' ? 'receive' : /^jump/.test(st.toss) ? 'setJump' : 'set', tSet);
     const setEv = ev({ k: 'set', team: A, i: st.index, ok: false });
     const sk = key(A, st.index);
     mark({ type: 'face', key: sk, t0: t + st.go, t1: tSet + 0.3, dir: flipDir(A, st.facing) });
@@ -467,6 +486,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       });
     }
     act(A, ai, 'attack');
+    pose(A, ai, a.none ? 'set' : a.id === 'tip' ? 'tip' : 'spike', tHit);
 
     if (a.none) {
       mark({ type: 'text', t0: tHit - 0.1, t1: tHit + 1.0, follow: ak, dy: -1.35, text: '공격 못 함 → 넘기기', color: '#ff7a7a' });
@@ -503,7 +523,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
     // 블록에 뛴 선수는 수비가 늦어요
     const delays = {};
-    blk.inBlock.forEach((i) => { delays[i] = R.BLOCK_DELAY; act(D, i, 'block'); });
+    blk.inBlock.forEach((i) => { delays[i] = R.BLOCK_DELAY; act(D, i, 'block'); pose(D, i, 'block', tHit); });
     blk.inBlock.forEach((i) => mark({ type: 'tag', key: key(D, i), t0: tHit - 0.1, t1: tHit + 0.7, text: '🙌 블록' }));
     const n = blk.inBlock.length;
     const DP = teams[D].players;
@@ -581,6 +601,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const useTable = !!(teams[D].roles && teams[D].defSys);
     const fp = pos(D, farI, tSet);
     if (!useTable) tlMove(tl, key(D, farI), tSet, { x: fp.x, y: netY }, speed(farI));
+    if (fake) pose(D, midI, 'block', tSet + 0.3); // 속공인 줄 알고 먼저 뜀
     const inBlock = [sideI, midI, farI].filter((i) => {
       if (fake && i === midI) return false;
       const p = pos(D, i, tHit);
@@ -595,4 +616,4 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   return { incoming, attackPhase, overPass };
 }
 
-if (typeof module !== 'undefined') module.exports = { RALLY_RULES, rallyBuilder, makeTimeline, tlPos, segAt, segEnd, flip, passDest };
+if (typeof module !== 'undefined') module.exports = { RALLY_RULES, recvPoseOf, rallyBuilder, makeTimeline, tlPos, segAt, segEnd, flip, passDest };
