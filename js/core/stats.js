@@ -35,6 +35,7 @@ function emptyLine(p) {
     blkA: 0, blk: 0, blkE: 0,                   // 블로킹 시도·득점·유효
     digA: 0, dig: 0,                            // 디그 시도·성공
     setA: 0, set: 0, setE: 0,                   // 세트(토스) 시도·성공·연결 실패
+    foul: 0,                                    // 반칙 (블로커 네트 터치)
     rec: 0, recOk: 0, recE: 0,                  // 리시브 시도·정확·실패
   };
 }
@@ -104,6 +105,7 @@ function recordRally(shot) {
     } else if (e.k === 'blkA') L.blkA++;
     else if (e.k === 'blk') L.blk++;
     else if (e.k === 'blkEff') L.blkE++;
+    else if (e.k === 'foul') L.foul = (L.foul || 0) + 1;
   }
 }
 
@@ -139,7 +141,7 @@ function statTable(lines) {
     atkPct: pct(r.kill, r.atk), share: pct(r.atk, teamAtk),
     svPS: perSet(r.ace, r.sets), blkPS: perSet(r.blk, r.sets), digPS: perSet(r.dig, r.sets), setPS: perSet(r.set, r.sets),
     recEff: pct(r.recOk - r.recE, r.rec),
-    err: r.atkE + r.svE + r.setE,
+    err: r.atkE + r.svE + r.setE + (r.foul || 0),
   });
   return {
     rows: rows.map(calc).sort((a, b) => b.pts - a.pts || b.atk - a.atk || b.rec - a.rec),

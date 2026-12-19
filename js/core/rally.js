@@ -23,6 +23,12 @@ const RALLY_RULES = {
   OVER_APEX: [4, 7],  // 리시브·디그가 바로 넘어가는 공 (빗맞아서 높이 뜸, 약 1.8~2.3초)
   LOFT_NET_CLEAR: 2.8, // 넘어가는 공이 네트 위를 지날 때 최소 높이 (네트 2.43m + 공 크기·여유). 낮으면 더 높이 띄워요
   GRAVITY: 9.8,
+  // 바로 넘어가는 공('/' 리시브·디그)이 낮게 날아가서 네트에 걸릴 확률: 기본 + 네트에서 1m 멀어질 때마다 (멀리서 넘기기 어려움)
+  NET_PASS_BASE: 0.1, NET_PASS_PER_M: 0.03, NET_PASS_MAX: 0.4,
+  NET_PASS_FLIGHT: 0.5,  // 네트까지 날아가는 시간(초)
+  NET_DROP: 0.55,        // 네트에 맞고 자기 코트로 떨어지는 시간(초)
+  // 블로커 네트 터치 반칙: 블록에 뜬 선수 1명마다 이 확률. 블로킹 능력 5에서 1 오를 때마다 NET_TOUCH_STAT 만큼 줄어요
+  NET_TOUCH: 0.003, NET_TOUCH_STAT: 0.0004, NET_TOUCH_MIN: 0.001,
 
   SETTER_SPOT: { x: 3.1, y: 7.9 },  // 좋은 리시브·디그가 가야 하는 곳 = 세터 토스 자리 (팀 기준 좌표). 실제 배구처럼 네트 앞 2번·3번 자리 사이 (가운데에서 조금 오른쪽)
 
@@ -215,7 +221,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const runner = b.kind === 'serve' && teams[D].setter != null ? teams[D].setter : null;
     const plan = RULES.planReceive(recv, flip(D, b.land), b.pres || null, {
       flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0, ...(b.recv || {}),
-      ballAt: (q) => flip(D, segAt(seg, q)), descent, skip: runner != null ? [runner] : [],
+      ballAt: (q) => flip(D, segAt(seg, q)), descent, skip: [...(runner != null ? [runner] : []), ...(b.skip || [])],
     }, rand);
     for (const i of Object.keys(plan.tracks)) {
       tlPath(tl, key(D, +i), b.t0, plan.tracks[i].map((p) => flip(D, p)), plan.dt);
@@ -228,7 +234,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     mark({ type: 'range', team: D, t0: b.t0 - 0.8, t1: tC + 0.2, idx: plan.idx });
 
     const serve = b.kind === 'serve';
-    const what = { serve: '리시브', spike: '디그', tip: '팁 수비', soft: '원터치 공 수비', free: '찬스볼 받기', over: '넘어온 공 받기' }[b.kind] || '수비';
+    const what = { serve: '리시브', spike: '디그', tip: '팁 수비', soft: '원터치 공 수비', free: '찬스볼 받기', over: '넘어온 공 받기', net: '네트에 걸린 공 살리기' }[b.kind] || '수비';
     const notes = plan.notes.filter((n) => !/몸쪽에서 기본/.test(n));
     if (plan.miscomm) {
       const tag = { collide: '💢 충돌', push: '🙅 미룸', barely: '😰 간신히' }[plan.miscomm.type];
@@ -243,7 +249,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       }
       if (plan.actualIn) {
         log(D, `${what} 실패: ${who(D, plan.idx)} 선수가 못 받음${notes.length ? ' (' + notes.join(', ') + ')' : ''}`);
-        end(A, serve ? '서브 에이스' : `${TEAM_NAME[D]} 코트에 공이 떨어짐`, tC);
+        end(A, serve ? '서브 에이스' : b.kind === 'net' ? `${TEAM_NAME[D]} 네트에 걸린 공을 못 살림` : `${TEAM_NAME[D]} 코트에 공이 떨어짐`, tC);
       } else if (b.kind === 'soft') {
         // 블록(원터치)에 맞고 밖으로 나간 공 = 마지막에 만진 건 블록한 팀이라 공격한 팀 득점 (블록 터치아웃)
         log(D, `${who(D, plan.idx)}: ${notes.join(', ') || '아웃'} → 블록에 맞고 나간 공이라 ${TEAM_NAME[A]} 득점`);
@@ -269,7 +275,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const gl = RULES.GRADES[g] ? RULES.GRADES[g].label : '';
     mark({ type: 'tag', key: key(D, plan.idx), t0: tC, t1: tC + 0.9, text: `${what} ${g}` });
     log(D, `${who(D, plan.idx)} ${what} ${g} (${gl})${notes.length ? ' · ' + notes.join(', ') : ''}`);
-    if (b.kind !== 'free' && b.kind !== 'over' && !serve && D === 'our') tl.digs = (tl.digs || 0) + 1;
+    if (b.kind !== 'free' && b.kind !== 'over' && b.kind !== 'net' && !serve && D === 'our') tl.digs = (tl.digs || 0) + 1;
 
     if (g === '=') {
       // 맞았지만 튕겨나감
@@ -279,14 +285,43 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       end(A, serve ? '서브 에이스 (리시브 범실)' : `${TEAM_NAME[D]} ${what} 범실`, tC + 0.6);
       return;
     }
-    if (g === '/') {
-      const pd = passDest('/', rand);
-      log(D, '공이 바로 상대 코트로 넘어갔어요');
-      const land = flip(D, pd.d);
-      incoming(A, { t0: tC, from: cp, land, ...loftBall(cp, land, R.OVER_APEX, rand), power: R.FREE_POWER, kind: 'over' });
+    if (b.kind === 'net') {
+      // 네트에 걸린 공을 살렸어요 → (임시) 살린 선수가 그대로 상대 코트로 넘겨요 (찬스볼)
+      log(D, '네트에 걸린 공을 살려서 상대 코트로 넘겨요');
+      const land = flip(D, { x: 1.5 + rand() * 6, y: 11 + rand() * 4 });
+      incoming(A, { t0: tC, from: cp, land, ...loftBall(cp, land, R.FREE_APEX, rand), power: R.FREE_POWER, kind: 'free' });
       return;
     }
+    if (g === '/') { overPass(D, plan.idx, cp, tC); return; }
     attackPhase(D, plan.idx, cp, tC, g, serve);
+  }
+
+  // 리시브·디그가 바로 상대 코트로 넘어가는 공 ('/' 등급). D = 받은 팀, ri = 받은 선수, cp = 받은 곳(화면 좌표), t = 받은 시각
+  //  - 낮게 날아가면 네트에 걸려요. 네트에서 멀리서 받은 공일수록 넘기기 어려워서 더 잘 걸려요.
+  //  - 네트에 걸린 공은 자기 코트 네트 앞으로 떨어지고, 터치가 남아 있으니 다른 선수가 살릴 수 있어요.
+  //    같은 선수가 연속으로 만지면 반칙이라 방금 받은 선수는 빼요.
+  //  - 안 걸리면 높이 떠서 상대 코트로 넘어가요 (loftBall)
+  function overPass(D, ri, cp, t) {
+    const A = otherTeam(D);
+    const pd = passDest('/', rand);
+    const cpT = flip(D, cp);
+    const netC = Math.min(R.NET_PASS_MAX, R.NET_PASS_BASE + Math.max(0, RULES.NET_Y - cpT.y) * R.NET_PASS_PER_M);
+    if (rand() < netC) {
+      const k = (RULES.NET_Y - cpT.y) / Math.max(0.1, pd.d.y - cpT.y);
+      const nxT = Math.max(0.3, Math.min(RULES.COURT_W - 0.3, cpT.x + (pd.d.x - cpT.x) * k));
+      const netP = { ...flip(D, { x: nxT, y: RULES.NET_Y }), h: 1.7 + rand() * 0.5 };
+      const tN = t + R.NET_PASS_FLIGHT;
+      ball({ t0: t, dur: R.NET_PASS_FLIGHT, qEnd: 1, from: cp, to: netP, arc: 0.5 });
+      mark({ type: 'text', t0: tN, t1: tN + 1.0, x: netP.x, y: netP.y + (D === 'our' ? 0.8 : -0.8), box: true, text: '네트!', color: '#ffb347' });
+      log(D, `공이 낮게 날아가서 네트에 걸렸어요 (확률 ${Math.round(netC * 100)}%) → 남은 터치로 살려야 해요`);
+      const drop = flip(D, { x: nxT + (rand() - 0.5) * 0.8, y: RULES.NET_Y - (0.3 + rand() * 0.8) });
+      incoming(D, { t0: tN, from: netP, land: drop, dur: R.NET_DROP, arc: 0.1, power: R.FREE_POWER, kind: 'net', skip: [ri],
+        recv: { penalty: RULES.NET_CORD_PENALTY } });
+      return;
+    }
+    log(D, '공이 바로 상대 코트로 넘어갔어요 (찬스볼)');
+    const land = flip(D, pd.d);
+    incoming(A, { t0: t, from: cp, land, ...loftBall(cp, land, R.OVER_APEX, rand), power: R.FREE_POWER, kind: 'over' });
   }
 
   // 공을 받은 팀(A): 세터 토스 → 공격 / 상대(D): 블록
@@ -451,8 +486,20 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     mark({ type: 'text', t0: tHit - 0.1, t1: tHit + 0.9, follow: ak, dy: -1.35, box: true, text: `${atkName} 공격!`, color: '#ff6b4a' });
     mark({ type: 'circle', layer: 'atk', t0: tHit, t1: tHit + a.flight + 0.5, x: tgtA.x, y: tgtA.y, r: a.radius, color: '#ff6b4a' });
     mark({ type: 'line', layer: 'atk', dash: true, t0: tHit, t1: tHit + a.flight + 0.5, x1: hitR.x, y1: hitR.y, x2: tgtA.x, y2: tgtA.y, color: '#ff6b4a' });
-    const resWord = { good: '목표 원 안', wide: '목표 원 밖', out: '아웃 코스' }[a.result];
+    const resWord = { good: '목표 원 안', wide: '목표 원 밖', out: '아웃 코스', net: `네트에 걸림 (확률 ${(a.netChance * 100).toFixed(1)}%)` }[a.result];
     log(A, `${who(A, ai)}(공격 ${P[ai].spike}) ${atkName} · 성공 확률 ${Math.round(a.chance * 100)}% → ${resWord}`);
+    if (a.net) {
+      // 공격이 네트에 걸려서 자기 코트로 떨어짐. 공격은 세 번째 터치라 더 칠 수 없어요 → 공격 범실
+      const nT = { x: a.hit.x + (a.target.x - a.hit.x) * 0.1, y: RULES.NET_Y };
+      const netP = { ...flip(A, nT), h: 2.1 };
+      const drop = flip(A, { x: nT.x + (rand() - 0.5) * 0.6, y: RULES.NET_Y - (0.2 + rand() * 0.6) });
+      ball({ t0: tHit, dur: 0.15, qEnd: 1, from: { ...hitR, h: ATTACK_RULES.HIT_H }, to: netP, arc: 0 });
+      ball({ t0: tHit + 0.15, dur: 0.5, qEnd: 1, from: netP, to: { ...drop, h: 0 }, arc: 0.1 });
+      mark({ type: 'text', t0: tHit + 0.15, t1: tHit + 99, x: netP.x, y: netP.y + (A === 'our' ? 0.8 : -0.8), box: true, text: '네트!', color: '#ffb347' });
+      mark({ type: 'x', t0: tHit + 0.65, t1: tHit + 99, x: drop.x, y: drop.y, color: '#ffffff' });
+      end(D, `${TEAM_NAME[A]} 공격이 네트에 걸림`, tHit + 0.65);
+      return;
+    }
 
     // 블록에 뛴 선수는 수비가 늦어요
     const delays = {};
@@ -468,6 +515,17 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
     log(D, `블록 ${n}인${blk.support} ${n ? (chance ? `· 블록에 맞을 확률 ${Math.round(chance * 100)}%` : kind === 'tip' ? '· 팁이라 블록 위로 넘어감' : '· 아웃 코스라 손을 뺌') : ''}`);
     blk.inBlock.forEach((i) => ev({ k: 'blkA', team: D, i }));
+    // 블로커 네트 터치 반칙: 블록하다가 몸이 네트에 닿으면 그 순간 랠리가 끝나고 공격한 팀 득점 (공격 성공으로는 안 쳐요)
+    const fouler = blk.inBlock.find((i) => rand() < Math.max(R.NET_TOUCH_MIN, R.NET_TOUCH - ((DP[i].block || 5) - 5) * R.NET_TOUCH_STAT));
+    if (fouler != null) {
+      ball({ t0: tHit, dur: a.flight, qEnd: 0.3, from: { ...hitR, h: ATTACK_RULES.HIT_H }, to: { ...flip(A, a.land), h: 0 }, arc: a.arc });
+      mark({ type: 'tag', key: key(D, fouler), t0: tHit, t1: tHit + 99, text: '🚫 네트 터치' });
+      log(D, `${who(D, fouler)} 블록하다가 네트에 닿음 → 네트 터치 반칙 (${TEAM_NAME[A]} 득점)`);
+      ev({ k: 'foul', team: D, i: fouler });
+      if (pendAtk) { pendAtk.res = 'play'; pendAtk = null; }
+      end(A, `${TEAM_NAME[D]} 네트 터치 반칙`, tHit + 0.2);
+      return;
+    }
     if (chance && rand() < chance) {
       // 공에 맞은 블로커 = 공격 지점에 가장 가까운 선수 (임시)
       const touch = blk.inBlock.slice().sort((i, j) => Math.abs(pos(D, i, tHit).x - hitR.x) - Math.abs(pos(D, j, tHit).x - hitR.x))[0];
@@ -534,7 +592,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     return { inBlock, support, useTable, moved: [sideI, midI] };
   }
 
-  return { incoming, attackPhase };
+  return { incoming, attackPhase, overPass };
 }
 
 if (typeof module !== 'undefined') module.exports = { RALLY_RULES, rallyBuilder, makeTimeline, tlPos, segAt, segEnd, flip, passDest };

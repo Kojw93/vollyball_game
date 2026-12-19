@@ -438,9 +438,8 @@ function startRally(shot, g, cp) {
   const rb = rallyBuilder(teams, tl);
   if (g === '/') {
     // 리시브가 바로 우리 코트로 넘어옴 → 우리 팀이 받아서 공격
-    const pd = passDest('/');
-    tl.log.push({ team: 'opp', text: '리시브가 바로 우리 코트로 넘어왔어요 (찬스볼)' });
-    rb.incoming('our', { t0: 0, from: cp, land: pd.d, ...loftBall(cp, pd.d, RALLY_RULES.OVER_APEX), power: RALLY_RULES.FREE_POWER, kind: 'over' });
+    // 낮게 날아가면 네트에 걸리고, 남은 터치로 상대가 살릴 수도 있어요 (js/core/rally.js overPass)
+    rb.overPass('opp', shot.rec.receiverIndex, cp, 0);
   } else {
     rb.attackPhase('opp', shot.rec.receiverIndex, cp, 0, g);
   }
