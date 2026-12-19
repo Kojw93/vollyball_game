@@ -661,8 +661,10 @@ function spriteImage(p, kit, dir, fr, mirror) {
 //  그림이 아직 안 불러와졌거나 없는 동작이면 코드 도트로 그려요.
 // 그림 묶음(폴더)마다: man = 그림 크기와 발 위치, H = 선수 키에 맞출 칸 수
 //  baek = 3등신(키 약 72칸, 머리끈·꽁지머리까지 있어서 조금 작게 66칸을 키로 잡아 코드 도트와 크기를 맞춰요)
+//    front_ = 완전 정면(12/20, 턴어라운드를 먼저 뽑고 그걸 참고로 동작을 뽑음), q_ = 오른쪽으로 살짝 비스듬한 앞모습(옆을 볼 때 씀),
+//    back_ = 살짝 비스듬한 뒷모습, side_ = 옆모습(달리기)
 const ART_SETS = {
-  baek: { H: 66, man: {"front_ready":{"w":39,"h":72,"ax":21.0},"front_recv":{"w":41,"h":71,"ax":19.2},"front_set":{"w":45,"h":72,"ax":23.8},"front_fists":{"w":41,"h":72,"ax":21.3},"front_spike":{"w":55,"h":72,"ax":20.4},"front_block":{"w":42,"h":74,"ax":17.5},"front_jump":{"w":39,"h":73,"ax":19.0},"front_cheer":{"w":48,"h":71,"ax":23.8},"front_recvPrep":{"w":39,"h":72,"ax":21.0},"front_setOut":{"w":42,"h":73,"ax":17.4},"front_follow":{"w":49,"h":74,"ax":22.9},"front_hit":{"w":51,"h":72,"ax":18.6},"front_land":{"w":43,"h":70,"ax":24.1},"front_blockPrep":{"w":46,"h":72,"ax":25.3},"front_approach":{"w":38,"h":71,"ax":23.0},"front_sad":{"w":38,"h":70,"ax":19.8},"back_ready":{"w":39,"h":71,"ax":19.4},"back_recv":{"w":41,"h":71,"ax":18.4},"back_set":{"w":39,"h":72,"ax":19.5},"back_fists":{"w":40,"h":72,"ax":20.6},"back_spike":{"w":55,"h":72,"ax":20.4},"back_block":{"w":43,"h":74,"ax":17.9},"back_jump":{"w":39,"h":73,"ax":19.0},"back_cheer":{"w":48,"h":72,"ax":23.8},"back_recvPrep":{"w":39,"h":72,"ax":19.4},"back_setPrep":{"w":40,"h":72,"ax":18.8},"back_setOut":{"w":44,"h":74,"ax":22.0},"back_approach":{"w":48,"h":70,"ax":20.7},"back_rise":{"w":43,"h":74,"ax":17.9},"back_hit":{"w":56,"h":73,"ax":21.5},"back_land":{"w":39,"h":71,"ax":21.2},"back_blockPrep":{"w":48,"h":72,"ax":24.5},"back_sad":{"w":41,"h":70,"ax":16.0},"side_runA":{"w":48,"h":71,"ax":24.0},"side_runB":{"w":44,"h":72,"ax":22.0}} },
+  baek: { H: 66, man: {"front_ready":{"w":37,"h":72,"ax":18.5},"front_recv":{"w":35,"h":71,"ax":17.5},"front_set":{"w":38,"h":72,"ax":19.0},"front_fists":{"w":42,"h":73,"ax":21.0},"front_spike":{"w":43,"h":71,"ax":16.5},"front_block":{"w":38,"h":73,"ax":19.0},"front_jump":{"w":56,"h":72,"ax":28.5},"front_cheer":{"w":53,"h":73,"ax":26.5},"front_recvPrep":{"w":58,"h":72,"ax":29.0},"front_setOut":{"w":44,"h":83,"ax":22.0},"front_blockPrep":{"w":47,"h":82,"ax":23.5},"front_sad":{"w":37,"h":79,"ax":19.9},"back_ready":{"w":39,"h":71,"ax":19.4},"back_recv":{"w":41,"h":71,"ax":18.4},"back_set":{"w":39,"h":72,"ax":19.5},"back_fists":{"w":40,"h":72,"ax":20.6},"back_spike":{"w":55,"h":72,"ax":20.4},"back_block":{"w":43,"h":74,"ax":17.9},"back_jump":{"w":39,"h":73,"ax":19.0},"back_cheer":{"w":48,"h":72,"ax":23.8},"back_recvPrep":{"w":39,"h":72,"ax":19.4},"back_setPrep":{"w":40,"h":72,"ax":18.8},"back_setOut":{"w":44,"h":74,"ax":22.0},"back_approach":{"w":48,"h":70,"ax":20.7},"back_rise":{"w":43,"h":74,"ax":17.9},"back_hit":{"w":56,"h":73,"ax":21.5},"back_land":{"w":39,"h":71,"ax":21.2},"back_blockPrep":{"w":48,"h":72,"ax":24.5},"back_sad":{"w":41,"h":70,"ax":16.0},"side_runA":{"w":48,"h":71,"ax":24.0},"side_runB":{"w":44,"h":72,"ax":22.0},"q_ready":{"w":39,"h":72,"ax":21.0},"q_recv":{"w":41,"h":71,"ax":19.2},"q_set":{"w":45,"h":72,"ax":23.8},"q_fists":{"w":41,"h":72,"ax":21.3},"q_spike":{"w":55,"h":72,"ax":20.4},"q_block":{"w":42,"h":74,"ax":17.5},"q_jump":{"w":39,"h":73,"ax":19.0},"q_cheer":{"w":48,"h":71,"ax":23.8},"q_recvPrep":{"w":39,"h":72,"ax":21.0},"q_setOut":{"w":42,"h":73,"ax":17.4},"q_follow":{"w":49,"h":74,"ax":22.9},"q_hit":{"w":51,"h":72,"ax":18.6},"q_land":{"w":43,"h":70,"ax":24.1},"q_blockPrep":{"w":46,"h":72,"ax":25.3},"q_approach":{"w":38,"h":71,"ax":23.0},"q_sad":{"w":38,"h":70,"ax":19.8}} },
 };
 // 선수 이름 → 그림 묶음(폴더). 12/20 7등신도 만들어 비교했는데 사용자가 3등신으로 정했어요
 const ART_PLAYERS = { '백채림': 'baek' };
@@ -677,7 +679,7 @@ const ART_POSE = {
   blockPrep: 'blockPrep', blockUp: 'block', cheer0: 'cheer', cheer1: 'fists', sad: 'sad',
 };
 // 그 방향에 그림이 없을 때 대신 쓸 동작
-const ART_FALLBACK = { setPrep: 'set', rise: 'jump', follow: 'hit', hit: 'spike', approach: 'fists', recvPrep: 'ready', land: 'ready', blockPrep: 'fists', setOut: 'block', sad: 'ready', cheer: 'jump' };
+const ART_FALLBACK = { setPrep: 'set', rise: 'jump', follow: 'hit', hit: 'spike', approach: 'recvPrep', recvPrep: 'ready', land: 'ready', blockPrep: 'fists', setOut: 'block', sad: 'ready', cheer: 'jump' };
 const artImgs = new Map();
 function artImage(src) {
   let im = artImgs.get(src);
@@ -702,7 +704,13 @@ function artFrame(p, d, fr) {
     else {
       let a = act;
       for (let n = 0; n < 3 && !man['side_' + a]; n++) a = ART_FALLBACK[a] || 'ready';
-      if (man['side_' + a]) act = a; else dir = 'front';
+      if (man['side_' + a]) act = a;
+      else {
+        // 옆모습 그림이 없으면 비스듬한 앞모습(q_), 그것도 없으면 정면
+        a = act;
+        for (let n = 0; n < 3 && !man['q_' + a]; n++) a = ART_FALLBACK[a] || 'ready';
+        if (man['q_' + a]) { dir = 'q'; act = a; } else dir = 'front';
+      }
     }
   }
   let key = dir + '_' + act;
