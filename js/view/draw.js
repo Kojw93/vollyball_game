@@ -749,12 +749,25 @@ function actorState(e) {
   const fr = spriteFrame(pose, moveKind(velocityOf(e.team + ':' + e.i, pos), look, pos), now(), seed);
   return { pose, look, fr, sideX, lift: poseLift(pose, p) + fr.hop, kit: kitOf(e.team, p) };
 }
+// 얼굴을 화면 어느 쪽으로 돌릴지 (+1 오른쪽, -1 왼쪽): 보는 곳(랠리 중엔 공)이 화면에서 왼쪽/오른쪽 어디인지.
+//  거의 정면(바로 앞·뒤)이면 지난번 쪽을 그대로 써요 (좌우로 깜빡이지 않게). 처음엔 코트 가운데 쪽을 봐요
+const faceMem = new Map();
+function faceSide(e, pos, base) {
+  const key = e.team + ':' + e.i;
+  const dx = P(e.look.x, e.look.y).X - base.X;
+  const tol = Math.max(3, base.k * 0.5);
+  let f = faceMem.get(key);
+  if (Math.abs(dx) > tol) f = Math.sign(dx);
+  else if (f == null) f = P(RULES.COURT_W / 2, pos.y).X >= base.X ? 1 : -1;
+  faceMem.set(key, f);
+  return f;
+}
 function drawSpritePlayer(e) {
   const { pos, p } = e;
   const base = P(pos.x, pos.y);
   const vz = vzAt(base);
   const sideScreen = flipped ? -e.sideX : e.sideX; // 공이 화면에서 어느 쪽인지 (몸 던지기·옆 리시브 방향)
-  const box = blitSprite(p, e.kit, base.X, base.Y - e.lift * vz, vz, facingDir(e, pos, e.look), e.fr, sideScreen);
+  const box = blitSprite(p, e.kit, base.X, base.Y - e.lift * vz, vz, facingDir(e, pos, e.look), e.fr, sideScreen, faceSide(e, pos, base));
   spriteBoxes.push({ team: e.team, i: e.i, Y: base.Y, ...box });
 }
 // 3D 선수가 화면에서 차지하는 네모 (마우스로 고를 때)
