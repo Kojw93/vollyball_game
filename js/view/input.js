@@ -112,10 +112,6 @@ document.querySelectorAll('#recvLegend input[data-layer]').forEach((el) => {
 const flipEl = document.getElementById('flipCourt');
 flipEl.checked = display.flip;
 flipEl.addEventListener('change', () => { display.flip = flipEl.checked; save('vb_flip_v1', display.flip); renderCoach(); });
-// 백채림 그림 3등신/7등신 (비교용)
-const artStyleEl = document.getElementById('artStyle');
-artStyleEl.value = artStyle.v;
-artStyleEl.addEventListener('change', () => { setArtStyle(artStyleEl.value); artStyleEl.blur(); });
 const showRecvEl = document.getElementById('showRecv');
 showRecvEl.checked = display.showRecv;
 showRecvEl.addEventListener('change', () => {

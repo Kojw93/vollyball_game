@@ -661,20 +661,14 @@ function spriteImage(p, kit, dir, fr, mirror) {
 //  그림이 아직 안 불러와졌거나 없는 동작이면 코드 도트로 그려요.
 // 그림 묶음(폴더)마다: man = 그림 크기와 발 위치, H = 선수 키에 맞출 칸 수
 //  baek = 3등신(키 약 72칸, 머리끈·꽁지머리까지 있어서 조금 작게 66칸을 키로 잡아 코드 도트와 크기를 맞춰요)
-//  baek-tall = 7등신(키 약 94칸, 같은 비율로 86칸을 키로). 앞모습은 완전 정면, 옆모습은 오른쪽을 보는 완전 옆(달리기·대기·리시브·토스·스파이크·블로킹).
-//    없는 동작은 비슷한 그림을 써요
 const ART_SETS = {
   baek: { H: 66, man: {"front_ready":{"w":39,"h":72,"ax":21.0},"front_recv":{"w":41,"h":71,"ax":19.2},"front_set":{"w":45,"h":72,"ax":23.8},"front_fists":{"w":41,"h":72,"ax":21.3},"front_spike":{"w":55,"h":72,"ax":20.4},"front_block":{"w":42,"h":74,"ax":17.5},"front_jump":{"w":39,"h":73,"ax":19.0},"front_cheer":{"w":48,"h":71,"ax":23.8},"front_recvPrep":{"w":39,"h":72,"ax":21.0},"front_setOut":{"w":42,"h":73,"ax":17.4},"front_follow":{"w":49,"h":74,"ax":22.9},"front_hit":{"w":51,"h":72,"ax":18.6},"front_land":{"w":43,"h":70,"ax":24.1},"front_blockPrep":{"w":46,"h":72,"ax":25.3},"front_approach":{"w":38,"h":71,"ax":23.0},"front_sad":{"w":38,"h":70,"ax":19.8},"back_ready":{"w":39,"h":71,"ax":19.4},"back_recv":{"w":41,"h":71,"ax":18.4},"back_set":{"w":39,"h":72,"ax":19.5},"back_fists":{"w":40,"h":72,"ax":20.6},"back_spike":{"w":55,"h":72,"ax":20.4},"back_block":{"w":43,"h":74,"ax":17.9},"back_jump":{"w":39,"h":73,"ax":19.0},"back_cheer":{"w":48,"h":72,"ax":23.8},"back_recvPrep":{"w":39,"h":72,"ax":19.4},"back_setPrep":{"w":40,"h":72,"ax":18.8},"back_setOut":{"w":44,"h":74,"ax":22.0},"back_approach":{"w":48,"h":70,"ax":20.7},"back_rise":{"w":43,"h":74,"ax":17.9},"back_hit":{"w":56,"h":73,"ax":21.5},"back_land":{"w":39,"h":71,"ax":21.2},"back_blockPrep":{"w":48,"h":72,"ax":24.5},"back_sad":{"w":41,"h":70,"ax":16.0},"side_runA":{"w":48,"h":71,"ax":24.0},"side_runB":{"w":44,"h":72,"ax":22.0}} },
-  'baek-tall': { H: 86, man: {"back_ready":{"w":66,"h":93,"ax":28.5},"back_recv":{"w":52,"h":94,"ax":28.1},"back_set":{"w":47,"h":99,"ax":24.0},"back_fists":{"w":64,"h":96,"ax":41.5},"back_spike":{"w":70,"h":95,"ax":13.6},"back_block":{"w":42,"h":102,"ax":17.0},"back_jump":{"w":54,"h":95,"ax":22.4},"side_runA":{"w":72,"h":93,"ax":36.0},"side_runB":{"w":61,"h":94,"ax":30.5},"front_stand":{"w":30,"h":98,"ax":15.0},"front_recv":{"w":53,"h":92,"ax":26.5},"front_spike":{"w":45,"h":94,"ax":17.0},"front_ready":{"w":51,"h":83,"ax":27.3},"front_set":{"w":44,"h":102,"ax":24.8},"front_block":{"w":45,"h":101,"ax":23.0},"front_cheer":{"w":63,"h":85,"ax":31.2},"front_fists":{"w":48,"h":98,"ax":24.0},"front_sad":{"w":41,"h":97,"ax":24.8},"side_ready":{"w":44,"h":93,"ax":22.0},"side_recv":{"w":73,"h":84,"ax":36.5},"side_set":{"w":39,"h":101,"ax":19.5},"side_spike":{"w":64,"h":106,"ax":32.0},"side_block":{"w":39,"h":114,"ax":19.5},"back_recvPrep":{"w":50,"h":90,"ax":27.9},"back_setPrep":{"w":49,"h":96,"ax":27.0},"back_approach":{"w":50,"h":88,"ax":19.5},"back_follow":{"w":56,"h":94,"ax":9.8},"back_land":{"w":51,"h":88,"ax":11.7},"back_blockPrep":{"w":44,"h":91,"ax":20.1},"back_sad":{"w":37,"h":84,"ax":18.8},"back_run":{"w":48,"h":91,"ax":35.0}} },
 };
-// 선수 → 그림 묶음. 3등신/7등신은 '코트에 보일 것' 설정에서 골라요 (비교용, vb_artstyle_v1)
-const ART_PLAYERS = { '백채림': { chibi: 'baek', tall: 'baek-tall' } };
-const ART_STYLES = { chibi: '3등신', tall: '7등신' };
-const artStyle = { v: ART_STYLES[load('vb_artstyle_v1', 'chibi')] ? load('vb_artstyle_v1', 'chibi') : 'chibi' };
-function setArtStyle(v) { if (ART_STYLES[v]) { artStyle.v = v; save('vb_artstyle_v1', v); } }
+// 선수 이름 → 그림 묶음(폴더). 12/20 7등신도 만들어 비교했는데 사용자가 3등신으로 정했어요
+const ART_PLAYERS = { '백채림': 'baek' };
 // 장면 이름(SKEL) → 그림 동작
 const ART_POSE = {
-  stand: 'stand', ready0: 'ready', ready1: 'ready', serveHold: 'ready',
+  stand: 'ready', ready0: 'ready', ready1: 'ready', serveHold: 'ready',
   shuffle0: 'fists', shuffle1: 'ready', run0: 'fists', run1: 'ready', run2: 'fists', run3: 'ready',
   recvPrep: 'recvPrep', recv: 'recv', recvSide: 'recv', dig: 'recv', underHit: 'recv', stretch: 'recv',
   setPrep: 'setPrep', set: 'set', setOut: 'setOut', tossUp: 'set',
@@ -683,7 +677,7 @@ const ART_POSE = {
   blockPrep: 'blockPrep', blockUp: 'block', cheer0: 'cheer', cheer1: 'fists', sad: 'sad',
 };
 // 그 방향에 그림이 없을 때 대신 쓸 동작
-const ART_FALLBACK = { setPrep: 'set', rise: 'jump', follow: 'hit', hit: 'spike', approach: 'fists', recvPrep: 'ready', land: 'ready', blockPrep: 'fists', setOut: 'block', sad: 'ready', cheer: 'jump', stand: 'ready', jump: 'spike' };
+const ART_FALLBACK = { setPrep: 'set', rise: 'jump', follow: 'hit', hit: 'spike', approach: 'fists', recvPrep: 'ready', land: 'ready', blockPrep: 'fists', setOut: 'block', sad: 'ready', cheer: 'jump' };
 const artImgs = new Map();
 function artImage(src) {
   let im = artImgs.get(src);
@@ -696,9 +690,8 @@ for (const [folder, set] of Object.entries(ART_SETS)) {
 }
 const artLast = new Map(); // 선수마다 마지막으로 그린 그림 (새 그림이 아직 안 불러와졌으면 이걸 그대로 써요)
 function artFrame(p, d, fr) {
-  const styles = ART_PLAYERS[baseOf(p).name];
-  if (!styles) return null;
-  const folder = styles[artStyle.v] || Object.values(styles)[0];
+  const folder = ART_PLAYERS[baseOf(p).name];
+  if (!folder) return null;
   const { man, H } = ART_SETS[folder];
   const name = fr.w >= 0.5 ? fr.b : fr.a;
   let act = ART_POSE[name] || 'ready';
