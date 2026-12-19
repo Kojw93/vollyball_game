@@ -661,10 +661,11 @@ function spriteImage(p, kit, dir, fr, mirror) {
 //  그림이 아직 안 불러와졌거나 없는 동작이면 코드 도트로 그려요.
 // 그림 묶음(폴더)마다: man = 그림 크기와 발 위치, H = 선수 키에 맞출 칸 수
 //  baek = 3등신(키 약 72칸, 머리끈·꽁지머리까지 있어서 조금 작게 66칸을 키로 잡아 코드 도트와 크기를 맞춰요)
-//  baek-tall = 7등신(키 약 94칸, 같은 비율로 86칸을 키로). 7등신은 앞·뒷모습이 조금 적어서 없는 동작은 비슷한 그림을 써요
+//  baek-tall = 7등신(키 약 94칸, 같은 비율로 86칸을 키로). 앞모습은 완전 정면, 옆모습은 오른쪽을 보는 완전 옆(달리기·대기·리시브·토스·스파이크·블로킹).
+//    없는 동작은 비슷한 그림을 써요
 const ART_SETS = {
   baek: { H: 66, man: {"front_ready":{"w":39,"h":72,"ax":21.0},"front_recv":{"w":41,"h":71,"ax":19.2},"front_set":{"w":45,"h":72,"ax":23.8},"front_fists":{"w":41,"h":72,"ax":21.3},"front_spike":{"w":55,"h":72,"ax":20.4},"front_block":{"w":42,"h":74,"ax":17.5},"front_jump":{"w":39,"h":73,"ax":19.0},"front_cheer":{"w":48,"h":71,"ax":23.8},"front_recvPrep":{"w":39,"h":72,"ax":21.0},"front_setOut":{"w":42,"h":73,"ax":17.4},"front_follow":{"w":49,"h":74,"ax":22.9},"front_hit":{"w":51,"h":72,"ax":18.6},"front_land":{"w":43,"h":70,"ax":24.1},"front_blockPrep":{"w":46,"h":72,"ax":25.3},"front_approach":{"w":38,"h":71,"ax":23.0},"front_sad":{"w":38,"h":70,"ax":19.8},"back_ready":{"w":39,"h":71,"ax":19.4},"back_recv":{"w":41,"h":71,"ax":18.4},"back_set":{"w":39,"h":72,"ax":19.5},"back_fists":{"w":40,"h":72,"ax":20.6},"back_spike":{"w":55,"h":72,"ax":20.4},"back_block":{"w":43,"h":74,"ax":17.9},"back_jump":{"w":39,"h":73,"ax":19.0},"back_cheer":{"w":48,"h":72,"ax":23.8},"back_recvPrep":{"w":39,"h":72,"ax":19.4},"back_setPrep":{"w":40,"h":72,"ax":18.8},"back_setOut":{"w":44,"h":74,"ax":22.0},"back_approach":{"w":48,"h":70,"ax":20.7},"back_rise":{"w":43,"h":74,"ax":17.9},"back_hit":{"w":56,"h":73,"ax":21.5},"back_land":{"w":39,"h":71,"ax":21.2},"back_blockPrep":{"w":48,"h":72,"ax":24.5},"back_sad":{"w":41,"h":70,"ax":16.0},"side_runA":{"w":48,"h":71,"ax":24.0},"side_runB":{"w":44,"h":72,"ax":22.0}} },
-  'baek-tall': { H: 86, man: {"front_ready":{"w":52,"h":94,"ax":29.5},"front_recv":{"w":51,"h":95,"ax":28.5},"front_set":{"w":47,"h":99,"ax":27.3},"front_fists":{"w":49,"h":95,"ax":27.8},"front_spike":{"w":67,"h":95,"ax":14.4},"front_block":{"w":42,"h":102,"ax":16.5},"front_jump":{"w":54,"h":95,"ax":21.9},"front_sad":{"w":34,"h":93,"ax":18.1},"back_ready":{"w":66,"h":93,"ax":28.5},"back_recv":{"w":52,"h":94,"ax":28.1},"back_set":{"w":47,"h":99,"ax":24.0},"back_fists":{"w":64,"h":96,"ax":41.5},"back_spike":{"w":70,"h":95,"ax":13.6},"back_block":{"w":42,"h":102,"ax":17.0},"back_jump":{"w":54,"h":95,"ax":22.4},"side_runA":{"w":72,"h":93,"ax":36.0},"side_runB":{"w":61,"h":94,"ax":30.5},"back_recvPrep":{"w":50,"h":90,"ax":27.9},"back_setPrep":{"w":49,"h":96,"ax":27.0},"back_approach":{"w":50,"h":88,"ax":19.5},"back_follow":{"w":56,"h":94,"ax":9.8},"back_land":{"w":51,"h":88,"ax":11.7},"back_blockPrep":{"w":44,"h":91,"ax":20.1},"back_sad":{"w":37,"h":84,"ax":18.8},"back_run":{"w":48,"h":91,"ax":35.0}} },
+  'baek-tall': { H: 86, man: {"back_ready":{"w":66,"h":93,"ax":28.5},"back_recv":{"w":52,"h":94,"ax":28.1},"back_set":{"w":47,"h":99,"ax":24.0},"back_fists":{"w":64,"h":96,"ax":41.5},"back_spike":{"w":70,"h":95,"ax":13.6},"back_block":{"w":42,"h":102,"ax":17.0},"back_jump":{"w":54,"h":95,"ax":22.4},"side_runA":{"w":72,"h":93,"ax":36.0},"side_runB":{"w":61,"h":94,"ax":30.5},"front_stand":{"w":30,"h":98,"ax":15.0},"front_recv":{"w":53,"h":92,"ax":26.5},"front_spike":{"w":45,"h":94,"ax":17.0},"front_ready":{"w":51,"h":83,"ax":27.3},"front_set":{"w":44,"h":102,"ax":24.8},"front_block":{"w":45,"h":101,"ax":23.0},"front_cheer":{"w":63,"h":85,"ax":31.2},"front_fists":{"w":48,"h":98,"ax":24.0},"front_sad":{"w":41,"h":97,"ax":24.8},"side_ready":{"w":44,"h":93,"ax":22.0},"side_recv":{"w":73,"h":84,"ax":36.5},"side_set":{"w":39,"h":101,"ax":19.5},"side_spike":{"w":64,"h":106,"ax":32.0},"side_block":{"w":39,"h":114,"ax":19.5},"back_recvPrep":{"w":50,"h":90,"ax":27.9},"back_setPrep":{"w":49,"h":96,"ax":27.0},"back_approach":{"w":50,"h":88,"ax":19.5},"back_follow":{"w":56,"h":94,"ax":9.8},"back_land":{"w":51,"h":88,"ax":11.7},"back_blockPrep":{"w":44,"h":91,"ax":20.1},"back_sad":{"w":37,"h":84,"ax":18.8},"back_run":{"w":48,"h":91,"ax":35.0}} },
 };
 // 선수 → 그림 묶음. 3등신/7등신은 '코트에 보일 것' 설정에서 골라요 (비교용, vb_artstyle_v1)
 const ART_PLAYERS = { '백채림': { chibi: 'baek', tall: 'baek-tall' } };
@@ -673,7 +674,7 @@ const artStyle = { v: ART_STYLES[load('vb_artstyle_v1', 'chibi')] ? load('vb_art
 function setArtStyle(v) { if (ART_STYLES[v]) { artStyle.v = v; save('vb_artstyle_v1', v); } }
 // 장면 이름(SKEL) → 그림 동작
 const ART_POSE = {
-  stand: 'ready', ready0: 'ready', ready1: 'ready', serveHold: 'ready',
+  stand: 'stand', ready0: 'ready', ready1: 'ready', serveHold: 'ready',
   shuffle0: 'fists', shuffle1: 'ready', run0: 'fists', run1: 'ready', run2: 'fists', run3: 'ready',
   recvPrep: 'recvPrep', recv: 'recv', recvSide: 'recv', dig: 'recv', underHit: 'recv', stretch: 'recv',
   setPrep: 'setPrep', set: 'set', setOut: 'setOut', tossUp: 'set',
@@ -682,7 +683,7 @@ const ART_POSE = {
   blockPrep: 'blockPrep', blockUp: 'block', cheer0: 'cheer', cheer1: 'fists', sad: 'sad',
 };
 // 그 방향에 그림이 없을 때 대신 쓸 동작
-const ART_FALLBACK = { setPrep: 'set', rise: 'jump', follow: 'hit', hit: 'spike', approach: 'fists', recvPrep: 'ready', land: 'ready', blockPrep: 'fists', setOut: 'block', sad: 'ready', cheer: 'jump' };
+const ART_FALLBACK = { setPrep: 'set', rise: 'jump', follow: 'hit', hit: 'spike', approach: 'fists', recvPrep: 'ready', land: 'ready', blockPrep: 'fists', setOut: 'block', sad: 'ready', cheer: 'jump', stand: 'ready', jump: 'spike' };
 const artImgs = new Map();
 function artImage(src) {
   let im = artImgs.get(src);
@@ -703,9 +704,13 @@ function artFrame(p, d, fr) {
   let act = ART_POSE[name] || 'ready';
   let dir = d;
   if (d === 'side') {
-    // 옆모습은 달리기 2장만 있어요. 나머지는 앞모습 그림을 써요
+    // 옆모습: 달리기는 2장으로 번갈아. 다른 동작은 옆모습 그림이 있으면(비슷한 동작 포함) 쓰고, 없으면 앞모습 그림을 써요
     if (/^run|^shuffle|^approach/.test(name)) act = /[13]$|approach2/.test(name) ? 'runB' : 'runA';
-    else dir = 'front';
+    else {
+      let a = act;
+      for (let n = 0; n < 3 && !man['side_' + a]; n++) a = ART_FALLBACK[a] || 'ready';
+      if (man['side_' + a]) act = a; else dir = 'front';
+    }
   }
   let key = dir + '_' + act;
   for (let n = 0; n < 3 && !man[key]; n++) { act = ART_FALLBACK[act] || 'ready'; key = dir + '_' + act; }
