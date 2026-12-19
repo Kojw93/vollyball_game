@@ -1,6 +1,6 @@
 // =====================================================================
 //  도트 선수 그림 파일 (그림만, 게임 상태는 읽기만 해요)
-//  - 선수 한 명을 작은 픽셀 그림(키 186cm ≈ 43픽셀, 3등신)으로 그린 뒤 크게 늘려서 코트에 붙여요.
+//  - 선수 한 명을 작은 픽셀 그림(키 186cm ≈ 31칸, 머리가 큰 2~3등신)으로 그린 뒤 크게 늘려서 코트에 붙여요.
 //  - 부위 조합: 피부색 · 머리 모양 · 머리 색 · 헤어밴드 (번호는 js/core/looks.js lookOf)
 //              + 키(몸 길이) + 팀 유니폼 색 + 등번호
 //  - 동작: 뼈대(골반·목·팔꿈치·손·무릎·발) 위치를 동작의 "주요 장면"마다 정해 두고(SKEL),
@@ -220,10 +220,12 @@ function spriteFrame(pose, move, clock, seed) {
   }
 }
 // 장면 → 뼈대 (mirror = 좌우 뒤집기)
-function frameSkel(fr, mirror = false) {
+function frameSkelRaw(fr, mirror = false) {
   const k = skelLerp(SKEL[fr.a] || SKEL.stand, SKEL[fr.b] || SKEL.stand, fr.w);
-  return chibi(mirror ? skelMirror(k) : k);
+  return mirror ? skelMirror(k) : k;
 }
+// 3D 시점용 (3등신 비율로 바꾼 뼈대)
+function frameSkel(fr, mirror = false) { return chibi(frameSkelRaw(fr, mirror)); }
 
 // ---------- 표정 · 통통 튀기 ----------
 //  표정: normal 기본 · focus 집중 · shout 기합 · happy 기쁨 · sad 아쉬움 · ouch 아야
@@ -266,12 +268,105 @@ const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001
 // ---------- 그림 한 장 그리기 (작은 픽셀 캔버스) ----------
 //  dir = 'front' | 'back' | 'side' (side = 오른쪽을 봄), k = 뼈대 (frameSkel, 3등신으로 바꾼 것), face = 표정
 //  모양: 3등신 (큰 머리, 짧은 팔다리), 큰 눈·눈썹·볼·입, 숱 많은 머리, 진한 외곽선 (12/19 사용자 예시 그림 느낌)
-function drawSpriteFrame(look, kit, num, heightCm, dir, k, face = 'normal') {
-  const H = Math.max(SPR.MIN_PX, Math.min(SPR.MAX_PX, Math.round((heightCm || 180) * SPR.PX_PER_CM)));
-  const W = Math.round(H * 0.8) + 8, HT = Math.round(H * 1.25) + 6;
-  const cx = Math.floor(W / 2), by = HT - 2;
+// ---------- 도트 그림 (2D) ----------
+//  예시 그림처럼: 키 약 30칸, 머리가 키의 절반 넘게 크고, 테두리는 진한 검은색,
+//  얼굴은 앞머리 아래에 작게, 눈은 진한 눈꺼풀 + 큰 눈동자 + 반짝임.
+//  머리는 한 칸씩 직접 찍은 틀(HEAD_T)로 그리고, 몸·팔다리는 뼈대로 그려요.
+//  (3D 시점은 위의 CHIBI 비율을 그대로 써요)
+const DOT = {
+  PX_PER_CM: 1 / 6,       // 키 1cm 당 칸 (186cm → 31칸, 머리는 키와 상관없이 같은 크기)
+  MIN_PX: 27, MAX_PX: 34,
+  NECK_ROW: 15,           // 머리 틀에서 목이 붙는 줄
+  TORSO: 0.56,            // 목~발 중 몸통(바지 포함) 비율, 나머지는 다리
+  OUT: [20, 14, 24],      // 테두리 색 (거의 검정)
+};
+// 머리 틀 글자: o 테두리, H 머리카락, h 머리 그늘, L 머리 윤기, S 피부, k 피부 그늘, . 빈칸
+//  앞·뒤는 왼쪽 절반(가운데 줄 포함 10칸)만 적고 오른쪽은 거울로 만들어요 → 19칸
+const HEAD_T = {
+  front: [
+    '......oooo',
+    '....ooHHHH',
+    '...oHHHHHH',
+    '..oHHHHHLL',
+    '.oHHHLLLHH',
+    '.oHHHHHHHH',
+    'oHHHHHHHHH',
+    'oHHHHHHHHH',
+    'oHHHHhHHHh',
+    'oHHHhSHHhS',
+    'oHHhSSShSS',
+    'oHhSSSSSSS',
+    'oHhSSSSSSS',
+    'oHhSSSSSSS',
+    'oHhkSSSSSS',
+    '.oHhoSSSSS',
+    '.oHo.ooooo',
+    '..o.......',
+  ],
+  back: [
+    '......oooo',
+    '....ooHHHH',
+    '...oHHHHHH',
+    '..oHHHHHLL',
+    '.oHHHLLLHH',
+    '.oHHHHHHHH',
+    'oHHHHHHHHH',
+    'oHHHHHHHHH',
+    'oHHHHHHHHH',
+    'oHHHHHHHHH',
+    'oHHHHHHHhH',
+    'oHHHHHHhHH',
+    'oHHhHHHhHH',
+    'oHHhHHhHHH',
+    'oHhHHHhHHh',
+    '.oHhHhHHhH',
+    '.oHo.oHhoo',
+    '..o...oo..',
+  ],
+  side: [ // 오른쪽을 봐요 (왼쪽은 그림째 뒤집기)
+    '....ooooooo......',
+    '..ooHHHHHHHoo....',
+    '.oHHHHHHHHHHHo...',
+    'oHHHHHHLLLHHHHo..',
+    'oHHHHLLHHHHHHHHo.',
+    'oHHHHHHHHHHHHHHo.',
+    'oHHHHHHHHHHHHHHHo',
+    'oHHHHHHHHHHhHHHHo',
+    'oHHHHHHHHHhShHHho',
+    'oHHHHHHHHhSSShHSo',
+    'oHHHHHHHhSSSSSSSo',
+    'oHHhHHHhSSSSSSSSo',
+    'oHHhHHhSSSSSSSSSo',
+    'oHHhHHhSSSSSSSSo.',
+    '.oHhHHhkSSSSSSo..',
+    '.oHHhhooSSSSSo...',
+    '..oHo...ooooo....',
+    '...o.............',
+  ],
+};
+const HEAD_NECK_COL = { front: 9, back: 9, side: 9 };
+// 눈 모양 (왼쪽 눈 기준, 오른쪽 눈은 거울). K 눈꺼풀, I 눈동자, i 눈동자 진하게, w 흰자, * 반짝임, . 피부
+//  l 눈동자 아래쪽(밝게). 4×4칸, 맨 위 줄은 앞머리에 닿아요
+const EYES = {
+  normal: ['KKKK', 'i*Ii', 'iIIi', '.ll.'],
+  focus: ['....', 'KKKK', 'i*Ii', '.ll.'],
+  shout: ['KK..', 'KKKK', 'i*Ii', '.ll.'],
+  happy: ['....', '.KK.', 'K..K', '....'],
+  sad: ['..KK', 'KKK.', 'i*I.', '.l..'],
+  ouch: ['KK..', '..KK', 'KK..', '....'],
+};
+function fullTemplate(dir) {
+  const t = HEAD_T[dir];
+  if (dir === 'side') return t.map((r) => r.split(''));
+  return t.map((r) => (r + r.slice(0, 9).split('').reverse().join('')).split(''));
+}
+
+function drawSpriteFrame(look, kit, num, heightCm, dir, raw, face = 'normal') {
+  const H = Math.max(DOT.MIN_PX, Math.min(DOT.MAX_PX, Math.round((heightCm || 180) * DOT.PX_PER_CM)));
+  const W = 34, HT = H + 12;
+  const cx = Math.floor(W / 2), by = HT - 3;
   const buf = new Uint8ClampedArray(W * HT * 4);
-  const ids = new Uint8Array(W * HT); // 픽셀마다 어느 부위인지 (명암 넣을 때 써요). 0 = 무늬(명암 없음)
+  const ids = new Uint8Array(W * HT);
   let curId = 1;
   const put = (x, y, rgb, id = curId) => {
     x = Math.round(x); y = Math.round(y);
@@ -280,266 +375,266 @@ function drawSpriteFrame(look, kit, num, heightCm, dir, k, face = 'normal') {
     buf[o] = rgb[0]; buf[o + 1] = rgb[1]; buf[o + 2] = rgb[2]; buf[o + 3] = 255;
     ids[y * W + x] = id;
   };
-  // 뼈대 점 → 픽셀 (x, y) + 깊이 d (화면 쪽으로 가까울수록 큼)
-  const pr = (v, ds = 0, dy = 0) => {
-    const s = v[0] + ds, y = v[1] + dy, f = v[2];
-    if (dir === 'front') return { x: cx - s * H, y: by + y * H, d: f };
-    if (dir === 'back') return { x: cx + s * H, y: by + y * H, d: -f };
-    return { x: cx + f * H, y: by + y * H, d: -s };
-  };
+  const OUT = DOT.OUT;
   const side = dir === 'side';
-  const skin = hexRgb(SPR.SKIN[look.skin] || SPR.SKIN[1]);
-  const hair = hexRgb(SPR.HAIR[look.hairColor] || SPR.HAIR[0]);
-  const hairDk = shade(hair, 0.72), hairHi = mix(hair, [255, 240, 215], 0.32);
-  const jersey = hexRgb(kit.fill);
-  const ink = hexRgb(kit.text);
-  const shorts = shade(jersey, 0.5);
-  const pad = hexRgb(SPR.PAD), shoe = hexRgb(SPR.SHOE), sock = hexRgb(SPR.SOCK);
-  const eyeC = hexRgb(SPR.EYE), iris = hexRgb(SPR.IRIS[look.hairColor % SPR.IRIS.length]), white = [255, 255, 255];
+  // 뼈대(키 1 기준) → 칸 단위. 다리·몸통·팔을 따로 늘이고 줄여서 3등신 비율로
+  const body = H - DOT.NECK_ROW;               // 목 ~ 발
+  const torsoPx = Math.round(body * DOT.TORSO), legPx = body - torsoPx;
+  const k0 = raw;
+  const sL = legPx / 0.47, sT = torsoPx / 0.305, sA = torsoPx / 0.34, sX = 26;
+  const v3 = (v, sy) => [v[0] * sX, v[1] * sy, v[2] * sX];
+  const P = v3(k0.P, sL);
+  const N = [P[0] + (k0.N[0] - k0.P[0]) * sX, P[1] + (k0.N[1] - k0.P[1]) * sT, P[2] + (k0.N[2] - k0.P[2]) * sX];
+  const pr = (v) => {
+    if (dir === 'front') return { x: cx - v[0], y: by + v[1], d: v[2] };
+    if (dir === 'back') return { x: cx + v[0], y: by + v[1], d: -v[2] };
+    return { x: cx + v[2], y: by + v[1], d: -v[0] };
+  };
+  // 색
+  let hair = hexRgb(SPR.HAIR[look.hairColor] || SPR.HAIR[0]);
+  if (hair[0] + hair[1] + hair[2] < 120) hair = mix(hair, [78, 66, 86], 0.4); // 검은 머리는 테두리와 구분되게 살짝 밝게
+  const C = {
+    H: hair, h: shade(hair, 0.72), L: mix(hair, [255, 245, 230], 0.4),
+    S: hexRgb(SPR.SKIN[look.skin] || SPR.SKIN[1]),
+  };
+  C.k = shade(C.S, 0.88);
+  const skin = C.S;
+  const jersey = hexRgb(kit.fill), ink = hexRgb(kit.text), shorts = shade(jersey, 0.5);
+  const pad = [86, 92, 106], sock = hexRgb(SPR.SOCK);
+  const shoe = mix(jersey, [255, 255, 255], 0.15), sole = [245, 245, 248];
+  const iris = hexRgb(SPR.IRIS[look.hairColor % SPR.IRIS.length]);
+  const EYEC = { K: [34, 20, 30], I: mix(iris, [255, 255, 255], 0.12), i: shade(iris, 0.55), l: mix(iris, [255, 255, 255], 0.5), w: [255, 255, 255], '*': [255, 255, 255] };
   const mouthC = hexRgb(SPR.MOUTH), blush = hexRgb(SPR.BLUSH);
   const bandC = SPR.BAND[look.band] === 'kit' ? ink : SPR.BAND[look.band] ? hexRgb(SPR.BAND[look.band]) : null;
 
-  // 굵은 선 (팔·다리). rgb2 = 시작 쪽 split 비율만큼 다른 색 (소매), rgb3 = 끝 쪽 split3 뒤로 다른 색 (양말)
-  const seg = (a, b, th, rgb, rgb2 = null, split = 0, rgb3 = null, split3 = 1) => {
+  // 두께 있는 선. 먼저 테두리(검정)를 한 칸 두껍게 그리고 그 위에 색을 칠해요 → 부위마다 검은 선으로 나뉘어요
+  const line = (a, b, th, fn) => {
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))));
-    const r0 = -Math.floor((th - 1) / 2);
     for (let s = 0; s <= n; s++) {
-      const t = s / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
-      const c = rgb2 && t < split ? rgb2 : rgb3 && t > split3 ? rgb3 : rgb;
-      for (let i = 0; i < th; i++) for (let j = 0; j < th; j++) {
-        if (th >= 3 && (i === 0 || i === th - 1) && (j === 0 || j === th - 1)) continue; // 모서리를 깎아 둥글게
-        put(x + r0 + i, y + r0 + j, c);
-      }
+      const t = s / n;
+      fn(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, t, th);
     }
   };
-  // 사다리꼴 (위쪽 가운데·반폭 → 아래쪽 가운데·반폭)
-  const quad = (tx, ty, tw, bx, byy, bw, rgb, id) => {
+  const blob = (x, y, th, rgb, id) => {
+    const r0 = -Math.floor((th - 1) / 2);
+    for (let i = 0; i < th; i++) for (let j = 0; j < th; j++) {
+      if (th >= 4 && (i === 0 || i === th - 1) && (j === 0 || j === th - 1)) continue;
+      put(x + r0 + i, y + r0 + j, rgb, id);
+    }
+  };
+  const seg = (a, b, th, colorAt, id) => {
+    line(a, b, th + 2, (x, y, t, tt) => blob(x, y, tt, OUT, 0));
+    line(a, b, th, (x, y, t, tt) => blob(x, y, tt, colorAt(t), id));
+  };
+  const disc = (x, y, r, rgb, id, outline = true) => {
+    const R = outline ? r + 1 : r;
+    for (let j = Math.floor(-R - 1); j <= Math.ceil(R + 1); j++) for (let i = Math.floor(-R - 1); i <= Math.ceil(R + 1); i++) {
+      const dd = (i + 0.5) * (i + 0.5) + (j + 0.5) * (j + 0.5);
+      if (outline && dd <= R * R && dd > r * r) put(x + i, y + j, OUT, 0);
+      else if (dd <= r * r) put(x + i, y + j, rgb, id);
+    }
+  };
+  // 사다리꼴 (테두리 포함)
+  const quad = (tx, ty, tw, bx, byy, bw, rgbAt, id, outline = true) => {
     const y0 = Math.round(ty), y1 = Math.round(byy);
-    for (let y = y0; y <= y1; y++) {
-      const t = y1 > y0 ? (y - y0) / (y1 - y0) : 0;
+    for (let y = y0 - (outline ? 1 : 0); y <= y1 + (outline ? 1 : 0); y++) {
+      const t = y1 > y0 ? Math.max(0, Math.min(1, (y - y0) / (y1 - y0))) : 0;
       const c = tx + (bx - tx) * t, w = tw + (bw - tw) * t;
-      for (let x = Math.round(c - w); x <= Math.round(c + w) - 1 + (side ? 1 : 0); x++) put(x, y, rgb, id);
-    }
-  };
-  const disc = (x, y, r, rgb, test = null, id) => {
-    for (let j = Math.floor(-r - 1); j <= Math.ceil(r + 1); j++) for (let i = Math.floor(-r - 1); i <= Math.ceil(r + 1); i++) {
-      if ((i + 0.5) * (i + 0.5) + (j + 0.5) * (j + 0.5) <= r * r && (!test || test(i, j))) put(x + i, y + j, rgb, id);
+      const xa = Math.round(c - w), xb = Math.round(c + w) - 1;
+      for (let x = xa - (outline ? 1 : 0); x <= xb + (outline ? 1 : 0); x++) {
+        const edge = x < xa || x > xb || y < y0 || y > y1;
+        put(x, y, edge ? OUT : rgbAt(x, y), edge ? 0 : id);
+      }
     }
   };
 
-  const thA = Math.max(3, Math.round(H / 13)), thL = Math.max(4, Math.round(H / 9.5));
-  const shW = side ? 0.015 : CHIBI.SHOULDER, hipW = side ? 0.01 : 0.06;
   const parts = [];
-  // 다리 (허벅지·무릎 보호대·정강이·양말·신발)
+  const n = pr(N), p = pr(P);
+  // 다리
+  const thL = H >= 30 ? 3 : 2;
+  const hipW = side ? 0 : 2;
   for (const sd of ['R', 'L']) {
     const sg = sd === 'R' ? 1 : -1;
-    const hip = pr(k.P, sg * hipW, 0.02), knee = pr(k['K' + sd]), foot = pr(k['F' + sd]);
-    const d = (knee.d + foot.d) / 2 - 0.05;
+    const hip = pr([P[0] + sg * hipW, P[1] + 1, P[2]]);
+    const knee = pr(v3(k0['K' + sd], sL)), foot = pr(v3(k0['F' + sd], sL));
+    const d = (knee.d + foot.d) / 2 - 3;
     parts.push({ d, draw: () => {
-      curId = sd === 'R' ? 2 : 3;
-      const far = d < -0.02 && side;
-      const sk = far ? shade(skin, 0.82) : skin;
-      seg(hip, knee, thL, sk);
-      seg(knee, foot, thL - 1, sk, null, 0, far ? shade(sock, 0.85) : sock, 0.55);
+      const far = side && d < -3;
+      const sk = far ? shade(skin, 0.85) : skin, so = far ? shade(sock, 0.85) : sock;
+      // 발 (신발): 앞으로 조금 길게
+      const fx = Math.round(foot.x), fy = Math.round(foot.y);
+      const fw = side ? 4 : 3, f0 = side ? fx - 1 : fx - 1;
+      for (let i = -1; i <= fw; i++) for (let j = -1; j <= 1; j++) put(f0 + i, fy + j, OUT, 0);
+      seg(hip, knee, thL, () => sk, sd === 'R' ? 2 : 3);
+      seg(knee, { x: foot.x, y: foot.y - 1 }, thL, (t) => (t > 0.6 ? so : sk), sd === 'R' ? 2 : 3);
       // 무릎 보호대
-      curId = 4;
-      const pc = far ? shade(pad, 0.85) : pad;
-      for (let j = 0; j < 2; j++) for (let i = 0; i < thL; i++) put(knee.x - Math.floor((thL - 1) / 2) + i, knee.y + j, pc);
-      // 신발 (팀 색 줄) — 귀엽게 조금 크게
-      curId = 5;
-      const fw = side ? 5 : 4, fx = foot.x - (side ? 1 : 2);
-      for (let i = 0; i < fw; i++) { put(fx + i, foot.y, shoe); put(fx + i, foot.y - 1, i === 1 || i === 2 ? jersey : shoe); }
+      const r0 = -Math.floor((thL - 1) / 2);
+      for (let i = 0; i < thL; i++) put(knee.x + r0 + i, knee.y, far ? shade(pad, 0.9) : pad, 4);
+      for (let i = 0; i < fw; i++) put(f0 + i, fy, i === 0 && !side ? sole : shoe, 5);
     } });
   }
-  // 몸통 (유니폼) + 바지
-  const n = pr(k.N), p = pr(k.P);
+  // 몸통 (유니폼 + 바지)
   parts.push({ d: 0, draw: () => {
-    const tw = (side ? 0.07 : 0.135) * H, bw = (side ? 0.07 : 0.1) * H;
-    curId = 6;
-    quad(n.x, n.y, tw, p.x, p.y, bw, jersey);
-    if (!side) { // 옆구리 무늬
-      for (let y = Math.round(n.y + 3); y <= Math.round(p.y - 1); y++) {
-        const t = (y - n.y) / Math.max(1, p.y - n.y), c = n.x + (p.x - n.x) * t, w = tw + (bw - tw) * t;
-        put(Math.round(c - w), y, ink, 0); put(Math.round(c + w) - 1, y, ink, 0);
-      }
-    }
-    // 목 (V넥 · 뒷목 줄)
-    if (dir === 'front') { put(n.x - 1, n.y, skin, 0); put(n.x, n.y, skin, 0); put(n.x - 1, n.y + 1, ink, 0); put(n.x, n.y + 1, ink, 0); put(n.x - 2, n.y, ink, 0); put(n.x + 1, n.y, ink, 0); }
-    else if (!side) { for (let i = -2; i <= 1; i++) put(n.x + i, n.y, ink, 0); }
-    // 바지 (아랫단 줄)
-    curId = 7;
-    const sh1 = p.y + 0.06 * H;
-    quad(p.x, p.y - 1, bw + 0.3, p.x, sh1, bw + 1, shorts);
-    for (let x = Math.round(p.x - bw - 1); x <= Math.round(p.x + bw + 1) - 1 + (side ? 1 : 0); x++) put(x, Math.round(sh1), ink, 0);
-    // 등번호 (앞은 작게 가슴 쪽, 뒤는 가운데)
-    if (!side && num != null) {
+    const tw = side ? 3 : 4.5, bw = side ? 3 : 4;
+    const hemY = p.y - 1;
+    quad(n.x, n.y, tw, p.x, p.y + 1, bw, (x, y) => (y >= hemY ? shorts : jersey), 6);
+    // 목 (V넥) · 뒷목 줄
+    if (dir === 'front') { put(n.x, n.y, skin, 0); put(n.x - 1, n.y, ink, 0); put(n.x + 1, n.y, ink, 0); put(n.x, n.y + 1, ink, 0); }
+    else if (dir === 'back') { for (let i = -2; i <= 2; i++) put(n.x + i, n.y, ink, 0); }
+    // 바지 사이 (앞·뒤)
+    if (!side) put(p.x, p.y + 1, OUT, 0);
+    // 번호
+    if (dir === 'back' && num != null) {
       const s = String(num).slice(0, 2);
+      const small = false;
       const w = s.length * 4 - 1;
-      const x0 = Math.round((n.x + p.x) / 2 - w / 2), y0 = Math.round(n.y + (p.y - n.y) / 2 - 2.5);
-      [...s].forEach((ch, ci) => {
+      const x0 = Math.round(n.x - w / 2 + (s.length === 1 ? 0 : 0)), y0 = Math.round(n.y + (small ? 2 : 1));
+      const rows = Math.min(5, Math.round(hemY - y0));
+      if (rows >= 4) [...s].forEach((ch, ci) => {
         const g = DIGITS[+ch] || DIGITS[0];
-        for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (g[r * 3 + c] === '1') put(x0 + ci * 4 + c, y0 + r, ink, 0);
+        for (let r = 0; r < 5; r++) {
+          const rr = rows >= 5 ? r : Math.min(3, r - (r > 2 ? 1 : 0)); // 칸이 모자라면 가운데 줄을 빼요
+          if (rows < 5 && r === 2) continue;
+          for (let c = 0; c < 3; c++) if (g[r * 3 + c] === '1') put(x0 + ci * 4 + c, y0 + rr, ink, 0);
+        }
       });
     }
   } });
-  // 팔 (짧은 소매, 동그란 손)
+  // 팔 (짧고 통통, 손은 동그랗게). 머리 위로 올린 손은 머리 옆으로 비켜서 보여요
   for (const sd of ['R', 'L']) {
     const sg = sd === 'R' ? 1 : -1;
-    const sh = pr(k.N, sg * shW, 0.03), el = pr(k['E' + sd]), wr = pr(k['W' + sd]);
-    const d = (el.d + wr.d) / 2 + (side ? -sg * 0.05 : 0.01);
+    const shV = [N[0] + sg * (side ? 0.5 : 3.5), N[1] + 1.5, N[2]];
+    const S0 = [k0.N[0] + sg * 0.105, k0.N[1] + 0.035, k0.N[2]];
+    const arm = (v) => {
+      const out = [shV[0] + (v[0] - S0[0]) * sX * 0.9, shV[1] + (v[1] - S0[1]) * sA, shV[2] + (v[2] - S0[2]) * sX * 0.9];
+      const up = N[1] - out[1]; // 목보다 몇 칸 위인지
+      if (up > 0 && !side) out[0] += sg * Math.min(5, up * 0.8);
+      if (up > 0 && side) out[2] -= Math.min(2, up * 0.3);
+      return out;
+    };
+    const sh = pr(shV), el = pr(arm(k0['E' + sd])), wr = pr(arm(k0['W' + sd]));
+    const d = (el.d + wr.d) / 2 + (side ? -sg * 2 : 0.5);
     parts.push({ d, draw: () => {
-      curId = sd === 'R' ? 8 : 9;
       const far = side && sg > 0;
-      const sk = far ? shade(skin, 0.82) : skin;
-      seg(sh, el, thA + 1, sk, far ? shade(jersey, 0.82) : jersey, 0.55);
-      seg(el, wr, thA, sk);
-      disc(wr.x, wr.y, thA * 0.62, sk);
+      const sk = far ? shade(skin, 0.85) : skin, jj = far ? shade(jersey, 0.85) : jersey;
+      seg(sh, el, 2, (t) => (t < 0.5 ? jj : sk), sd === 'R' ? 8 : 9);
+      seg(el, wr, 2, () => sk, sd === 'R' ? 8 : 9);
+      disc(wr.x, wr.y, 1.6, sk, sd === 'R' ? 8 : 9);
     } });
   }
-  // 머리 (크게)
-  const hd = pr(k.H);
-  parts.push({ d: 0.001, draw: () => {
-    const r = H * CHIBI.HEAD_R;
-    const hx = Math.round(hd.x), hy = Math.round(hd.y);
+  // 머리 (직접 찍은 틀) + 머리 모양 + 얼굴
+  const hOff = [(k0.H[0] - k0.N[0]) * sX * 0.6, 0, (k0.H[2] - k0.N[2] - 0.01) * sX * 0.6];
+  const hd = pr([N[0] + hOff[0], N[1], N[2] + hOff[2]]);
+  parts.push({ d: 0.5, draw: () => {
+    const T = fullTemplate(dir);
+    const ox = Math.round(hd.x) - HEAD_NECK_COL[dir], oy = Math.round(hd.y) - DOT.NECK_ROW;
     const style = look.hair;
-    const R = r * 1.1; // 머리카락은 얼굴보다 조금 크게 (숱)
-    curId = 11;
-    const tail = (x0, y0, x1, y1, th, c = hair) => seg({ x: x0, y: y0 }, { x: x1, y: y1 }, th, c);
-    // 뒤로 묶은 머리 (얼굴 뒤쪽)
-    if (side) {
-      if (style === 0) { tail(hx - R * 0.8, hy - R * 0.6, hx - R * 1.45, hy + R * 0.1, 5); tail(hx - R * 1.45, hy + R * 0.1, hx - R * 1.35, hy + R * 0.9, 4); }
-      if (style === 1) tail(hx - R * 0.85, hy + R * 0.3, hx - R * 1.15, hy + R * 1.35, 5);
-      if (style === 5) { tail(hx - R * 0.8, hy + R * 0.3, hx - R * 0.95, hy + R * 2.1, 4); }
-      if (style === 2) disc(hx - R * 0.75, hy - R * 0.65, R * 0.45, hair);
-    } else if (dir === 'front') {
-      if (style === 2) disc(hx, hy - R * 0.95, R * 0.45, hair);
-      if (style === 0) { disc(hx + R * 0.5, hy - R * 0.95, R * 0.34, hair); disc(hx + R * 0.95, hy - R * 0.75, R * 0.26, hair); } // 높이 묶은 머리가 위로 살짝 보여요
-      if (style === 5) { tail(hx + R * 0.75, hy + R * 0.3, hx + R * 0.9, hy + R * 1.7, 3); }
-    }
-    // 목
-    curId = 10;
-    seg(n, { x: hd.x, y: hd.y + r * 0.8 }, 3, skin);
-    if (dir === 'back') {
-      curId = 11;
-      disc(hx, hy, R, hair);
-      if (style === 0) { disc(hx, hy - R * 0.45, R * 0.3, hairDk); tail(hx, hy - R * 0.35, hx, hy + R * 1.4, 5); }
-      if (style === 1) { tail(hx, hy + R * 0.5, hx, hy + R * 1.6, 5); put(hx, hy + R * 0.55, ink, 0); }
-      if (style === 5) { tail(hx, hy + R * 0.5, hx, hy + R * 2.2, 4); for (let j = 1; j < 7; j++) put(hx + (j % 2 ? 1 : -1), hy + R * 0.5 + j * R * 0.24, hairDk, 0); }
-      if (style === 2) disc(hx, hy - R * 0.75, R * 0.45, hair);
-      if (style === 3) quad(hx, hy, R, hx, hy + R * 1.0, R * 0.95, hair);
-      if (style === 4) quad(hx, hy, R * 0.95, hx, hy + R * 0.75, R * 0.8, hair);
-    } else {
-      // 얼굴
-      curId = 10;
-      if (side) disc(hx + r * 0.08, hy + r * 0.05, r, skin);
-      else disc(hx, hy + r * 0.05, r, skin);
-      curId = 11;
-      if (dir === 'front') {
-        // 머리카락: 위쪽 + 옆머리 + 들쭉날쭉한 앞머리
-        const bangY = (i) => -r * 0.15 + ((Math.floor((i + R) / Math.max(2, Math.round(R * 0.4))) % 2) ? -r * 0.2 : 0);
-        disc(hx, hy, R, hair, (i, j) => j < bangY(i)
-          || (Math.abs(i + 0.5) > r * 0.72 && j < r * (style === 3 ? 0.95 : style === 4 ? 0.25 : 0.6)));
-        if (style === 3) { quad(hx - R + 1, hy, 1.2, hx - R + 1, hy + R * 0.95, 1.2, hair); quad(hx + R - 1, hy, 1.2, hx + R - 1, hy + R * 0.95, 1.2, hair); }
-        drawFace(hx, hy, r, 'front');
-      } else {
-        disc(hx, hy, R, hair, (i, j) => j < -r * 0.2 || i < -r * 0.05 || (i < r * 0.3 && j < r * 0.05));
-        if (style === 3) quad(hx - R * 0.55, hy, R * 0.45, hx - R * 0.55, hy + R * 0.95, R * 0.45, hair);
-        drawFace(hx, hy, r, 'side');
+    const tw = T[0].length;
+    // 머리 모양 바꾸기 (틀을 고쳐요)
+    if (style === 4) { // 숏컷: 옆머리를 짧게
+      for (let r = 14; r < T.length; r++) for (let c = 0; c < tw; c++) {
+        const inSide = side ? c < 7 : c < 3 || c > tw - 4;
+        if (inSide && 'Hhko'.includes(T[r][c]) && !(side && c >= 6)) T[r][c] = '.';
       }
     }
-    // 머리 윤기 (왼쪽 위 반달)
-    for (let j = -Math.round(R); j < 0; j++) for (let i = -Math.round(R); i < Math.round(R * 0.2); i++) {
-      const x = hx + i, y = hy + j;
-      if (x < 0 || y < 0 || x >= W || y >= HT || ids[y * W + x] !== 11) continue;
-      const dd = Math.hypot(i + R * 0.25, j + R * 0.5);
-      if (dd > R * 0.3 && dd < R * 0.42 && j < -R * 0.45) put(x, y, hairHi, 0);
+    if (style === 3) { // 단발: 옆머리를 넓고 일자로
+      const add = side ? [[15, 1, 6], [16, 1, 6]] : [[15, 0, 3], [16, 0, 3], [15, tw - 3, tw], [16, tw - 3, tw]];
+      for (const [r, c0, c1] of add) for (let c = c0; c < c1; c++) T[r][c] = 'H';
+      if (dir === 'back') for (let c = 1; c < tw - 1; c++) { T[16][c] = 'H'; }
+      for (let c = 0; c < tw; c++) if (T[17][c] !== '.') T[17][c] = '.';
+    }
+    // 뒤로 묶은 머리 (틀 뒤에 그려요)
+    const tailC = (t) => (t > 0.5 ? C.h : C.H);
+    const hx = ox + (side ? 8 : 9), top = oy;
+    const tailFront = []; // 머리 앞에 그릴 것 (땋은 머리 앞으로 넘긴 것)
+    if (style === 0) { // 높이 묶은 포니테일
+      if (side) seg({ x: hx - 8, y: top + 3 }, { x: hx - 10, y: top + 13 }, 3, tailC, 11);
+      else if (dir === 'back') seg({ x: hx, y: top + 3 }, { x: hx, y: top + 21 }, 3, tailC, 11);
+      else { seg({ x: hx + 7, y: top + 1 }, { x: hx + 11, y: top + 12 }, 3, tailC, 11); }
+      if (dir === 'back') disc(hx, top + 2, 2, C.h, 11);
+    }
+    if (style === 1) { // 낮게 묶은 포니테일
+      if (side) seg({ x: hx - 7, y: top + 12 }, { x: hx - 8, y: top + 20 }, 3, tailC, 11);
+      else if (dir === 'back') seg({ x: hx, y: top + 12 }, { x: hx, y: top + 22 }, 3, tailC, 11);
+    }
+    if (style === 2) { // 똥머리
+      if (side) disc(hx - 5, top - 1, 3, C.H, 11); else disc(hx, top - 2, 3.2, C.H, 11);
+    }
+    if (style === 5) { // 땋은 머리 (앞모습은 어깨 앞으로)
+      const braid = (a, b) => seg(a, b, 3, (t) => (Math.floor(t * 8) % 2 ? C.h : C.H), 11);
+      if (side) braid({ x: hx - 7, y: top + 10 }, { x: hx - 8, y: top + 24 });
+      else if (dir === 'back') braid({ x: hx, y: top + 10 }, { x: hx, y: top + 25 });
+      else tailFront.push(() => braid({ x: hx - 7, y: top + 13 }, { x: hx - 7, y: top + 24 }));
+    }
+    // 틀 찍기
+    for (let r = 0; r < T.length; r++) for (let c = 0; c < tw; c++) {
+      const ch = T[r][c];
+      if (ch === '.') continue;
+      const cc = side ? c : c; // 앞·뒤·옆 모두 그대로 (왼쪽 보기는 붙일 때 뒤집어요)
+      put(ox + cc, oy + r, ch === 'o' ? OUT : C[ch], 0);
     }
     // 헤어밴드
-    if (bandC) {
-      const yb = hy - Math.round(r * 0.55);
-      for (let x = Math.round(hx - R); x <= Math.round(hx + R) - 1; x++) {
-        if (x >= 0 && x < W && yb >= 0 && yb < HT && ids[yb * W + x] === 11) { put(x, yb, bandC, 0); put(x, yb + 1, bandC, 0); }
-      }
+    if (bandC) for (let c = 0; c < tw; c++) {
+      for (const r of [5, 6]) if ('HhL'.includes(T[r][c])) put(ox + c, oy + r, r === 6 ? shade(bandC, 0.85) : bandC, 0);
     }
+    // 얼굴
+    if (dir !== 'back') {
+      const pat = EYES[face] || EYES.normal;
+      const eyeAt = (x0, y0, mirror, cols) => {
+        for (let r = 0; r < pat.length; r++) for (let c = 0; c < 4; c++) {
+          const ch = pat[r][mirror ? 3 - c : c];
+          if (ch === '.' || !cols.includes(c)) continue;
+          put(x0 + c, y0 + r, EYEC[ch], 0);
+        }
+      };
+      if (side) {
+        eyeAt(ox + 12, oy + 10, true, [0, 1, 2]);
+        put(ox + 11, oy + 14, blush, 0); put(ox + 12, oy + 14, blush, 0);
+      } else {
+        eyeAt(ox + 4, oy + 10, false, [0, 1, 2, 3]);
+        eyeAt(ox + 11, oy + 10, true, [0, 1, 2, 3]);
+        if (face === 'normal' || face === 'sad') { put(ox + 3, oy + 11, EYEC.K, 0); put(ox + 15, oy + 11, EYEC.K, 0); } // 속눈썹 끝
+        if (face === 'focus' || face === 'shout') { put(ox + 3, oy + 12, EYEC.K, 0); put(ox + 15, oy + 12, EYEC.K, 0); }
+        put(ox + 3, oy + 14, blush, 0); put(ox + 4, oy + 14, blush, 0); put(ox + 14, oy + 14, blush, 0); put(ox + 15, oy + 14, blush, 0);
+      }
+      const mx = side ? ox + 14 : ox + 9, my = oy + 14;
+      if (face === 'happy') { put(mx, my, mouthC, 0); if (!side) { put(mx - 1, my, EYEC.K, 0); put(mx + 1, my, EYEC.K, 0); } }
+      else if (face === 'shout') { put(mx, my, EYEC.K, 0); put(mx, my + 1, mouthC, 0); }
+      else if (face === 'ouch' || face === 'sad') { put(mx, my, EYEC.K, 0); if (face === 'ouch' && !side) { put(mx - 1, my + 1, EYEC.K, 0); put(mx + 1, my + 1, EYEC.K, 0); } }
+      else if (face === 'normal') put(mx, my, shade(skin, 0.7), 0);
+    }
+    tailFront.forEach((f) => f());
   } });
-
-  // 얼굴: 큰 눈(흰 반짝임) · 눈썹 · 볼 · 입, 표정마다 달라요
-  //  normal 기본(살짝 웃음) · focus 집중(눈을 가늘게, 입 꾹) · shout 기합(입 크게) · happy 기쁨(눈 ^^, 입 활짝) · sad 아쉬움(눈썹 처짐) · ouch 아야(눈 ><)
-  function drawFace(hx, hy, r, view) {
-    let ey2;
-    const big = r >= 7; // 머리가 크면 눈도 3×4칸으로
-    const ew = big ? 3 : 2, eh = big ? 4 : 3;
-    const gap = Math.round(r * 0.36);
-    const eyes = view === 'front' ? [hx - gap - ew, hx + gap] : [hx + Math.round(r * 0.45)];
-    const ey = hy + Math.round(r * 0.12);
-    const irisDk = shade(iris, 0.7), irisHi = mix(iris, white, 0.35);
-    for (const ex of eyes) {
-      const leftEye = view === 'front' && ex < hx;
-      const mid = ex + Math.floor(ew / 2);
-      if (face === 'happy') { put(mid - 1, ey + 2, eyeC, 0); put(mid, ey + 1, eyeC, 0); put(mid + 1, ey + 2, eyeC, 0); if (ew > 2) put(mid, ey + 1, eyeC, 0); continue; } // ^
-      if (face === 'ouch') { // >  <
-        const d2 = leftEye ? 1 : -1;
-        put(mid - d2, ey, eyeC, 0); put(mid, ey + 1, eyeC, 0); put(mid + d2, ey + 1, eyeC, 0); put(mid, ey + 2, eyeC, 0); put(mid - d2, ey + 3, eyeC, 0); continue;
-      }
-      const tall = face === 'focus' ? eh - 1 : eh, top = ey + (eh - tall);
-      for (let j = 0; j < tall; j++) for (let i = 0; i < ew; i++) {
-        const c = j === 0 ? eyeC : j === tall - 1 && ew > 2 && i === 1 ? irisHi : j === 1 ? irisDk : iris;
-        put(ex + i, top + j, c, 0);
-      }
-      put(ex + (leftEye || view === 'side' ? 0 : ew - 1) + (ew > 2 && view === 'side' ? 1 : 0), top + 1, white, 0); // 반짝임
-      put(leftEye ? ex - 1 : ex + ew, top, eyeC, 0); // 속눈썹 (바깥쪽 끝)
-      // 눈썹
-      const by2 = top - 2;
-      const bw = face === 'sad' ? (leftEye ? [1, 0] : [0, 1]) : face === 'focus' || face === 'shout' ? (leftEye ? [0, 1] : [1, 0]) : [0, 0];
-      for (let i = 0; i < ew - 1 + (ew > 2 ? 0 : 1); i++) {
-        const t = ew > 2 ? i / (ew - 2) : i;
-        put(ex + i + (ew > 2 ? (leftEye ? 0 : 1) : 0), by2 + Math.round(bw[0] + (bw[1] - bw[0]) * t) - (bw[0] || bw[1] ? 0 : 0), hairDk, 0);
-      }
-    }
-    ey2 = ey + eh - 1;
-    // 볼
-    const bl = (x) => { put(x, ey2 + 1, blush, 0); put(x + 1, ey2 + 1, blush, 0); };
-    if (view === 'front') { bl(hx - gap - ew - 1); bl(hx + gap + ew - 1); }
-    else bl(hx + Math.round(r * 0.2));
-    // 입
-    const mx = view === 'front' ? hx : hx + Math.round(r * 0.7), my = ey2 + 2;
-    if (face === 'shout' || face === 'happy') { put(mx - 1, my, eyeC, 0); put(mx, my, eyeC, 0); put(mx - 1, my + 1, mouthC, 0); put(mx, my + 1, mouthC, 0); }
-    else if (face === 'sad') { put(mx - 1, my + 1, eyeC, 0); put(mx, my, eyeC, 0); put(mx + 1, my + 1, eyeC, 0); }
-    else if (face === 'focus' || face === 'ouch') { put(mx - 1, my, eyeC, 0); put(mx, my, eyeC, 0); }
-    else { put(mx - 1, my, mouthC, 0); put(mx, my + (view === 'front' ? 0 : 0), mouthC, 0); }
-  }
 
   parts.sort((a, b) => a.d - b.d).forEach((pt) => pt.draw());
 
-  // 명암: 부위의 오른쪽 가장자리는 어둡게, 위쪽 가장자리는 밝게 (빛이 왼쪽 위에서 와요)
+  // 명암: 부위의 오른쪽 가장자리는 어둡게 (빛이 왼쪽 위에서 와요)
   const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= HT ? -1 : buf[(y * W + x) * 4 + 3] ? ids[y * W + x] : -1);
-  const shadeBuf = new Uint8ClampedArray(buf);
+  const out = new Uint8ClampedArray(buf);
   for (let y = 0; y < HT; y++) for (let x = 0; x < W; x++) {
     const id = ids[y * W + x], o = (y * W + x) * 4;
     if (!buf[o + 3] || !id) continue;
     let kk = 1;
-    if (at(x + 1, y) !== id && at(x + 1, y) !== 0) kk = 0.82;
-    else if (at(x, y - 1) !== id && at(x, y - 1) !== 0) kk = 1.1;
-    if (kk !== 1) for (let c = 0; c < 3; c++) shadeBuf[o + c] = Math.min(255, Math.round(buf[o + c] * kk));
+    if (at(x + 1, y) !== id) kk = 0.8;
+    else if (at(x - 1, y) !== id && at(x, y - 1) !== id) kk = 1.12;
+    if (kk !== 1) for (let c = 0; c < 3; c++) out[o + c] = Math.min(255, Math.round(buf[o + c] * kk));
   }
-  // 테두리: 그림 바깥을 진한 선으로 (예시 그림처럼 또렷하게, 부위 색이 살짝 섞인 거의 검은색)
-  const out = new Uint8ClampedArray(shadeBuf);
+  // 바깥 테두리: 빠진 곳 채우기
   for (let y = 0; y < HT; y++) for (let x = 0; x < W; x++) {
     const o = (y * W + x) * 4;
     if (buf[o + 3]) continue;
-    let nb = -1;
+    let nb = false;
     for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
       const xx = x + dx, yy = y + dy;
-      if (xx >= 0 && yy >= 0 && xx < W && yy < HT && buf[(yy * W + xx) * 4 + 3]) { nb = (yy * W + xx) * 4; break; }
+      if (xx >= 0 && yy >= 0 && xx < W && yy < HT && buf[(yy * W + xx) * 4 + 3] && !(buf[(yy * W + xx) * 4] === OUT[0] && buf[(yy * W + xx) * 4 + 1] === OUT[1] && buf[(yy * W + xx) * 4 + 2] === OUT[2])) { nb = true; break; }
     }
-    if (nb < 0) continue;
-    out[o] = Math.round(buf[nb] * 0.18 + 14); out[o + 1] = Math.round(buf[nb + 1] * 0.18 + 12); out[o + 2] = Math.round(buf[nb + 2] * 0.18 + 18);
-    out[o + 3] = 255;
+    if (!nb) continue;
+    out[o] = OUT[0]; out[o + 1] = OUT[1]; out[o + 2] = OUT[2]; out[o + 3] = 255;
   }
   const c = document.createElement('canvas');
   c.width = W; c.height = HT;
   c.getContext('2d').putImageData(new ImageData(out, W, HT), 0, 0);
-  return { canvas: c, H, ax: cx + 0.5, ay: by + 1 }; // ax, ay = 발바닥 가운데 (붙이는 기준점)
+  return { canvas: c, H, ax: cx + 0.5, ay: by + 1 };
 }
 
 // 한 번 그린 그림 기억하기 (사이 그림은 1/4 단위로 나눠서 기억해요)
@@ -553,7 +648,7 @@ function spriteImage(p, kit, dir, fr, mirror) {
   let s = spriteCache.get(key);
   if (!s) {
     if (spriteCache.size > 6000) spriteCache.clear();
-    s = drawSpriteFrame(look, kit, p.num, p.height, dir, frameSkel({ a, b, w }, mirror), face);
+    s = drawSpriteFrame(look, kit, p.num, p.height, dir, frameSkelRaw({ a, b, w }, mirror), face);
     spriteCache.set(key, s);
   }
   return s;
