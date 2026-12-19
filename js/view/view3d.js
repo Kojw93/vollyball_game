@@ -217,36 +217,44 @@ const view3d = (() => {
     const jersey = mat(kit.fill);
     const shortsM = mat('#' + shade(hexRgb(kit.fill), 0.5).map((v) => v.toString(16).padStart(2, '0')).join(''));
     const padM = mat(SPR.PAD), sockM = mat(SPR.SOCK), shoeM = mat(SPR.SHOE), eyeM = mat(SPR.EYE);
+    // 도트 그림과 같은 귀여운 비율 (sprites.js CHIBI): 머리가 크고 팔다리는 짧고 통통하게. 크기는 키(h) 비율
+    const h = heightM(p), R = CHIBI.HEAD_R * h * 0.95;
     const r = {
-      root, body, key: [look.skin, look.hair, look.hairColor, look.band, kit.fill, kit.text, p.num, p.height].join('|'),
-      torso: limb(body, 0.12, jersey, 0.155), shorts: limb(body, 0.125, shortsM, 0.12),
-      neck: limb(body, 0.045, skin),
-      head: ballMesh(body, 0.125, skin),
-      hair: ballMesh(body, 0.133, hairM),
-      eyes: [ballMesh(body, 0.017, eyeM), ballMesh(body, 0.017, eyeM)],
+      root, body, h, R, key: [look.skin, look.hair, look.hairColor, look.band, kit.fill, kit.text, p.num, p.height].join('|'),
+      torso: limb(body, 0.085 * h, jersey, 0.1 * h), shorts: limb(body, 0.092 * h, shortsM, 0.085 * h),
+      neck: limb(body, 0.035 * h, skin),
+      head: ballMesh(body, R, skin),
+      hair: ballMesh(body, R * 1.07, hairM),
+      eyes: [0, 1].map(() => ({ ball: ballMesh(body, R * 0.17, eyeM), shine: ballMesh(body, R * 0.06, new T.MeshBasicMaterial({ color: '#ffffff' })),
+        blush: ballMesh(body, R * 0.12, new T.MeshBasicMaterial({ color: SPR.BLUSH })) })),
+      mouth: ballMesh(body, R * 0.07, mat(SPR.MOUTH)),
       arms: {}, legs: {}, extra: [],
     };
+    for (const e of r.eyes) { e.ball.scale.set(0.8, 1.25, 0.45); e.blush.scale.set(1.3, 0.7, 0.35); e.ball.castShadow = e.shine.castShadow = e.blush.castShadow = false; }
+    r.mouth.scale.set(1.4, 0.7, 0.5); r.mouth.castShadow = false;
     r.hair.castShadow = true;
     // 등번호 (등·가슴)
     const tex = numberTex(p.num, kit.fill, kit.text);
-    r.back = new T.Mesh(new T.PlaneGeometry(0.18, 0.18), new T.MeshLambertMaterial({ map: tex }));
-    r.front = new T.Mesh(new T.PlaneGeometry(0.11, 0.11), new T.MeshLambertMaterial({ map: tex }));
+    r.back = new T.Mesh(new T.PlaneGeometry(0.13 * h, 0.13 * h), new T.MeshLambertMaterial({ map: tex }));
+    r.front = new T.Mesh(new T.PlaneGeometry(0.08 * h, 0.08 * h), new T.MeshLambertMaterial({ map: tex }));
     body.add(r.back, r.front);
     for (const sd of ['R', 'L']) {
-      r.arms[sd] = { sleeve: limb(body, 0.05, jersey), upper: limb(body, 0.045, skin, 0.04), fore: limb(body, 0.04, skin, 0.034), elbow: ballMesh(body, 0.04, skin), hand: ballMesh(body, 0.042, skin) };
-      r.legs[sd] = { thigh: limb(body, 0.085, skin, 0.065), shin: limb(body, 0.062, skin, 0.045), knee: ballMesh(body, 0.065, padM),
-        sock: limb(body, 0.05, sockM), shoe: new T.Mesh(new T.BoxGeometry(0.1, 0.07, 0.24), shoeM) };
+      r.arms[sd] = { sleeve: limb(body, 0.042 * h, jersey), upper: limb(body, 0.035 * h, skin, 0.032 * h), fore: limb(body, 0.032 * h, skin, 0.03 * h),
+        elbow: ballMesh(body, 0.032 * h, skin), hand: ballMesh(body, 0.042 * h, skin) };
+      r.legs[sd] = { thigh: limb(body, 0.055 * h, skin, 0.047 * h), shin: limb(body, 0.045 * h, skin, 0.038 * h), knee: ballMesh(body, 0.05 * h, padM),
+        sock: limb(body, 0.041 * h, sockM), shoe: new T.Mesh(new T.BoxGeometry(0.07 * h, 0.045 * h, 0.13 * h), shoeM) };
       r.legs[sd].shoe.castShadow = true;
       body.add(r.legs[sd].shoe);
     }
     // 머리 모양 (js/core/looks.js: 0 높은 포니테일, 1 낮은 포니테일, 2 똥머리, 3 단발, 4 숏컷, 5 땋은 머리)
     const st = look.hair;
-    if (st === 0 || st === 1 || st === 5) r.tail = limb(body, 0.03, hairM, 0.05);
-    if (st === 2) r.bun = ballMesh(body, 0.07, hairM);
-    if (st === 3) r.bob = limb(body, 0.125, hairM, 0.13);
+    r.style = st;
+    if (st === 0 || st === 1 || st === 5) r.tail = limb(body, R * 0.22, hairM, R * 0.36);
+    if (st === 2) r.bun = ballMesh(body, R * 0.45, hairM);
+    if (st === 3) r.bob = limb(body, R * 1.0, hairM, R * 1.05);
     if (look.band) {
       const bc = SPR.BAND[look.band] === 'kit' ? kit.text : SPR.BAND[look.band];
-      r.band = limb(body, 0.137, mat(bc));
+      r.band = limb(body, R * 1.08, mat(bc));
     }
     scene.add(root);
     return r;
@@ -271,38 +279,48 @@ const view3d = (() => {
     const x = flip ? 9 - e.pos.x : e.pos.x, z = flip ? 18 - e.pos.y : e.pos.y;
     r.root.position.set(x, e.lift * VZ(), z);
     r.root.rotation.set(0, yaw, 0);
-    r.root.scale.setScalar(VZ());
+    const sy = fr.sy || 1; // 점프·착지 때 말랑하게 늘었다 줄었다
+    r.root.scale.set(VZ() / Math.sqrt(sy), VZ() * sy, VZ() / Math.sqrt(sy));
     r.body.rotation.set(0, 0, (fr.rot || 0) * rightDot); // 몸 던지기·넘어짐: 공 쪽으로 눕기 (발이 기준)
     // 몸통
     J(k.N, h, vA); J(k.P, h, vB);
     place(r.torso, vB, vA);
-    vC.copy(vB); vC.y -= 0.12;
+    vC.copy(vB); vC.y -= 0.065 * h;
     place(r.shorts, vC, vB.clone().setY(vB.y + 0.05));
     J(k.H, h, vC);
     place(r.neck, vA, vC);
     r.head.position.copy(vC);
     // 얼굴이 보는 쪽: 목 → 머리 방향을 위로 보고, 앞(z)은 몸 앞
-    const fwd = tmpA.set(0, 0, 1);
-    r.hair.position.copy(vC).addScaledVector(fwd, -0.045); r.hair.position.y += 0.035;
-    r.eyes[0].position.set(vC.x + 0.045, vC.y + 0.005, vC.z + 0.115);
-    r.eyes[1].position.set(vC.x - 0.045, vC.y + 0.005, vC.z + 0.115);
-    if (r.band) { vS.copy(vC); vS.y += 0.05; place(r.band, vS.clone().setY(vS.y - 0.015), vS.clone().setY(vS.y + 0.015)); }
-    if (r.bun) r.bun.position.set(vC.x, vC.y + 0.1, vC.z - 0.08);
-    if (r.bob) place(r.bob, new T.Vector3(vC.x, vC.y - 0.12, vC.z - 0.06), new T.Vector3(vC.x, vC.y + 0.03, vC.z - 0.06));
+    const R = r.R;
+    // 머리카락: 얼굴보다 조금 크고 뒤·위로 → 앞쪽 아래에 얼굴이 보여요 (앞머리 느낌)
+    r.hair.position.set(vC.x, vC.y + R * 0.16, vC.z - R * 0.2);
+    // 큰 눈 (흰 반짝임) · 볼 · 입
+    const ey = vC.y - R * 0.12, ez = vC.z + R * 0.9;
+    r.eyes.forEach((o, i) => {
+      const sx2 = (i ? -1 : 1) * R * 0.36;
+      o.ball.position.set(vC.x + sx2, ey, ez);
+      o.shine.position.set(vC.x + sx2 + R * 0.05, ey + R * 0.07, ez + R * 0.07);
+      o.blush.position.set(vC.x + sx2 * 1.5, vC.y - R * 0.38, vC.z + R * 0.78);
+    });
+    r.mouth.position.set(vC.x, vC.y - R * 0.45, vC.z + R * 0.88);
+    if (r.band) { vS.copy(vC); vS.y += R * 0.4; place(r.band, vS.clone().setY(vS.y - R * 0.07), vS.clone().setY(vS.y + R * 0.07)); }
+    if (r.bun) r.bun.position.set(vC.x, vC.y + R * 1.05, vC.z - R * 0.45);
+    if (r.bob) place(r.bob, new T.Vector3(vC.x, vC.y - R * 0.85, vC.z - R * 0.42), new T.Vector3(vC.x, vC.y + R * 0.2, vC.z - R * 0.42));
     if (r.tail) {
-      const st = lookOf(baseOf(e.p)).hair;
-      const top = st === 0 ? new T.Vector3(vC.x, vC.y + 0.06, vC.z - 0.12) : new T.Vector3(vC.x, vC.y - 0.02, vC.z - 0.12);
-      const len = st === 5 ? 0.42 : st === 0 ? 0.26 : 0.22;
-      place(r.tail, new T.Vector3(top.x, top.y - len, top.z - 0.05 + (fr.a === 'run0' || fr.a === 'run2' ? 0 : -0.03)), top);
+      const st = r.style;
+      const top = st === 0 ? new T.Vector3(vC.x, vC.y + R * 0.6, vC.z - R * 0.95) : new T.Vector3(vC.x, vC.y - R * 0.1, vC.z - R * 0.95);
+      const len = (st === 5 ? 1.9 : st === 0 ? 1.3 : 1.1) * R;
+      place(r.tail, new T.Vector3(top.x, top.y - len, top.z - R * 0.35 + (fr.a === 'run0' || fr.a === 'run2' ? 0 : -R * 0.2)), top);
     }
     // 등번호: 몸통 가운데 앞·뒤
     vS.copy(vA).lerp(vB, 0.35);
-    r.back.position.set(vS.x, vS.y, vS.z - 0.16); r.back.rotation.set(0, Math.PI, 0);
-    r.front.position.set(vS.x, vS.y + 0.02, vS.z + 0.16); r.front.rotation.set(0, 0, 0);
+    const tz = 0.1 * h + 0.004;
+    r.back.position.set(vS.x, vS.y, vS.z - tz); r.back.rotation.set(0, Math.PI, 0);
+    r.front.position.set(vS.x, vS.y + 0.01 * h, vS.z + tz); r.front.rotation.set(0, 0, 0);
     // 팔
     for (const sd of ['R', 'L']) {
       const sg = sd === 'R' ? 1 : -1;
-      const sh = J([k.N[0] + sg * 0.105, k.N[1] + 0.035, k.N[2]], h, new T.Vector3());
+      const sh = J([k.N[0] + sg * CHIBI.SHOULDER, k.N[1] + 0.03, k.N[2]], h, new T.Vector3());
       const el = J(k['E' + sd], h, new T.Vector3()), wr = J(k['W' + sd], h, new T.Vector3());
       const a = r.arms[sd];
       place(a.upper, sh, el);
@@ -313,14 +331,14 @@ const view3d = (() => {
     // 다리
     for (const sd of ['R', 'L']) {
       const sg = sd === 'R' ? 1 : -1;
-      const hip = J([k.P[0] + sg * 0.055, k.P[1] + 0.02, k.P[2]], h, new T.Vector3());
+      const hip = J([k.P[0] + sg * 0.06, k.P[1] + 0.02, k.P[2]], h, new T.Vector3());
       const kn = J(k['K' + sd], h, new T.Vector3()), ft = J(k['F' + sd], h, new T.Vector3());
       const L = r.legs[sd];
       place(L.thigh, hip, kn);
       place(L.shin, kn, ft);
       place(L.sock, kn.clone().lerp(ft, 0.6), ft);
       L.knee.position.copy(kn).lerp(ft, 0.12); L.knee.scale.set(1, 0.7, 1);
-      L.shoe.position.set(ft.x, ft.y + 0.035, ft.z + 0.04);
+      L.shoe.position.set(ft.x, ft.y + 0.0225 * h, ft.z + 0.025 * h);
     }
   }
 
