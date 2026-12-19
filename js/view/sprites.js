@@ -679,6 +679,11 @@ function artImage(src) {
   if (!im) { im = new Image(); im.src = src; artImgs.set(src, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
+// 페이지를 열 때 그림을 전부 미리 불러와요 (처음 쓰는 동작에서 코드 도트가 잠깐 튀어나오지 않게)
+for (const folder of new Set(Object.values(ART_PLAYERS))) {
+  for (const key of Object.keys(ART_MAN)) artImage('img/players/' + folder + '/' + key + '.png');
+}
+const artLast = new Map(); // 선수마다 마지막으로 그린 그림 (새 그림이 아직 안 불러와졌으면 이걸 그대로 써요)
 function artFrame(p, d, fr) {
   const folder = ART_PLAYERS[baseOf(p).name];
   if (!folder) return null;
@@ -693,7 +698,10 @@ function artFrame(p, d, fr) {
   let key = dir + '_' + act;
   for (let n = 0; n < 3 && !ART_MAN[key]; n++) { act = ART_FALLBACK[act] || 'ready'; key = dir + '_' + act; }
   const im = ART_MAN[key] && artImage('img/players/' + folder + '/' + key + '.png');
-  return im ? { im, ...ART_MAN[key] } : null;
+  if (im) { const f = { im, ...ART_MAN[key] }; artLast.set(folder, f); return f; }
+  // 아직 불러오는 중: 마지막 그림 → 같은 방향 준비 자세 → 그래도 없으면 코드 도트
+  const ready = artImage('img/players/' + folder + '/' + dir + '_ready.png');
+  return artLast.get(folder) || (ready ? { im: ready, ...ART_MAN[dir + '_ready'] } : null);
 }
 
 // 코트 위에 선수 한 명 붙이기
