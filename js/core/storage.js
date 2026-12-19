@@ -11,7 +11,7 @@
 //  - 화면 설정(보고 있던 메뉴, 코트에 보일 것, 자동 진행 방식 등)은 모든 슬롯이 같이 써요.
 //  - 슬롯을 바꾸면 페이지를 다시 불러와서 그 슬롯 데이터로 시작해요 (js/view/slots.js).
 //
-//  슬롯 종류: 리그 / 연습 경기 (12/18 사용자 결정)
+//  슬롯 종류: 리그 / 연습 경기 (12/18 사용자 결정) / 시나리오 (12/19 추가)
 //  - 슬롯 하나에는 리그 진행 또는 연습 경기 중 하나만 저장해요. 종류는 "vb_s1:type" 에 적어요.
 //  - 빈 슬롯은 종류가 없고, 처음 쓸 때 고른 종류가 붙어요. 지우면 다시 빈 슬롯이 돼요.
 //  - 리그 슬롯의 경기 데이터(두 팀, 선수단, 점수, 지난 경기 기록, 서버)는 저장 이름에 "league:"가 더 붙어요
@@ -26,6 +26,7 @@ const SLOT_KEYS = [
   'vb_opp_v2',       // 상대 팀 선수단
   'vb_match_v1',     // 경기 메뉴의 경기 (점수 · 세트 · 로테이션 · 교체)
   'vb_season_v1',    // 리그 시즌 (일정 · 결과 · 경기별 기록)
+  'vb_scenario_v1',  // 시나리오 진행 (몇 번째 경기까지 했는지 · 결과)
   'vb_lastbox_v1',   // 지난 경기 기록
   'vb_stats_v1',     // 서브 기록
   'vb_server_v1',    // 서버
@@ -53,8 +54,9 @@ const activeSlot = (() => {
 })();
 const ctxKey = (n) => `${slotPrefix(n)}ctx`; // 예전(슬롯 종류가 생기기 전) 저장: 경기 메뉴가 어느 쪽이었는지
 const typeKey = (n) => `${slotPrefix(n)}type`;
-const SLOT_TYPES = ['league', 'practice'];
-// 슬롯 종류: 'league' | 'practice' | null (빈 슬롯)
+const SLOT_TYPES = ['league', 'practice', 'scenario'];
+// 슬롯 종류: 'league' | 'practice' | 'scenario' | null (빈 슬롯)
+//  시나리오 슬롯의 경기 데이터는 연습 경기와 같은 저장 이름을 써요 (한 슬롯에 한 종류만 있어서 안 겹쳐요)
 function slotType(n) { const t = rawGet(typeKey(n)); return SLOT_TYPES.includes(t) ? t : null; }
 function setSlotType(n, t) { if (okSlot(n) && SLOT_TYPES.includes(t)) rawSet(typeKey(n), t); }
 // 지금 슬롯의 경기 데이터가 연습 경기('practice') 쪽인지 리그('league') 쪽인지 (슬롯 종류를 따라가요. 빈 슬롯은 연습 경기)

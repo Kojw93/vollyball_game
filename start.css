@@ -36,3 +36,6 @@
 .st-go { width: 100%; margin: 18px 0 8px; }
 .st-go { background: var(--accent); border-color: var(--accent); color: #1b1300; }
 .team-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid #fff; vertical-align: -1px; }
+.st-scenario { border-left: 6px solid var(--team, var(--accent)); }
+.st-scn-sub { font-size: 13px; color: var(--accent); }
+.st-scn-opps { font-size: 12px; color: var(--muted); line-height: 1.5; }

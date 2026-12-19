@@ -111,6 +111,7 @@ const setLine = () => {
 };
 // 리그 경기면 점수판에 몇 라운드 경기인지
 function leagueLine() {
+  if (typeof scenarioLine === 'function' && slotType(activeSlot) === 'scenario') return scenarioLine(); // js/view/scenario.js
   if (!inLeagueCtx()) return '<p class="sb-league practice">연습 경기 · 리그 기록에 안 들어가요</p>';
   const p = leaguePending();
   if (!p) {
@@ -606,8 +607,8 @@ function renderTeams() {
 //  시작 화면(start.html)에서 연습 경기 / 리그를 고르면 그쪽 메뉴만 보여요 (appMode, js/view/home.js)
 let currentTab = 'game';
 let tabBack = []; // 지나온 메뉴 (← 뒤로 버튼, js/view/home.js goBack)
-let appMode = 'practice'; // 'practice' = 연습 경기, 'league' = 리그 (js/view/home.js startGamePage 가 정해요)
-const MODE_HOME_TAB = { practice: 'game', league: 'league' }; // 들어가면 처음 보이는 메뉴
+let appMode = 'practice'; // 'practice' = 연습 경기, 'league' = 리그, 'scenario' = 시나리오 (js/view/home.js startGamePage 가 정해요)
+const MODE_HOME_TAB = { practice: 'game', league: 'league', scenario: 'scenario' }; // 들어가면 처음 보이는 메뉴
 // 지금 볼 수 있는 메뉴인지 (메뉴 버튼의 data-modes 에 없는 쪽이면 못 봐요)
 function tabAllowed(name) {
   if (!document.querySelector(`.tab-page[data-page="${name}"]`)) return false;
@@ -622,13 +623,14 @@ function showTab(name, back = false) {
   currentTab = name;
   document.querySelectorAll('.tab-page').forEach((el) => { el.hidden = el.dataset.page !== name; });
   document.querySelectorAll('#tabs [data-tab]').forEach((el) => el.classList.toggle('on', el.dataset.tab === name));
-  document.body.classList.toggle('wide', name === 'stat' || name === 'squad' || name === 'rec' || name === 'league');
+  document.body.classList.toggle('wide', name === 'stat' || name === 'squad' || name === 'rec' || name === 'league' || name === 'scenario');
   if (name === 'game') resize(); // 숨어 있던 코트 크기 다시 맞추기
   if (name === 'stat') renderSettings();
   if (name === 'squad') renderSquad();
   if (name === 'team') renderTeams();
   if (name === 'rec') renderRecords();
   if (name === 'league') renderLeague();
+  if (name === 'scenario') renderScenario();
   if (name === 'game') renderGate();
   window.scrollTo(0, 0);
 }
@@ -772,4 +774,6 @@ Object.assign(ui, {
   squadNews: showSquadNews,
   league: () => { if (currentTab === 'league') renderLeague(); renderTeams(); if (typeof renderGate === 'function') renderGate(); },
   goLeague: () => showTab('league'),
+  scenario: () => { if (currentTab === 'scenario') renderScenario(); renderScore(); if (typeof renderGate === 'function') renderGate(); },
+  goScenario: () => showTab('scenario'),
 });

@@ -458,3 +458,6 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 #squadToast .st-close { display: block; text-align: right; color: var(--muted); font-size: 11px; margin-top: 2px; }
 #squadToast.pop { animation: toastPop 0.25s ease-out; }
 @keyframes toastPop { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* 시나리오 경기 순서 표 (js/view/scenario.js): 좁은 화면에서도 결과가 보이게 줄바꿈 */
+.sc-table td { white-space: normal; vertical-align: middle; }
+.sc-table .lg-game { white-space: normal; text-align: left; }
