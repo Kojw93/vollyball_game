@@ -16,15 +16,15 @@ const VIEW = { x0: -2.2, x1: 11.2, y0: -3, y1: 21.4 };
 
 // ---------- 시점 (카메라) ----------
 //  top  = 위에서 내려다보는 탑뷰 (원래 화면). 선수·공 높이는 화면 위쪽으로 VZ 만큼 올려서 보여요
-//  VZ = 높이 방향 크기. 게임처럼 선수가 잘 보이게 실제 비율보다 크게 그려요 (선수·공 높이·네트가 같이 커져서 서로 맞아요)
+//  VZ = 높이 방향 크기 (선수·공 높이·네트가 같이 커져서 서로 맞아요). 12/19 사용자 결정: 처음 크기(1.5배 키우기 전)로
 //  tilt = 비스듬한 시점 (훕랜드처럼 아래쪽 팀 뒤 높은 곳에서 비스듬히 내려다봄). 먼 쪽 코트가 조금 작아 보여요
 //         선수(도트 그림)는 카메라 쪽을 향해 세워서 붙여요
 //  3d   = 진짜 3D (js/view/view3d.js, Three.js). 처음 고를 때 3D 파일을 불러와요. 선수는 코드로 만든 단순한 3D 모델
 //  DIST·HEIGHT = 카메라가 아래쪽 엔드라인 뒤 몇 m, 높이 몇 m 에 있는지 (코트 가운데를 봐요)
 const CAMS = {
-  top: { label: '탑뷰', VZ: 1.0 },
-  tilt: { label: '비스듬히', VZ: 1.7, DIST: 10, HEIGHT: 30 },
-  '3d': { label: '3D', VZ: 1.5, DIST: 10, HEIGHT: 20 },
+  top: { label: '탑뷰', VZ: 0.7 },
+  tilt: { label: '비스듬히', VZ: 1.2, DIST: 10, HEIGHT: 30 },
+  '3d': { label: '3D', VZ: 1.3, DIST: 10, HEIGHT: 20 },
 };
 const CAM_IDS = Object.keys(CAMS);
 
@@ -34,6 +34,7 @@ const display = {
   // 범위별로 보여줄지: 서브 전 예측, 낙하 예상, 리시브 범위, 다이빙 범위, 수비 인지 범위, 겹친 곳, 토스 공격 자리, 공격 목표
   layers: { pre: true, post: true, rng: true, dive: true, aware: true, mc: true, toss: true, atk: true, ...load('vb_layers_v1', {}) },
   flip: load('vb_flip_v1', false), // 세트마다 코트 바꾸기 (켜면 실제처럼 우리 팀이 위·아래로 바뀌어요)
+  turn: load('vb_turn_v1', false), // 코트 뒤집어 보기 (🔄 버튼, 키보드 F): 언제든 반대쪽에서 봐요
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
 };
 const tiltOn = () => display.cam !== 'top';     // 원근(멀리 있는 게 작게) 시점인지: 비스듬히 · 3D
@@ -71,11 +72,19 @@ function nextCam() { setCam(CAM_IDS[(CAM_IDS.indexOf(display.cam) + 1) % CAM_IDS
 //  계산(js/core)은 늘 우리 팀이 아래인 좌표 그대로이고, 화면에 그릴 때만 180° 돌려요
 let flipped = false;
 function courtFlipped() {
-  if (!display.flip) return false;
-  const m = match;
-  let f = (m.setNo - 1) % 2 === 1;
-  if (m.setNo >= MATCH_RULES.MAX_SETS && Math.max(m.score.our, m.score.opp) >= 8) f = !f;
-  return f;
+  let f = false;
+  if (display.flip) {
+    const m = match;
+    f = (m.setNo - 1) % 2 === 1;
+    if (m.setNo >= MATCH_RULES.MAX_SETS && Math.max(m.score.our, m.score.opp) >= 8) f = !f;
+  }
+  return display.turn ? !f : f; // 🔄 코트 뒤집어 보기를 켜면 한 번 더 뒤집어요
+}
+// 🔄 코트 뒤집어 보기 켜기/끄기
+function toggleTurn() {
+  display.turn = !display.turn;
+  save('vb_turn_v1', display.turn);
+  resize();
 }
 
 const canvas = document.getElementById('court');
@@ -292,15 +301,15 @@ function draw() {
     order.sort((a, b) => a.Y - b.Y);
     for (const o of order) {
       if (o.net) drawNet();
-      else drawSpritePlayer(o.e);
+      else { drawSpritePlayer(o.e); drawName(o.e.pos, o.e.p); } // 이름은 그 선수 바로 다음에: 앞(아래)에 선 선수가 뒤 선수 이름을 덮어요
     }
   }
 
-  // 글자: 체력 막대, 자리 번호, 이름, 상태 글자 (선수 그림에 안 가리게 맨 위에)
+  // 글자: 체력 막대, 자리 번호, 상태 글자 (선수 그림에 안 가리게 맨 위에). 이름은 도트 시점이면 위에서 선수와 같이 그렸어요
   for (const e of people) {
     if (!inRally()) drawStamina(e.pos, e.p);
     if (!inRally()) drawPosBadge(e.pos, e.badge, e.p);
-    drawName(e.pos, e.p);
+    if (three) drawName(e.pos, e.p);
     drawTags(e.pos, e.tags, e.p);
   }
   if (inRally()) drawRallyMarks(rt);
@@ -659,9 +668,10 @@ function kitOf(team, p) {
 // 선수 아래 작은 체력 막대 (절반 아래 노랑, 30% 아래 빨강)
 function drawStamina(pos, p) {
   const f = Math.max(0, Math.min(1, p.stamina / staminaMax(p)));
-  const c = P(pos.x, pos.y + 0.92);
+  const c = P(pos.x, pos.y);
   const w = 0.7 * c.k, h = 0.09 * c.k + 1;
-  const left = c.X - w / 2, top = c.Y; // 화면에서 왼쪽부터 차요
+  // 이름(drawName) 바로 아래. 화면 기준이라 코트를 뒤집어도 선수 아래쪽이에요
+  const left = c.X - w / 2, top = c.Y + Math.max(4, c.k * 0.12) + Math.max(9, c.k * 0.26) + 2; // 화면에서 왼쪽부터 차요
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.fillRect(left, top, w, h);
   ctx.fillStyle = f < SQUAD_RULES.CPU_SUB_LOW ? '#ff5d5d' : f < SQUAD_RULES.LOW ? '#ffd23f' : '#5fd08a';
@@ -754,17 +764,19 @@ function box3d(e) {
   return { team: e.team, i: e.i, Y: f.Y, x0: f.X - w, x1: f.X + w, y0: hd.Y, y1: f.Y + 2 };
 }
 
-// 이름 (발밑)
+// 이름 (발밑): 화면에서 발 바로 아래에 써요. 코트를 뒤집어도 늘 선수 아래쪽이라 몸을 안 가려요
 function drawName(pos, p) {
-  const c = P(pos.x, pos.y + 0.66);
+  const c = P(pos.x, pos.y);
+  const size = Math.max(9, c.k * 0.26);
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `${Math.max(9, c.k * 0.32)}px sans-serif`;
+  ctx.textBaseline = 'top';
+  ctx.font = `${size}px sans-serif`;
+  const Y = c.Y + Math.max(4, c.k * 0.12);
   ctx.lineWidth = 3;
   ctx.strokeStyle = 'rgba(10,16,28,0.7)';
-  ctx.strokeText(`${p.num} ${p.name}`, c.X, c.Y);
+  ctx.strokeText(`${p.num} ${p.name}`, c.X, Y);
   ctx.fillStyle = 'rgba(255,255,255,0.95)';
-  ctx.fillText(`${p.num} ${p.name}`, c.X, c.Y);
+  ctx.fillText(`${p.num} ${p.name}`, c.X, Y);
 }
 
 // 공: 바닥 그림자 + 높이만큼 위로 그린 공
