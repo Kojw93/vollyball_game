@@ -440,7 +440,7 @@ function startRally(shot, g, cp) {
     // 리시브가 바로 우리 코트로 넘어옴 → 우리 팀이 받아서 공격
     const pd = passDest('/');
     tl.log.push({ team: 'opp', text: '리시브가 바로 우리 코트로 넘어왔어요 (찬스볼)' });
-    rb.incoming('our', { t0: 0, from: cp, land: pd.d, dur: 0.9, arc: pd.arc, power: RALLY_RULES.FREE_POWER, kind: 'over' });
+    rb.incoming('our', { t0: 0, from: cp, land: pd.d, ...loftBall(cp, pd.d, RALLY_RULES.OVER_APEX), power: RALLY_RULES.FREE_POWER, kind: 'over' });
   } else {
     rb.attackPhase('opp', shot.rec.receiverIndex, cp, 0, g);
   }

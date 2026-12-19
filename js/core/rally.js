@@ -18,8 +18,11 @@ const RALLY_RULES = {
   TIP_POWER: 15,
   FREE_POWER: 10,     // 찬스볼 (공격 못 하고 넘긴 공, 리시브가 바로 넘어온 공)
   SOFT_POWER: 25,     // 블록에 맞고 느려진 공 (원터치)
-  FREE_FLIGHT: 1.4, FREE_ARC: 3.0,  // 찬스볼이 날아가는 시간(초)과 높이(m)
-  OVER_FLIGHT: 1.0, OVER_ARC: 2.6,  // 리시브·디그가 바로 넘어가는 공
+  // 찬스볼은 실제 배구처럼 높이 떠서 천천히 넘어와요. 정점 높이(m)를 정하면 날아가는 시간은 중력으로 계산 (loftBall)
+  FREE_APEX: [4, 6],  // 공격 못 하고 넘긴 공의 정점 높이 범위 (약 1.5~1.9초)
+  OVER_APEX: [4, 7],  // 리시브·디그가 바로 넘어가는 공 (빗맞아서 높이 뜸, 약 1.8~2.3초)
+  LOFT_NET_CLEAR: 2.8, // 넘어가는 공이 네트 위를 지날 때 최소 높이 (네트 2.43m + 공 크기·여유). 낮으면 더 높이 띄워요
+  GRAVITY: 9.8,
 
   SETTER_SPOT: { x: 3.1, y: 7.9 },  // 좋은 리시브·디그가 가야 하는 곳 = 세터 토스 자리 (팀 기준 좌표). 실제 배구처럼 네트 앞 2번·3번 자리 사이 (가운데에서 조금 오른쪽)
 
@@ -61,6 +64,32 @@ function passDest(grade, rand = Math.random) {
   if (grade === '!') { const j = jitter(3); return { d: { x: 4.5 + j.x, y: 5.3 + j.y }, arc: 3.4 }; }
   if (grade === '-') { const j = jitter(5); return { d: { x: 4.5 + j.x, y: 2.8 + j.y * 0.6 }, arc: 2.6 }; }
   return { d: { x: 2 + rand() * 5, y: 10.5 + rand() * 2.5 }, arc: 2.8 }; // '/' 바로 넘어감
+}
+
+// 높이 뜨는 공 (찬스볼·바로 넘어가는 공): 정점 높이 → 공 모양(arc)·날아가는 시간(dur)·떨어지는 기울기(descent)
+//  - 공 높이 식(segAt): h = 시작 높이 × (1 - q) + arc × 4q(1 - q). 정점이 apex 가 되는 arc 를 구해요.
+//  - 빨리 넘어오는 공은 낮게 날아야 해서 네트에 걸려요. 그래서 네트 위를 LOFT_NET_CLEAR 보다 낮게 지나면
+//    그 높이를 넘도록 더 높이 띄우고, 날아가는 시간은 실제 중력(올라갔다 떨어지는 시간)으로 정해요.
+//  from, land = 화면 좌표 (from.h = 공을 맞힌 높이), apexRange = [최소, 최대] 정점 높이(m)
+function loftBall(from, land, apexRange, rand = Math.random) {
+  const R = RALLY_RULES;
+  const h0 = Math.max(0, from.h || 0);
+  const arcFor = (H) => { const k = 2 * H - h0; return (k + Math.sqrt(Math.max(0, k * k - h0 * h0))) / 4; };
+  let apex = Math.max(h0 + 0.5, apexRange[0] + rand() * (apexRange[1] - apexRange[0]));
+  let arc = arcFor(apex);
+  const dy = from.y - land.y;
+  const q = dy ? (from.y - RULES.NET_Y) / dy : -1; // 네트를 지나는 진행도
+  if (q > 0 && q < 1) {
+    const hNet = h0 * (1 - q) + arc * 4 * q * (1 - q);
+    if (hNet < R.LOFT_NET_CLEAR) {
+      arc = (R.LOFT_NET_CLEAR - h0 * (1 - q)) / (4 * q * (1 - q));
+      apex = h0 + (4 * arc - h0) ** 2 / (16 * arc);
+    }
+  }
+  const G = R.GRAVITY;
+  const dur = Math.sqrt((2 * Math.max(0, apex - h0)) / G) + Math.sqrt((2 * apex) / G);
+  const L = Math.max(0.5, dist(from, land));
+  return { dur, arc, apex, descent: (h0 + 4 * arc) / L };
 }
 
 // ---------- 타임라인 ----------
@@ -253,7 +282,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     if (g === '/') {
       const pd = passDest('/', rand);
       log(D, '공이 바로 상대 코트로 넘어갔어요');
-      incoming(A, { t0: tC, from: cp, land: flip(D, pd.d), dur: R.OVER_FLIGHT, arc: R.OVER_ARC, power: R.FREE_POWER, kind: 'over' });
+      const land = flip(D, pd.d);
+      incoming(A, { t0: tC, from: cp, land, ...loftBall(cp, land, R.OVER_APEX, rand), power: R.FREE_POWER, kind: 'over' });
       return;
     }
     attackPhase(D, plan.idx, cp, tC, g, serve);
@@ -408,7 +438,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       log(A, backFoul ? `${who(A, ai)}: 뒷줄 선수라 네트 앞에서 공격 못 하고 넘기기만` :
         liberoFoul ? `${who(A, ai)}: 리베로가 3m 라인 앞에서 손으로 올린 공이라 공격 못 하고 넘기기만` : `${who(A, ai)}: 토스가 너무 벗어나서 공격 못 하고 넘기기만`);
       const lf = { x: 1.5 + rand() * 6, y: 11 + rand() * 5 };
-      incoming(D, { t0: tHit, from: { ...hitR, h: 2.6 }, land: flip(A, lf), dur: R.FREE_FLIGHT, arc: R.FREE_ARC, power: R.FREE_POWER, kind: 'free' });
+      const from = { ...hitR, h: 2.6 }, land = flip(A, lf);
+      incoming(D, { t0: tHit, from, land, ...loftBall(from, land, R.FREE_APEX, rand), power: R.FREE_POWER, kind: 'free' });
       return;
     }
 
