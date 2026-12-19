@@ -34,6 +34,7 @@ const display = {
   // 범위별로 보여줄지: 서브 전 예측, 낙하 예상, 리시브 범위, 다이빙 범위, 수비 인지 범위, 겹친 곳, 토스 공격 자리, 공격 목표
   layers: { pre: true, post: true, rng: true, dive: true, aware: true, mc: true, toss: true, atk: true, ...load('vb_layers_v1', {}) },
   flip: load('vb_flip_v1', false), // 세트마다 코트 바꾸기 (켜면 실제처럼 우리 팀이 위·아래로 바뀌어요)
+  turn: load('vb_turn_v1', false), // 코트 뒤집어 보기 (🔄 버튼, 키보드 F): 언제든 반대쪽에서 봐요
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
 };
 const tiltOn = () => display.cam !== 'top';     // 원근(멀리 있는 게 작게) 시점인지: 비스듬히 · 3D
@@ -71,11 +72,19 @@ function nextCam() { setCam(CAM_IDS[(CAM_IDS.indexOf(display.cam) + 1) % CAM_IDS
 //  계산(js/core)은 늘 우리 팀이 아래인 좌표 그대로이고, 화면에 그릴 때만 180° 돌려요
 let flipped = false;
 function courtFlipped() {
-  if (!display.flip) return false;
-  const m = match;
-  let f = (m.setNo - 1) % 2 === 1;
-  if (m.setNo >= MATCH_RULES.MAX_SETS && Math.max(m.score.our, m.score.opp) >= 8) f = !f;
-  return f;
+  let f = false;
+  if (display.flip) {
+    const m = match;
+    f = (m.setNo - 1) % 2 === 1;
+    if (m.setNo >= MATCH_RULES.MAX_SETS && Math.max(m.score.our, m.score.opp) >= 8) f = !f;
+  }
+  return display.turn ? !f : f; // 🔄 코트 뒤집어 보기를 켜면 한 번 더 뒤집어요
+}
+// 🔄 코트 뒤집어 보기 켜기/끄기
+function toggleTurn() {
+  display.turn = !display.turn;
+  save('vb_turn_v1', display.turn);
+  resize();
 }
 
 const canvas = document.getElementById('court');

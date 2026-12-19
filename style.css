@@ -402,6 +402,7 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 #speedBox button:disabled { opacity: 0.35; cursor: default; }
 #speedBox.paused [data-speed="pause"] { background: var(--accent); color: #111; border-color: var(--accent); }
 #speedBox [data-cam] { font-size: 13px; padding: 0 6px; white-space: nowrap; }
+#speedBox [data-turn].on { background: var(--accent); color: #111; border-color: var(--accent); }
 #speedBox [data-cam] span { font-size: 11px; font-weight: 700; }
 #speedLabel { min-width: 34px; text-align: center; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
