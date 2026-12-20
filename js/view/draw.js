@@ -22,8 +22,8 @@ const VIEW = { x0: -2.2, x1: 11.2, y0: -3, y1: 21.4 };
 //  3d   = 진짜 3D (js/view/view3d.js, Three.js). 처음 고를 때 3D 파일을 불러와요. 선수는 코드로 만든 단순한 3D 모델
 //  DIST·HEIGHT = 카메라가 아래쪽 엔드라인 뒤 몇 m, 높이 몇 m 에 있는지 (코트 가운데를 봐요)
 const CAMS = {
-  top: { label: '탑뷰', VZ: 0.7 },
-  tilt: { label: '비스듬히', VZ: 1.2, DIST: 10, HEIGHT: 30 },
+  top: { label: '탑뷰', VZ: 0.85 }, // 12/20 사용자: 탑뷰 선수가 조금 작은 느낌 (0.7 → 0.85)
+  tilt: { label: '비스듬히', VZ: 1.0, DIST: 10, HEIGHT: 30 }, // 12/19 사용자: 3등신은 머리가 커서 더 커 보여 조금 줄였어요 (1.2 → 1.0)
   '3d': { label: '3D', VZ: 1.3, DIST: 10, HEIGHT: 20 },
 };
 const CAM_IDS = Object.keys(CAMS);
@@ -749,12 +749,25 @@ function actorState(e) {
   const fr = spriteFrame(pose, moveKind(velocityOf(e.team + ':' + e.i, pos), look, pos), now(), seed);
   return { pose, look, fr, sideX, lift: poseLift(pose, p) + fr.hop, kit: kitOf(e.team, p) };
 }
+// 얼굴을 화면 어느 쪽으로 돌릴지 (+1 오른쪽, -1 왼쪽): 보는 곳(랠리 중엔 공)이 화면에서 왼쪽/오른쪽 어디인지.
+//  거의 정면(바로 앞·뒤)이면 지난번 쪽을 그대로 써요 (좌우로 깜빡이지 않게). 처음엔 코트 가운데 쪽을 봐요
+const faceMem = new Map();
+function faceSide(e, pos, base) {
+  const key = e.team + ':' + e.i;
+  const dx = P(e.look.x, e.look.y).X - base.X;
+  const tol = Math.max(3, base.k * 0.5);
+  let f = faceMem.get(key);
+  if (Math.abs(dx) > tol) f = Math.sign(dx);
+  else if (f == null) f = P(RULES.COURT_W / 2, pos.y).X >= base.X ? 1 : -1;
+  faceMem.set(key, f);
+  return f;
+}
 function drawSpritePlayer(e) {
   const { pos, p } = e;
   const base = P(pos.x, pos.y);
   const vz = vzAt(base);
   const sideScreen = flipped ? -e.sideX : e.sideX; // 공이 화면에서 어느 쪽인지 (몸 던지기·옆 리시브 방향)
-  const box = blitSprite(p, e.kit, base.X, base.Y - e.lift * vz, vz, facingDir(e, pos, e.look), e.fr, sideScreen);
+  const box = blitSprite(p, e.kit, base.X, base.Y - e.lift * vz, vz, facingDir(e, pos, e.look), e.fr, sideScreen, faceSide(e, pos, base));
   spriteBoxes.push({ team: e.team, i: e.i, Y: base.Y, ...box });
 }
 // 3D 선수가 화면에서 차지하는 네모 (마우스로 고를 때)
