@@ -679,29 +679,32 @@ const ART_SETS = {
 const ART_PLAYERS = { '백채림': 'baek', '인쿠시': 'ink', '츠바키': 'tsu', '황연주': 'hwang' };
 // 자기 그림이 없는 선수는 기본 선수 그림을 써요 (사용자 12/21: 상대팀은 전부 기본 아바타 하나로)
 const ART_DEFAULT = 'avatar';
-// 옷 색을 팀 색으로 바꿔 칠하는 그림 묶음. 파란 옷 칸(파랑이 빨강·초록보다 확실히 강한 칸)만 밝기를 유지한 채 팀 색으로 바꿔요
-const ART_TINT = { avatar: { ref: 76 } }; // ref = 기본 파란 옷의 밝기 (이 밝기 → 팀 색 그대로)
+// 옷 색을 팀 색으로 바꿔 칠하는 그림 묶음. <폴더>/kit/<동작>.png = 옷 칸만 회색(밝기)으로 남긴 그림
+//  칠하는 법: 회색 옷 그림 × 팀 색(곱하기) → 원래 그림 위에 덮어요.
+//  그림 칸을 읽지 않고 겹쳐 그리기만 해서, 파일로 열거나 다른 주소에서 불러와도 막히지 않아요 (12/21)
+const ART_TINT = { avatar: true };
 const tintCache = new Map();
-function tintedArt(im, src, color, ref) {
-  const key = src + color;
-  let c = tintCache.get(key);
+function tintedArt(im, folder, key, color) {
+  const mask = artImage('img/players/' + folder + '/kit/' + key + '.png');
+  if (!mask) return im; // 옷 그림을 아직 불러오는 중이면 원래 색으로
+  const ck = folder + key + color;
+  let c = tintCache.get(ck);
   if (c) return c;
+  const w = im.naturalWidth, h = im.naturalHeight;
+  const k = document.createElement('canvas');
+  k.width = w; k.height = h;
+  let g = k.getContext('2d');
+  g.drawImage(mask, 0, 0);
+  g.globalCompositeOperation = 'multiply';
+  g.fillStyle = color; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(mask, 0, 0);
   c = document.createElement('canvas');
-  c.width = im.naturalWidth; c.height = im.naturalHeight;
-  const g = c.getContext('2d');
+  c.width = w; c.height = h;
+  g = c.getContext('2d');
   g.drawImage(im, 0, 0);
-  const data = g.getImageData(0, 0, c.width, c.height), px = data.data;
-  const [tr, tg, tb] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-  for (let i = 0; i < px.length; i += 4) {
-    const r = px[i], gg = px[i + 1], b = px[i + 2];
-    if (!px[i + 3] || b < 80 || b - Math.max(r, gg) <= 35) continue;
-    const l = (0.299 * r + 0.587 * gg + 0.114 * b) / ref;
-    // 어두운 칸은 팀 색을 어둡게, 밝은 칸은 흰색 쪽으로
-    const f = (v) => Math.round(l <= 1 ? v * l : v + (255 - v) * Math.min(1, l - 1));
-    px[i] = f(tr); px[i + 1] = f(tg); px[i + 2] = f(tb);
-  }
-  g.putImageData(data, 0, 0);
-  tintCache.set(key, c);
+  g.drawImage(k, 0, 0);
+  tintCache.set(ck, c);
   return c;
 }
 // 장면 이름(SKEL) → 그림 동작
@@ -724,14 +727,16 @@ function artImage(src) {
 }
 // 페이지를 열 때 그림을 전부 미리 불러와요 (처음 쓰는 동작에서 코드 도트가 잠깐 튀어나오지 않게)
 for (const [folder, set] of Object.entries(ART_SETS)) {
-  for (const key of Object.keys(set.man)) artImage('img/players/' + folder + '/' + key + '.png');
+  for (const key of Object.keys(set.man)) {
+    artImage('img/players/' + folder + '/' + key + '.png');
+    if (ART_TINT[folder]) artImage('img/players/' + folder + '/kit/' + key + '.png');
+  }
 }
 const artLast = new WeakMap(); // 선수마다 마지막으로 그린 그림 (새 그림이 아직 안 불러와졌으면 이걸 그대로 써요)
 function artFrame(p, d, fr, kit) {
   const folder = ART_PLAYERS[baseOf(p).name] || ART_DEFAULT;
   if (!folder) return null;
-  const tint = ART_TINT[folder] && kit ? ART_TINT[folder] : null;
-  const paint = (im, k) => (tint ? tintedArt(im, folder + '/' + k, kit.fill, tint.ref) : im);
+  const paint = (im, k) => (ART_TINT[folder] && kit ? tintedArt(im, folder, k, kit.fill) : im);
   const lastKey = baseOf(p);
   const { man, H } = ART_SETS[folder];
   const name = fr.w >= 0.5 ? fr.b : fr.a;
