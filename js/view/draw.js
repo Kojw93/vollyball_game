@@ -24,6 +24,9 @@ const VIEW = { x0: -2.2, x1: 11.2, y0: -3, y1: 21.4 };
 const CAMS = {
   top: { label: '탑뷰', VZ: 0.85 }, // 12/20 사용자: 탑뷰 선수가 조금 작은 느낌 (0.7 → 0.85)
   tilt: { label: '비스듬히', VZ: 1.0, DIST: 10, HEIGHT: 30 }, // 12/19 사용자: 3등신은 머리가 커서 더 커 보여 조금 줄였어요 (1.2 → 1.0)
+  // 12/21 사용자: TV 중계 화면처럼 가로로. 카메라가 왼쪽 사이드라인(x=0) 바깥 DIST m, 높이 HEIGHT m 에서 코트 가운데를 봐요.
+  //  네트가 화면 가운데에 세로로 서고, 우리 팀(y 9~18)이 화면 왼쪽이에요
+  tv: { label: '중계', VZ: 1.0, DIST: 8, HEIGHT: 8, side: true },
   '3d': { label: '3D', VZ: 1.3, DIST: 10, HEIGHT: 20 },
 };
 const CAM_IDS = Object.keys(CAMS);
@@ -94,19 +97,23 @@ const tilt = { F: 1, ox: 0, oy: 0 }; // 비스듬한 시점: 화면 맞추기 �
 
 // 원근 시점: 한 점(m, 돌린 뒤, hw = 높이 m) → 카메라 기준 (u, v, 거리)
 //  카메라는 (4.5, 18 + DIST) 위 HEIGHT m 에서 코트 가운데 바닥을 내려다봐요
-function camPitch(C = CAMS[display.cam]) { return Math.atan2(C.HEIGHT, 9 + C.DIST); }
+//  중계(side) 카메라는 (-DIST, 9) 위 HEIGHT m 에서 코트 가운데를 봐요 (앞 = +x, 화면 오른쪽 = 상대 코트 쪽 -y)
+function camPitch(C = CAMS[display.cam]) { return Math.atan2(C.HEIGHT, (C.side ? 4.5 : 9) + C.DIST); }
 function tiltRaw(x, y, hw = 0, C = CAMS[display.cam]) {
   const phi = camPitch(C);
   const c = Math.cos(phi), s = Math.sin(phi);
-  const rf = 18 + C.DIST - y; // 카메라에서 앞으로 떨어진 거리
+  const rf = C.side ? x + C.DIST : 18 + C.DIST - y; // 카메라에서 앞으로 떨어진 거리
+  const lat = C.side ? 9 - y : x - 4.5; // 화면 오른쪽으로 떨어진 거리
   const rz = hw - C.HEIGHT;
   const d = rf * c - rz * s;
   const up = rf * s + rz * c;
-  return { u: (x - 4.5) / d, v: -up / d, d };
+  return { u: lat / d, v: -up / d, d };
 }
 
 // ---------- 화면 크기 맞추기 ----------
 function resize() {
+  // 중계 시점은 가로로 길어서, 코트 칸만 화면 너비까지 넓혀요 (style.css body.tvcam #stage)
+  document.body.classList.toggle('tvcam', !!(tiltOn() && CAMS[display.cam].side));
   const stage = document.getElementById('stage');
   const w = stage.clientWidth, h = stage.clientHeight;
   dpr = window.devicePixelRatio || 1;
@@ -122,7 +129,7 @@ function resize() {
     for (const x of [VIEW.x0, VIEW.x1]) for (const y of [VIEW.y0 + 0.6, VIEW.y1]) {
       const r = tiltRaw(x, y);
       pts.push([r.u, r.v]);
-      if (y < 9) {
+      if (y < 9 || CAMS[display.cam].side) {
         if (real3d()) { const q = tiltRaw(x, y, 2.8 * VZ); pts.push([q.u, q.v]); }
         else pts.push([r.u, r.v - (2.8 * VZ) / r.d]);
       }
@@ -141,7 +148,12 @@ function resize() {
   if (typeof view3d !== 'undefined' && view3d.ready) view3d.resize(cw, ch, dpr, real3d());
   // 코트 위 지시 창이 네트에 맞춰 붙도록 네트 높이(%)를 알려줘요 (style.css .court-ov)
   const wrap = document.getElementById('courtWrap');
-  if (wrap) wrap.style.setProperty('--net', ((P(4.5, 9).Y / ch) * 100).toFixed(2) + '%');
+  if (wrap) {
+    wrap.style.setProperty('--net', ((P(4.5, 9).Y / ch) * 100).toFixed(2) + '%');
+    wrap.style.setProperty('--netx', ((P(4.5, 9).X / cw) * 100).toFixed(2) + '%');
+    wrap.classList.toggle('side-cam', !!(tiltOn() && CAMS[display.cam].side));
+  }
+  if (typeof placeOverlays === 'function') placeOverlays();
 }
 
 // 미터 → 화면 픽셀. h = 바닥에서의 높이(m). 코트가 바뀌어 있으면 코트 가운데를 기준으로 180° 돌려요
@@ -155,7 +167,7 @@ function P(x, y, h = 0) {
     return { X: tilt.ox + r.u * tilt.F, Y: tilt.oy + r.v * tilt.F, k: tilt.F / g.d };
   }
   const r = tiltRaw(x, y), k = tilt.F / r.d;
-  return { X: tilt.ox + r.u * tilt.F, Y: tilt.oy + r.v * tilt.F - h * k * CAMS.tilt.VZ, k };
+  return { X: tilt.ox + r.u * tilt.F, Y: tilt.oy + r.v * tilt.F - h * k * CAMS[display.cam].VZ, k };
 }
 // 높이 1m 가 화면에서 몇 픽셀인지 (선수 키·점프)
 const vzAt = (pt) => pt.k * CAMS[display.cam].VZ;
@@ -188,7 +200,8 @@ function toCourt(clientX, clientY) {
     const u = (X - tilt.ox) / tilt.F, v = (Y - tilt.oy) / tilt.F;
     const rf = (C.HEIGHT * (c - v * s)) / (s + v * c);
     const d = rf * c + C.HEIGHT * s;
-    x = 4.5 + u * d; y = 18 + C.DIST - rf;
+    if (C.side) { x = rf - C.DIST; y = 9 - u * d; }
+    else { x = 4.5 + u * d; y = 18 + C.DIST - rf; }
   }
   return flipped ? { x: 9 - x, y: 18 - y } : { x, y };
 }
@@ -297,10 +310,17 @@ function draw() {
     if (!tiltOn()) drawNet(); // 탑뷰: 네트는 바닥에 그린 띠라서 선수보다 먼저
     // 선수 세우기: 화면에서 먼 쪽(위)부터. 비스듬한 시점은 네트도 같이 순서대로
     const order = people.map((e) => ({ e, Y: P(e.pos.x, e.pos.y).Y }));
-    if (tiltOn()) order.push({ net: true, Y: P(4.5, RULES.NET_Y).Y });
+    if (tiltOn() && CAMS[display.cam].side) {
+      // 중계 시점: 네트가 앞뒤로 길게 서 있어서, 1m 씩 잘라 선수들 사이 깊이 순서대로 그려요
+      const xs = flipped ? [9.9, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, -0.9] : [-0.9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9.9];
+      for (let k = 0; k + 1 < xs.length; k++) {
+        const a = Math.min(xs[k], xs[k + 1]), b = Math.max(xs[k], xs[k + 1]);
+        order.push({ net: [a, b], Y: P((a + b) / 2, RULES.NET_Y).Y - 0.01 });
+      }
+    } else if (tiltOn()) order.push({ net: true, Y: P(4.5, RULES.NET_Y).Y });
     order.sort((a, b) => a.Y - b.Y);
     for (const o of order) {
-      if (o.net) drawNet();
+      if (o.net) drawNet(o.net === true ? null : o.net);
       else { drawSpritePlayer(o.e); drawName(o.e.pos, o.e.p); } // 이름은 그 선수 바로 다음에: 앞(아래)에 선 선수가 뒤 선수 이름을 덮어요
     }
   }
@@ -579,8 +599,8 @@ function circle(x, y, r, fill) {
   fill ? ctx.fill() : ctx.stroke();
 }
 
-function drawNet() {
-  if (tiltOn()) { drawNetTilt(); return; }
+function drawNet(part = null) {
+  if (tiltOn()) { drawNetTilt(part); return; }
   const NY = RULES.NET_Y;
   const a = P(-0.5, NY), b = P(9.5, NY);
   const y = a.Y, h = scale * 0.35;
@@ -603,29 +623,37 @@ function drawNet() {
 }
 
 // 비스듬한 시점의 네트: 바닥에서 세워진 그물 (여자부 네트 높이 2.24m)
-function drawNetTilt() {
+//  part = [x0, x1]: 그 구간만 그려요 (중계 시점에서 선수와 깊이 순서를 맞출 때)
+function drawNetTilt(part = null) {
   const NY = RULES.NET_Y, TOP = 2.24, BOT = 1.24;
+  const [X0, X1] = part || [-0.9, 9.9];
+  const L = Math.max(-0.5, X0), R = Math.min(9.5, X1); // 그물 부분
   const seg2 = (a, b) => { ctx.beginPath(); ctx.moveTo(a.X, a.Y); ctx.lineTo(b.X, b.Y); ctx.stroke(); };
   // 기둥
   ctx.strokeStyle = '#d9dde3';
-  for (const px of [-0.9, 9.9]) { const g = P(px, NY); ctx.lineWidth = Math.max(2, g.k * 0.12); seg2(g, P(px, NY, 2.55)); }
+  for (const px of [-0.9, 9.9]) {
+    if (px < X0 - 1e-6 || px > X1 + 1e-6) continue;
+    const g = P(px, NY); ctx.lineWidth = Math.max(2, g.k * 0.12); seg2(g, P(px, NY, 2.55));
+  }
+  if (R <= L) return;
   // 그물
-  const q = [P(-0.5, NY, TOP), P(9.5, NY, TOP), P(9.5, NY, BOT), P(-0.5, NY, BOT)];
+  const q = [P(L, NY, TOP), P(R, NY, TOP), P(R, NY, BOT), P(L, NY, BOT)];
   ctx.fillStyle = 'rgba(15,18,24,0.3)';
   ctx.beginPath(); q.forEach((c, i) => (i ? ctx.lineTo(c.X, c.Y) : ctx.moveTo(c.X, c.Y))); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.35)';
   ctx.lineWidth = 1;
-  for (let x = -0.5; x <= 9.5 + 1e-6; x += 0.25) seg2(P(x, NY, BOT), P(x, NY, TOP));
-  for (let h = BOT; h <= TOP + 1e-6; h += 0.25) seg2(P(-0.5, NY, h), P(9.5, NY, h));
+  for (let x = -0.5; x <= 9.5 + 1e-6; x += 0.25) if (x >= L - 1e-6 && x <= R + 1e-6) seg2(P(x, NY, BOT), P(x, NY, TOP));
+  for (let h = BOT; h <= TOP + 1e-6; h += 0.25) seg2(P(L, NY, h), P(R, NY, h));
   // 위·아래 띠
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = Math.max(2, scale * 0.08);
-  seg2(P(-0.5, NY, TOP), P(9.5, NY, TOP));
+  seg2(P(L, NY, TOP), P(R, NY, TOP));
   ctx.lineWidth = Math.max(1, scale * 0.04);
-  seg2(P(-0.5, NY, BOT), P(9.5, NY, BOT));
+  seg2(P(L, NY, BOT), P(R, NY, BOT));
   // 안테나 (빨강·흰색 줄무늬, 사이드라인 위)
   ctx.lineWidth = Math.max(2, scale * 0.06);
   for (const ax of [0, 9]) {
+    if (ax < X0 - 1e-6 || ax > X1 + 1e-6) continue;
     for (let k = 0; k < 8; k++) {
       ctx.strokeStyle = k % 2 ? '#ffffff' : '#e8413c';
       seg2(P(ax, NY, TOP - 0.2 + k * 0.1), P(ax, NY, TOP - 0.1 + k * 0.1));
