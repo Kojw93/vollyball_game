@@ -730,7 +730,7 @@ function artImage(src) {
 for (const [folder, set] of Object.entries(ART_SETS)) {
   for (const key of Object.keys(set.man)) {
     artImage('img/players/' + folder + '/' + key + '.png');
-    if (ART_TINT[folder]) artImage('img/players/' + folder + '/kit/' + key + '.png');
+    artImage('img/players/' + folder + '/kit/' + key + '.png'); // 옷 칸 그림 (팀 색 칠하기·등번호)
   }
 }
 const artLast = new WeakMap(); // 선수마다 마지막으로 그린 그림 (새 그림이 아직 안 불러와졌으면 이걸 그대로 써요)
@@ -763,35 +763,70 @@ function artFrame(p, d, fr, kit) {
   let key = dir + '_' + act;
   for (let n = 0; n < 3 && !man[key]; n++) { act = ART_FALLBACK[act] || 'ready'; key = dir + '_' + act; }
   const im = man[key] && artImage('img/players/' + folder + '/' + key + '.png');
-  if (im) { const f = { im: paint(im, key), H, key, ...man[key] }; artLast.set(lastKey, f); return f; }
+  if (im) { const f = { im: paint(im, key), H, key, folder, ...man[key] }; artLast.set(lastKey, f); return f; }
   // 아직 불러오는 중: 마지막 그림 → 같은 방향 준비 자세 → 그래도 없으면 코드 도트
   const ready = artImage('img/players/' + folder + '/' + dir + '_ready.png');
-  return artLast.get(lastKey) || (ready ? { im: paint(ready, dir + '_ready'), H, key: dir + '_ready', ...man[dir + '_ready'] } : null);
+  return artLast.get(lastKey) || (ready ? { im: paint(ready, dir + '_ready'), H, key: dir + '_ready', folder, ...man[dir + '_ready'] } : null);
 }
 
 // 유니폼 등번호 (12/21 사용자: 그림만으로는 선수 구분이 어려워서, 실제 중계처럼 번호를 보여줘요)
-//  번호 자리 jx, jy = 그림마다 유니폼(주황·파란 옷 칸) 한가운데 (ART_SETS 에 미리 계산해 둠). 등 번호는 크게, 옆모습은 작게
-const NUM_SIZE = { front: 0.14, back: 0.19, side: 0.12, q: 0.13 };
-function drawJerseyNum(p, kit, art, d, X, Y, k, flipX, sy) {
-  const num = p && p.num;
-  if (num == null || art.jx == null) return;
-  const dir = art.key ? art.key.split('_')[0] : d;
-  const size = Math.max(6, art.h * k * (NUM_SIZE[dir] || 0.12));
-  const x = X + (art.jx - art.ax) * k * (flipX ? -1 : 1) / Math.sqrt(sy);
-  const y = Y - (art.h - art.jy) * k * sy;
-  ctx.save();
-  ctx.font = `bold ${size}px sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(1.5, size * 0.22);
-  ctx.strokeStyle = inkDark(kit.text) ? 'rgba(255,255,255,0.85)' : 'rgba(10,14,22,0.85)';
-  ctx.strokeText(String(num), x, y);
-  ctx.fillStyle = kit.text;
-  ctx.fillText(String(num), x, y);
-  ctx.restore();
+//  글자를 위에 따로 쓰면 떠 보여서(사용자 12/21), 번호를 그림 칸(도트)으로 그림 안 유니폼에 찍어요.
+//  - 자리: jx, jy = 그림마다 유니폼 한가운데 (ART_SETS 에 미리 계산)
+//  - <폴더>/kit/<동작>.png = 유니폼 칸만 남긴 회색(밝기) 그림. 번호를 유니폼 안으로 자르고, 옷 주름 음영을 곱해요
+//  - 옆모습은 가로로 좁게(비스듬히 보이니까), 등 번호는 크게
+const NUM_DOTS = { // 3×5 도트 숫자
+  0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001',
+  5: '111100111001111', 6: '111100111101111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001111',
+};
+const NUM_SIZE = { front: 0.10, back: 0.14, side: 0.09, q: 0.09 }; // 번호 높이 / 그림 높이
+const numCache = new WeakMap(); // 그림(팀 색 칠한 그림 포함)마다 → 번호·색·뒤집기별 완성 그림
+function numberedArt(art, folder, num, color, flipX) {
+  const mask = artImage('img/players/' + folder + '/kit/' + art.key + '.png');
+  if (!mask || art.jx == null) return art.im;
+  let byIm = numCache.get(art.im);
+  if (!byIm) { byIm = new Map(); numCache.set(art.im, byIm); }
+  const ck = num + color + (flipX ? 'm' : '');
+  let c = byIm.get(ck);
+  if (c) return c;
+  const w = art.im.width, h = art.im.height;
+  const dir = art.key.split('_')[0];
+  const px = Math.max(1, Math.round((art.h * (NUM_SIZE[dir] || 0.1)) / 5)); // 숫자 한 칸 = 그림 몇 칸
+  const sx = dir === 'side' || dir === 'q' ? Math.max(1, Math.round(px * 0.7)) : px; // 가로 칸 크기
+  const str = String(num);
+  const tw = str.length * 3 * sx + (str.length - 1) * sx, th = 5 * px;
+  const x0 = Math.round(art.jx - tw / 2), y0 = Math.round(art.jy - th / 2);
+  const mk = () => { const k = document.createElement('canvas'); k.width = w; k.height = h; return [k, k.getContext('2d')]; };
+  // 1) 번호 도트 (테두리 1칸 + 글자). 그림을 좌우로 뒤집어 그릴 때는 글자가 바로 보이게 미리 뒤집어 둬요
+  const [L, l] = mk();
+  if (flipX) { l.translate(w, 0); l.scale(-1, 1); }
+  const lx = flipX ? w - x0 - tw : x0;
+  const cells = (fn) => [...str].forEach((d, i) => {
+    const bits = NUM_DOTS[d] || '';
+    for (let k = 0; k < 15; k++) if (bits[k] === '1') fn(lx + i * 4 * sx + (k % 3) * sx, y0 + Math.floor(k / 3) * px);
+  });
+  l.fillStyle = 'rgba(20,20,30,0.55)';
+  cells((x, y) => l.fillRect(x - 1, y - 1, sx + 2, px + 2));
+  l.fillStyle = color;
+  cells((x, y) => l.fillRect(x, y, sx, px));
+  l.setTransform(1, 0, 0, 1, 0, 0);
+  // 2) 유니폼 안으로 자르기
+  l.globalCompositeOperation = 'destination-in';
+  l.drawImage(mask, 0, 0);
+  // 3) 옷 주름 음영 곱하기 (번호 칸만)
+  const [M, m] = mk();
+  m.drawImage(L, 0, 0);
+  m.globalCompositeOperation = 'multiply';
+  m.drawImage(mask, 0, 0);
+  m.globalCompositeOperation = 'destination-in';
+  m.drawImage(L, 0, 0);
+  // 4) 그림 + 번호
+  c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.drawImage(art.im, 0, 0);
+  g.drawImage(M, 0, 0);
+  byIm.set(ck, c);
+  return c;
 }
-const inkDark = (c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return 0.299 * r + 0.587 * g + 0.114 * b < 128; };
 
 // 코트 위에 선수 한 명 붙이기
 //  X, Y = 발 위치(화면 픽셀), pxPerM = 키 방향으로 1미터가 몇 픽셀인지, dir = 'front'|'back'|'left'|'right',
@@ -803,7 +838,11 @@ function blitSprite(p, kit, X, Y, pxPerM, dir, fr, sideScreen = 1, faceScreen = 
   // 옆 리시브 그림은 선수의 왼쪽으로 팔을 뻗어요: 앞모습이면 화면 오른쪽, 뒷모습이면 화면 왼쪽
   const mirror = fr.reach ? (d === 'front' ? sideScreen < 0 : d === 'back' ? sideScreen > 0 : false) : false;
   const art = artFrame(p, d, fr, kit);
-  const s = art ? { canvas: art.im, H: art.H, ax: art.ax, ay: art.h } : spriteImage(p, kit, d, fr, mirror);
+  const flipX = art ? (d === 'side' ? dir === 'left' : faceScreen < 0) : dir === 'left';
+  const num = p && p.num;
+  const s = art
+    ? { canvas: num != null ? numberedArt(art, art.folder, num, kit.text, flipX) : art.im, H: art.H, ax: art.ax, ay: art.h }
+    : spriteImage(p, kit, d, fr, mirror);
   const heightM = (p.height || 180) / 100;
   const k = (heightM * pxPerM) / s.H; // 작은 그림 1픽셀 → 화면 픽셀
   const rot = (fr.rot || 0) * (sideScreen < 0 ? -1 : 1);
@@ -819,12 +858,10 @@ function blitSprite(p, kit, X, Y, pxPerM, dir, fr, sideScreen = 1, faceScreen = 
     ctx.rotate(rot);
     ctx.translate(0, pivot);
   }
-  const flipX = art ? (d === 'side' ? dir === 'left' : faceScreen < 0) : dir === 'left';
   if (flipX) ctx.scale(-1, 1);
   if (fr.sy && fr.sy !== 1) ctx.scale(1 / Math.sqrt(fr.sy), fr.sy); // 통통 튀기 (발바닥 기준으로 늘었다 줄었다)
   ctx.drawImage(s.canvas, -s.ax * k, -s.ay * k, s.canvas.width * k, s.canvas.height * k);
   ctx.restore();
-  if (art && !rot) drawJerseyNum(p, kit, art, d, X, Y, k, flipX, fr.sy || 1);
   const w = s.H * 0.32 * k, h = s.H * 1.05 * k;
   return { x0: X - w, x1: X + w, y0: Y - h, y1: Y + 2 };
 }
