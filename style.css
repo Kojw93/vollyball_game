@@ -420,6 +420,12 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 }
 .court-ov.ov-bottom { top: calc(var(--net, 49.2%) + 6px); max-height: calc(100% - var(--net, 49.2%) - 8px); }
 .court-ov.ov-top { bottom: calc(100% - var(--net, 49.2%) + 6px); max-height: calc(var(--net, 49.2%) - 52px); } /* 오른쪽 위 속도 버튼을 안 가리게. --net = 네트 높이 (js/view/draw.js resize, 시점마다 달라요) */
+/* 중계 시점: 코트 칸만 페이지 너비(520px)를 넘어 화면 너비까지 (최대 1280px) */
+body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50% - min(50vw - 8px, 640px)); height: min(80vh, calc(min(100vw - 16px, 1280px) * 0.3)); }
+/* 중계 시점(가로): 네트 왼쪽·오른쪽에 붙어서 자기 코트 쪽으로 커져요 (--netx = 네트 가로 위치) */
+.side-cam .court-ov { top: 44px; bottom: auto; transform: none; max-height: calc(100% - 52px); width: min(calc(var(--netx, 50%) - 10px), 420px); }
+.side-cam .court-ov.ov-left { left: auto; right: calc(100% - var(--netx, 50%) + 6px); }
+.side-cam .court-ov.ov-right { left: calc(var(--netx, 50%) + 6px); }
 #serveOverlay { border-color: rgba(127,184,255,0.7); }
 #recvOverlay { border-color: rgba(255,122,122,0.7); }
 .court-ov .coach-path { margin: 0 0 5px; }
