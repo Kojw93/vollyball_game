@@ -44,10 +44,12 @@ const tiltOn = () => display.cam !== 'top';     // 원근(멀리 있는 게 작�
 const real3d = () => display.cam === '3d';      // 높이도 진짜 3D 로 계산하는지
 const is3d = () => real3d() && typeof view3d !== 'undefined' && view3d.ready; // 3D 그림이 준비됐는지
 // 시점 바꾸기 (코트 오른쪽 위 🎥 버튼, 키보드 V)
+//  가로 화면(폰 가로 · PC, js/view/layout.js)과 세로 화면은 시점을 따로 기억해요 (가로는 처음에 중계 시점)
+let landMode = false;
 function setCam(id) {
   if (!CAMS[id]) return;
   display.cam = id;
-  save('vb_cam_v1', id);
+  save(landMode ? 'vb_cam_land_v1' : 'vb_cam_v1', id);
   if (id === '3d') load3d();
   resize();
 }
@@ -110,8 +112,35 @@ function tiltRaw(x, y, hw = 0, C = CAMS[display.cam]) {
   return { u: lat / d, v: -up / d, d };
 }
 
+// 보이는 영역의 네 모서리 + 먼 쪽 선수 머리 높이까지 들어가게 맞춘 화면 범위 (카메라 좌표)
+function viewBox(C = CAMS[display.cam]) {
+  const VZ = C.VZ;
+  const pts = [];
+  for (const x of [VIEW.x0, VIEW.x1]) for (const y of [VIEW.y0 + 0.6, VIEW.y1]) {
+    const r = tiltRaw(x, y, 0, C);
+    pts.push([r.u, r.v]);
+    if (y < 9 || C.side) {
+      if (C === CAMS['3d'] && real3d()) { const q = tiltRaw(x, y, 2.8 * VZ, C); pts.push([q.u, q.v]); }
+      else pts.push([r.u, r.v - (2.8 * VZ) / r.d]);
+    }
+  }
+  return {
+    u0: Math.min(...pts.map((q) => q[0])), u1: Math.max(...pts.map((q) => q[0])),
+    v0: Math.min(...pts.map((q) => q[1])), v1: Math.max(...pts.map((q) => q[1])),
+  };
+}
+const TV_HEIGHT = CAMS.tv.HEIGHT;
+function fitSideHeight(C, aspect) {
+  for (let H = TV_HEIGHT; H < 14; H += 0.5) {
+    const b = viewBox({ ...C, HEIGHT: H });
+    if ((b.u1 - b.u0) / (b.v1 - b.v0) <= aspect) return H;
+  }
+  return 14;
+}
+
 // ---------- 화면 크기 맞추기 ----------
 function resize() {
+  if (typeof applyLayout === 'function') applyLayout(); // 가로 화면 배치인지 먼저 정해요 (js/view/layout.js)
   // 중계 시점은 가로로 길어서, 코트 칸만 화면 너비까지 넓혀요 (style.css body.tvcam #stage)
   document.body.classList.toggle('tvcam', !!(tiltOn() && CAMS[display.cam].side));
   const stage = document.getElementById('stage');
@@ -123,22 +152,19 @@ function resize() {
     scale = Math.min(w / vw, h / vh);
     cw = vw * scale; ch = vh * scale;
   } else {
-    // 보이는 영역의 네 모서리 + 먼 쪽 선수 머리 높이까지 들어가게 맞춰요
-    const VZ = CAMS[display.cam].VZ;
-    const pts = [];
-    for (const x of [VIEW.x0, VIEW.x1]) for (const y of [VIEW.y0 + 0.6, VIEW.y1]) {
-      const r = tiltRaw(x, y);
-      pts.push([r.u, r.v]);
-      if (y < 9 || CAMS[display.cam].side) {
-        if (real3d()) { const q = tiltRaw(x, y, 2.8 * VZ); pts.push([q.u, q.v]); }
-        else pts.push([r.u, r.v - (2.8 * VZ) / r.d]);
-      }
-    }
-    const u0 = Math.min(...pts.map((q) => q[0])), u1 = Math.max(...pts.map((q) => q[0]));
-    const v0 = Math.min(...pts.map((q) => q[1])), v1 = Math.max(...pts.map((q) => q[1]));
+    // 가로 화면 전체를 쓰는 중계 시점: 화면 비율에 맞춰 카메라 높이를 8~14m 사이에서 골라요
+    //  (화면이 덜 길쭉할수록 높이 올려서 코트가 위아래로 더 보이게. 세로 화면에서는 늘 8m)
+    const C = CAMS[display.cam];
+    if (C.side) C.HEIGHT = landMode ? fitSideHeight(C, w / h) : TV_HEIGHT;
+    const { u0, u1, v0, v1 } = viewBox();
     tilt.F = Math.min(w / (u1 - u0), h / (v1 - v0));
     tilt.ox = -u0 * tilt.F; tilt.oy = -v0 * tilt.F;
     cw = (u1 - u0) * tilt.F; ch = (v1 - v0) * tilt.F;
+    // 가로 화면 배치에서는 캔버스를 화면 전체 크기로 두고 코트를 가운데에 (남는 곳도 바닥색으로 채워져요)
+    if (landMode && !real3d()) {
+      tilt.ox += (w - cw) / 2; tilt.oy += (h - ch) / 2;
+      cw = w; ch = h;
+    }
     scale = tilt.F / tiltRaw(4.5, 9).d;
   }
   canvas.style.width = cw + 'px';

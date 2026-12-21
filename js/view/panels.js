@@ -47,6 +47,12 @@ function renderResult() {
     endY = tl.lastBall ? tl.lastBall.to.y : 9;
   }
   add(head, headColor, true);
+  // 접힌 상자(처음 보이는 것): 누가 점수를 땄는지 + 점수 (+ 세트·경기 끝). 누르면 아래 세부 내용이 펼쳐져요
+  const pt = s.point;
+  if (pt && !pt.replay) add(`📋 ${TEAM_NAME.our} ${match.score.our} : ${match.score.opp} ${TEAM_NAME.opp}`, '#ffd23f', true);
+  if (pt && pt.matchOver) add(`🏆 경기 끝! ${TEAM_NAME[pt.matchOver]} 세트 ${setLine()} 승리`, pt.matchOver === 'our' ? '#7fb8ff' : '#ff7a7a', true);
+  else if (pt && pt.over) add(`🏁 ${match.setNo}세트 끝! ${TEAM_NAME[pt.over]} 승리 (세트 ${match.sets.our}:${match.sets.opp})`, pt.over === 'our' ? '#7fb8ff' : '#ff7a7a', true);
+  const nHead = lines.length;
   pointLines(add);
 
   // 2) 서브와 첫 리시브 (다른 줄과 같은 글자 크기)
@@ -73,29 +79,35 @@ function renderResult() {
   }
   if (s.levelUp) add(`🎉 ${svName} LV${s.levelUp} 달성! 스킬 포인트 +1`, '#ffd23f');
 
-  resultEl.innerHTML = lines.map((l) =>
+  const html = (ls) => ls.map((l) =>
     `<p style="color:${l.color}${l.bold ? ';font-weight:700' : ''}">${escapeHtml(l.text)}</p>`).join('');
+  resultEl.innerHTML = `<div class="rs-head">${html(lines.slice(0, nHead))}</div>` +
+    `<div class="rs-more">${html(lines.slice(nHead))}</div>` +
+    '<p class="rs-toggle"><span class="rs-open">▸ 눌러서 자세히 보기</span><span class="rs-close">▴ 접기</span></p>';
+  resultEl.classList.remove('open');
   resultEl.style.borderColor = headColor;
   // 공이 죽은 곳을 가리지 않게: 우리 코트에서 끝나면 위쪽, 상대 코트에서 끝나면 아래쪽에
-  resultEl.className = endY >= RULES.NET_Y ? 'top' : 'bottom';
+  resultEl.classList.toggle('top', endY >= RULES.NET_Y);
+  resultEl.classList.toggle('bottom', endY < RULES.NET_Y);
   resultEl.hidden = false;
   resultEl.scrollTop = 0;
 }
+// 결과 상자를 누르면 세부 내용(서브·리시브·랠리 기록)을 펼치거나 접어요
+resultEl.addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  resultEl.classList.toggle('open');
+  resultEl.scrollTop = 0;
+});
 
 // 점수 · 사이드아웃 · 로테이션 · 세트 끝 (결과 상자 맨 위)
 function pointLines(add) {
   const pt = game.shot.point;
   if (!pt) return;
-  const sc = match.score;
   if (pt.replay) { add('랠리가 중단돼서 점수 없이 다시 서브해요', '#cfd6e0', true); return; }
   const team = pt.winner;
   const nextSv = team === 'our' ? game.our[match.rot.our[0]] : game.opp[match.rot.opp[0]];
-  add(`📋 점수 🔵 ${sc.our} : ${sc.opp} 🔴`, '#ffd23f', true);
-  if (pt.matchOver) {
-    add(`🏆 경기 끝! ${TEAM_NAME[pt.matchOver]} 세트 ${setLine()} 승리`, pt.matchOver === 'our' ? '#7fb8ff' : '#ff7a7a', true);
-  } else if (pt.over) {
-    add(`🏁 ${match.setNo}세트 끝! ${TEAM_NAME[pt.over]} 승리 (세트 ${match.sets.our}:${match.sets.opp})`, pt.over === 'our' ? '#7fb8ff' : '#ff7a7a', true);
-  } else if (pt.sideOut) {
+  if (pt.matchOver || pt.over) return; // 세트·경기 끝은 접힌 상자 맨 위에 있어요 (renderResult)
+  if (pt.sideOut) {
     add(`🔄 사이드아웃! ${TEAM_NAME[team]} 서브권 가져옴, 한 칸 로테이션 → 새 서버 ${nextSv.num}번 ${nextSv.name}`, '#eef3fa');
   } else {
     add(`🏐 ${TEAM_NAME[team]} 서브권 유지 → ${nextSv.num}번 ${nextSv.name} 한 번 더 서브`, '#eef3fa');
@@ -104,6 +116,9 @@ function pointLines(add) {
 
 // ---------- 점수판 ----------
 const scoreEl = document.getElementById('scoreBoard');
+// 점수판을 누르면 자세한 내용(리그·서버·지난 세트)을 펼치거나 접어요
+let scoreOpen = false;
+scoreEl.addEventListener('click', () => { scoreOpen = !scoreOpen; scoreEl.classList.toggle('open', scoreOpen); });
 // 이긴 팀 기준 세트 점수 (예: 3:1)
 const setLine = () => {
   const s = match.sets, w = match.matchOver || (s.our >= s.opp ? 'our' : 'opp');
@@ -138,15 +153,20 @@ function renderScore() {
       (s.our >= setTarget() - 1 && s.our === s.opp ? ' · <b class="sb-sp">듀스</b>' : '');
   }
   const past = m.history.map((h, i) => `<span class="${h.our > h.opp ? 'w-our' : 'w-opp'}">${i + 1}세트 ${h.our}:${h.opp}</span>`).join('');
+  // TV 중계 점수판처럼: 팀마다 한 줄 (팀 색 · 이름 · 딴 세트 · 점수 · 서브권). 누르면 아래에 자세한 내용이 열려요
+  const row = (t) => `<div class="sb-line ${t}"><i class="team-dot ${t}"></i><span class="sb-name">${escapeHtml(TEAM_NAME[t])}</span>` +
+    `<b class="sb-setw">${m.sets[t]}</b><b class="sb-pts">${s[t]}</b><span class="sb-sv">${serveBall(t)}</span></div>`;
+  const sp = !m.over && !m.matchOver ? setPointTeam() : null;
+  const tag = m.matchOver ? '🏆 경기 끝' : m.over ? `🏁 ${m.setNo}세트 끝` :
+    `${m.setNo}세트${m.setNo >= MATCH_RULES.MAX_SETS ? ' (15점)' : ''}` +
+    (sp ? ` · <b class="sb-sp">${isMatchPoint(sp) ? '매치' : '세트'} 포인트</b>` : '') +
+    (!sp && s.our >= setTarget() - 1 && s.our === s.opp ? ' · <b class="sb-sp">듀스</b>' : '');
   scoreEl.innerHTML = `
-    <div class="sb-row">
-      <div class="sb-team our"><span class="sb-name"><i class="team-dot our"></i> ${escapeHtml(TEAM_NAME.our)}</span>${serveBall('our')}<b class="sb-pts">${s.our}</b></div>
-      <div class="sb-mid"><b>${m.setNo}세트</b>${m.setNo >= MATCH_RULES.MAX_SETS ? ' (15점)' : ''}<br>세트 ${m.sets.our}:${m.sets.opp}</div>
-      <div class="sb-team opp"><b class="sb-pts">${s.opp}</b>${serveBall('opp')}<span class="sb-name">${escapeHtml(TEAM_NAME.opp)} <i class="team-dot opp"></i></span></div>
-    </div>
-    ${leagueLine()}<p class="sb-info">${info}</p>
-    ${past ? `<p class="sb-sets">${past}</p>` : ''}`;
-  scoreEl.className = m.over ? 'over-' + m.over : '';
+    <div class="sb-top"><div class="sb-bug">${row('our')}${row('opp')}</div>
+      <div class="sb-tag">${tag}<span class="sb-arrow"></span></div></div>
+    <div class="sb-more">${leagueLine()}<p class="sb-info">${info}</p>
+    ${past ? `<p class="sb-sets">${past}</p>` : ''}</div>`;
+  scoreEl.className = (m.over ? 'over-' + m.over : '') + (scoreOpen ? ' open' : '');
   applyTeamColors();
   if (typeof renderGate === 'function') renderGate(); // 리그에서 할 경기가 없으면 코트 대신 안내 (js/view/home.js)
 }
@@ -568,6 +588,8 @@ function renderSquad() {
   if (alertEl) alertEl.innerHTML = must ? libBox : '';
   const badge = document.querySelector('#tabs [data-tab="squad"] .badge');
   if (badge) badge.hidden = !must;
+  const mb = document.querySelector('#menuBtn .badge'); // 메뉴가 닫혀 있어도 알 수 있게 ☰ 버튼에도 빨간 점
+  if (mb) mb.hidden = !must;
   squadEl.innerHTML = `
     <div class="sq-head"><b>🔵 ${escapeHtml(TEAM_NAME.our)}</b> 교체 ${sq.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.our}/${SQUAD_RULES.TIMEOUTS_PER_SET}
       <button class="small" data-to="1" ${can && !toErr ? '' : 'disabled'} title="${escapeHtml(toErr)}">⏸ 작전타임</button></div>

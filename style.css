@@ -182,7 +182,6 @@ td.reach { font-size: 11px; color: var(--muted); white-space: nowrap; }
 
 /* 감독 모드 */
 [hidden] { display: none !important; }
-header { flex-wrap: wrap; }
 .head-picks { display: flex; gap: 10px; }
 #coachPanel { margin-bottom: 0; }
 .coach-path { margin: 0 0 6px; font-size: 12px; color: var(--accent); }
@@ -280,23 +279,40 @@ tr.on-court td { background: rgba(127,184,255,0.06); }
 small.cap { color: #ffd23f; font-weight: 700; }
 small.inj { color: #ff7a7a; }
 
-/* ---------- 메뉴(탭) ---------- */
+/* ---------- 메뉴(탭): ☰ 를 누르면 왼쪽에서 열리는 서랍 (js/view/layout.js) ---------- */
 #tabs {
-  position: sticky; top: 0; z-index: 5;
-  display: flex; max-width: 520px; margin: 0 auto 8px; padding: 0 8px;
-  background: var(--bg); border-bottom: 1px solid #2d4262;
+  position: fixed; top: 0; left: 0; bottom: 0; z-index: 30;
+  width: min(250px, 80vw); margin: 0; padding: 10px 8px;
+  display: flex; flex-direction: column; gap: 2px; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--panel); border-right: 1px solid #2d4262; box-shadow: 4px 0 18px rgba(0,0,0,0.5);
+  transform: translateX(-105%); transition: transform 0.2s ease-out; visibility: hidden;
 }
+body.menu-open #tabs { transform: none; visibility: visible; }
+#menuShade { position: fixed; inset: 0; z-index: 29; background: rgba(0,0,0,0.45); }
+.drawer-head { margin: 4px 12px 8px; font-size: 12px; color: var(--muted); }
 #tabs button {
-  position: relative; flex: 1; min-width: 0;
-  display: flex; flex-direction: column; align-items: center; gap: 1px;
-  padding: 6px 2px 7px; font: inherit; font-size: 16px; line-height: 1.1;
-  background: none; border: none; border-bottom: 3px solid transparent; color: var(--muted); cursor: pointer;
+  position: relative; flex: none;
+  display: flex; flex-direction: row; align-items: center; gap: 10px;
+  padding: 10px 12px; font: inherit; font-size: 18px; line-height: 1.1; text-align: left;
+  background: none; border: none; border-left: 3px solid transparent; border-radius: 8px; color: var(--muted); cursor: pointer;
 }
-#tabs button span { font-size: 11px; white-space: nowrap; }
-#tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
-#tabs .badge { position: absolute; top: 4px; right: 22%; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+#tabs button span { font-size: 15px; white-space: nowrap; }
+#tabs button.on { color: var(--text); border-left-color: var(--accent); background: rgba(255,255,255,0.06); }
+#tabs .badge { position: absolute; top: 50%; right: 12px; transform: translateY(-50%); width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+#tabs .head-picks { flex-direction: column; gap: 8px; margin-top: auto; padding: 12px 12px 4px; border-top: 1px solid #2d4262; }
+#tabs .head-picks label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* 맨 위 줄: ☰ 메뉴 · ← 뒤로 · 제목 */
+header { position: sticky; top: 0; z-index: 5; background: var(--bg); justify-content: flex-start; gap: 8px; padding: 8px 12px; }
+header h1 { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hd-btn {
+  position: relative; flex: none; width: 40px; height: 36px; padding: 0;
+  font: inherit; font-size: 20px; line-height: 1; border-radius: 8px;
+  border: 1px solid #2d4262; background: var(--panel); color: var(--text); cursor: pointer;
+}
+#backBtn.hd-btn { font-size: 17px; width: 36px; }
+.hd-btn .badge { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
 /* 표가 넓은 메뉴(선수단·능력치)는 PC에서 넓게 */
-body.wide header, body.wide #tabs, body.wide main { max-width: 960px; }
+body.wide header, body.wide main { max-width: 960px; }
 /* 선수별 기록 */
 .rec-pick { display: flex; gap: 6px; margin: 4px 0 10px; }
 .rec-pick button.on { color: #1b1300; background: var(--accent); border-color: var(--accent); }
@@ -364,7 +380,6 @@ button.small.danger { color: var(--bad); border-color: var(--bad); }
 button.small.go { color: #1b1300; background: var(--accent); border-color: var(--accent); font-weight: 700; }
 .slot-card.off { opacity: 0.5; }
 body:not([data-mode="practice"]) .practice-only { display: none; }
-#tabs .back-tab { flex: 0 0 auto; padding: 6px 10px 7px; margin-right: 4px; border-right: 1px solid #2d4262; color: var(--text); }
 
 /* 선수 능력 카드: 마우스를 올리거나 폰에서 꾹 누르면 (js/view/hover.js) */
 #court { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
@@ -426,6 +441,7 @@ body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50
 .side-cam .court-ov { top: 44px; bottom: auto; transform: none; max-height: calc(100% - 52px); width: min(calc(var(--netx, 50%) - 10px), 420px); }
 .side-cam .court-ov.ov-left { left: auto; right: calc(100% - var(--netx, 50%) + 6px); }
 .side-cam .court-ov.ov-right { left: calc(var(--netx, 50%) + 6px); }
+.side-cam .court-ov.ov-right { width: min(calc(100% - var(--netx, 50%) - 14px), 420px); }
 #serveOverlay { border-color: rgba(127,184,255,0.7); }
 #recvOverlay { border-color: rgba(255,122,122,0.7); }
 .court-ov .coach-path { margin: 0 0 5px; }
@@ -472,3 +488,83 @@ body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50
 /* 시나리오 경기 순서 표 (js/view/scenario.js): 좁은 화면에서도 결과가 보이게 줄바꿈 */
 .sc-table td { white-space: normal; vertical-align: middle; }
 .sc-table .lg-game { white-space: normal; text-align: left; }
+
+/* ---------- 점수판: TV 중계처럼 팀마다 한 줄 (js/view/panels.js renderScore). 누르면 자세한 내용 ---------- */
+#scoreBoard { padding: 5px 8px; cursor: pointer; }
+.sb-top { display: flex; align-items: center; gap: 10px; }
+.sb-bug { display: grid; gap: 2px; width: min(250px, 68%); flex: none; }
+.sb-line {
+  display: grid; grid-template-columns: 10px minmax(0, 1fr) 22px 30px 16px; align-items: center; gap: 6px;
+  background: rgba(0,0,0,0.28); border-radius: 5px; padding: 2px 6px;
+}
+.sb-line .sb-name { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.sb-setw { font-size: 12px; text-align: center; color: var(--muted); background: rgba(255,255,255,0.08); border-radius: 4px; font-variant-numeric: tabular-nums; }
+.sb-line .sb-pts { font-size: 19px; text-align: right; }
+.sb-line.our .sb-pts { color: var(--our-ink, #7fb8ff); }
+.sb-line.opp .sb-pts { color: var(--opp-ink, #ff7a7a); }
+.sb-sv .sb-serve { font-size: 12px; }
+.sb-tag { flex: 1; min-width: 0; text-align: right; font-size: 12px; color: var(--muted); }
+.sb-arrow::after { content: ' ▾'; }
+#scoreBoard.open .sb-arrow::after { content: ' ▴'; }
+.sb-more { display: none; }
+#scoreBoard.open .sb-more { display: block; }
+
+/* ---------- 결과 상자: 처음엔 누가 점수를 땄는지만, 누르면 세부 내용 ---------- */
+#resultBox { cursor: pointer; }
+#resultBox .rs-more { display: none; }
+#resultBox.open .rs-more { display: block; }
+#resultBox .rs-toggle { margin: 2px 0 0; font-size: 11px; color: var(--muted); text-align: right; }
+#resultBox .rs-close, #resultBox.open .rs-open { display: none; }
+#resultBox.open .rs-close { display: inline; }
+
+/* ⏯ 은 가로 화면에서만 (세로 화면은 아래에 그대로 보여요) */
+body:not(.land) #speedBox [data-more] { display: none; }
+#speedBox [data-more].on, #speedBox [data-full].on { background: var(--accent); color: #111; border-color: var(--accent); }
+
+/* ---------- 가로 화면 (폰을 눕히거나 PC): 코트가 화면 전체 (js/view/layout.js) ---------- */
+body.land { overflow: hidden; }
+body.land header { position: fixed; top: 6px; left: 6px; z-index: 8; padding: 0; margin: 0; max-width: none; background: none; }
+body.land header h1, body.land #backBtn { display: none; }
+body.land .hd-btn { background: rgba(10,18,32,0.85); }
+body.land main { max-width: none; margin: 0; padding: 0; }
+body.land #stage { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; margin: 0; align-items: center; background: #0b1422; }
+body.land #courtWrap { height: auto; }
+body.land #court { border-radius: 0; }
+body.land #scoreBoard {
+  position: fixed; top: 6px; left: 52px; z-index: 7; margin: 0; width: auto; max-width: calc(100vw - 420px);
+  background: rgba(10,18,32,0.88);
+}
+body.land .sb-tag { flex: none; }
+body.land .sb-bug { width: 220px; }
+body.land #speedBox { position: fixed; top: 6px; right: 6px; z-index: 7; }
+body.land #squadToast { position: fixed; top: 70px; left: 52px; }
+body.land .side-cam .court-ov { top: 70px; max-height: calc(100% - 140px); }
+body.land #controls {
+  position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 6;
+  display: flex; align-items: flex-end; gap: 10px; padding: 0; background: none; pointer-events: none;
+}
+body.land #controls > * { pointer-events: auto; }
+/* 아래 자막: TV 중계 하단 자막처럼 */
+body.land #hint {
+  flex: 0 1 640px; margin: 0; min-height: 0; justify-content: flex-start; text-align: left;
+  padding: 7px 12px; font-size: 14px; color: var(--text);
+  background: linear-gradient(90deg, rgba(10,18,32,0.94), rgba(10,18,32,0.78));
+  border-left: 4px solid var(--accent); border-radius: 4px;
+}
+body.land #hint:empty { visibility: hidden; }
+body.land #actionBtn { width: auto; min-width: 150px; white-space: nowrap; flex: none; margin-left: auto; padding: 11px 18px; font-size: 17px; box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
+body.land #squadAlert { position: fixed; left: 8px; bottom: 60px; max-width: min(380px, 60vw); }
+body.land #lineupPanel {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 9;
+  width: min(560px, 94vw); max-height: 84vh; overflow-y: auto; text-align: left;
+  background: var(--panel); border: 1px solid #3c5a85; border-radius: 12px; padding: 8px 12px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+}
+body.land #resultBox { position: fixed; z-index: 6; top: auto; bottom: 60px; left: 50%; right: auto; transform: translateX(-50%); width: min(460px, 56vw); max-height: 60vh; font-size: 12.5px; }
+body.land #moreBox { display: none; }
+body.land.more-open #moreBox {
+  display: block; position: fixed; top: 46px; right: 6px; z-index: 8;
+  width: min(430px, 94vw); max-height: calc(100% - 110px); overflow-y: auto;
+  background: rgba(10,18,32,0.95); border: 1px solid #3c5a85; border-radius: 12px; padding: 4px 10px 8px;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.5);
+}
