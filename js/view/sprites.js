@@ -655,7 +655,7 @@ function spriteImage(p, kit, dir, fr, mirror) {
 }
 
 // ---------- AI 그림 선수 ----------
-//  힉스필드(이미지 AI)로 만든 동작 그림을 코드 도트 대신 붙여요. 지금은 백채림 선수만.
+//  힉스필드(이미지 AI)로 만든 동작 그림을 코드 도트 대신 붙여요. 지금은 백채림·인쿠시·츠바키 선수.
 //  그림: img/players/<폴더>/<방향>_<동작>.png (방향 front/back/side). 진짜 도트(묶음마다 색 48개를 같이 써요).
 //  그림 크기와 발 위치(가로 칸)는 ART_SETS. 만드는 법: AI 시트를 잘라 칸마다 가장 많은 색으로 채우고 바깥 테두리를 검게
 //  그림이 아직 안 불러와졌거나 없는 동작이면 코드 도트로 그려요.
@@ -663,11 +663,50 @@ function spriteImage(p, kit, dir, fr, mirror) {
 //  baek = 3등신(키 약 72칸, 머리끈·꽁지머리까지 있어서 조금 작게 66칸을 키로 잡아 코드 도트와 크기를 맞춰요)
 //    front_ = 완전 정면(12/20, 턴어라운드를 먼저 뽑고 그걸 참고로 동작을 뽑음), q_ = 오른쪽으로 살짝 비스듬한 앞모습(옆을 볼 때 씀),
 //    back_ = 살짝 비스듬한 뒷모습, side_ = 옆모습(달리기)
+//    12/21: 유니폼을 실제 원더독스처럼 민무늬 주황 + 검은 반바지로 색만 바꿈 (줄무늬 빨강 → 주황, 아래쪽 남색 → 검정)
+//  ink(인쿠시)·tsu(츠바키) = 12/21, 사진 참고 귀여운 3등신. 키 약 119칸(그림 원래 칸 크기 그대로라 백채림보다 촘촘해요)
+//    front_ 16개, back_ 14개, side_ 달리기 2개. 비스듬한 앞모습(q_)은 없어서 옆을 볼 때 정면 그림을 써요
+//  hwang(황연주) = 12/21, 같은 방법. 단발, 팔꿈치 보호대
+//  avatar = 12/21, 자기 그림이 없는 선수 모두가 쓰는 기본 선수(상대팀 전부). 파란 옷을 그린 뒤 팀 옷 색으로 바꿔 칠해요(ART_TINT)
 const ART_SETS = {
   baek: { H: 66, man: {"front_ready":{"w":48,"h":72,"ax":29.2},"front_recv":{"w":48,"h":68,"ax":29.5},"front_set":{"w":50,"h":73,"ax":29.4},"front_fists":{"w":50,"h":73,"ax":29.8},"front_spike":{"w":58,"h":70,"ax":24.6},"front_block":{"w":46,"h":72,"ax":21.9},"front_jump":{"w":42,"h":71,"ax":22.7},"front_cheer":{"w":53,"h":70,"ax":29.4},"front_recvPrep":{"w":56,"h":72,"ax":29.4},"front_setOut":{"w":45,"h":71,"ax":21.5},"front_follow":{"w":48,"h":72,"ax":26.8},"front_hit":{"w":53,"h":74,"ax":25.4},"front_land":{"w":49,"h":71,"ax":21.8},"front_blockPrep":{"w":45,"h":71,"ax":25.0},"front_approach":{"w":40,"h":69,"ax":21.3},"front_sad":{"w":39,"h":71,"ax":24.1},"back_ready":{"w":39,"h":71,"ax":19.4},"back_recv":{"w":41,"h":71,"ax":18.4},"back_set":{"w":39,"h":72,"ax":19.5},"back_fists":{"w":40,"h":72,"ax":20.6},"back_spike":{"w":55,"h":72,"ax":20.4},"back_block":{"w":43,"h":74,"ax":17.9},"back_jump":{"w":39,"h":73,"ax":19.0},"back_cheer":{"w":48,"h":72,"ax":23.8},"back_recvPrep":{"w":39,"h":72,"ax":19.4},"back_setPrep":{"w":40,"h":72,"ax":18.8},"back_setOut":{"w":44,"h":74,"ax":22.0},"back_approach":{"w":48,"h":70,"ax":20.7},"back_rise":{"w":43,"h":74,"ax":17.9},"back_hit":{"w":56,"h":73,"ax":21.5},"back_land":{"w":39,"h":71,"ax":21.2},"back_blockPrep":{"w":48,"h":72,"ax":24.5},"back_sad":{"w":41,"h":70,"ax":16.0},"side_runA":{"w":48,"h":71,"ax":24.0},"side_runB":{"w":44,"h":72,"ax":22.0},"q_ready":{"w":39,"h":72,"ax":21.0},"q_recv":{"w":41,"h":71,"ax":19.2},"q_set":{"w":45,"h":72,"ax":23.8},"q_fists":{"w":41,"h":72,"ax":21.3},"q_spike":{"w":55,"h":72,"ax":20.4},"q_block":{"w":42,"h":74,"ax":17.5},"q_jump":{"w":39,"h":73,"ax":19.0},"q_cheer":{"w":48,"h":71,"ax":23.8},"q_recvPrep":{"w":39,"h":72,"ax":21.0},"q_setOut":{"w":42,"h":73,"ax":17.4},"q_follow":{"w":49,"h":74,"ax":22.9},"q_hit":{"w":51,"h":72,"ax":18.6},"q_land":{"w":43,"h":70,"ax":24.1},"q_blockPrep":{"w":46,"h":72,"ax":25.3},"q_approach":{"w":38,"h":71,"ax":23.0},"q_sad":{"w":38,"h":70,"ax":19.8}} },
+  ink: { H: 109, man: {"front_ready":{"w":60,"h":119,"ax":29.4},"front_recv":{"w":68,"h":120,"ax":32.2},"front_set":{"w":66,"h":119,"ax":32.8},"front_fists":{"w":54,"h":119,"ax":28.2},"front_spike":{"w":87,"h":119,"ax":35.3},"front_block":{"w":73,"h":122,"ax":31.9},"front_jump":{"w":81,"h":107,"ax":40.5},"front_cheer":{"w":81,"h":122,"ax":40.5},"front_recvPrep":{"w":92,"h":114,"ax":45.4},"front_setOut":{"w":76,"h":115,"ax":38.8},"front_follow":{"w":87,"h":114,"ax":33.8},"front_hit":{"w":84,"h":114,"ax":35.3},"front_land":{"w":73,"h":116,"ax":37.0},"front_blockPrep":{"w":79,"h":118,"ax":39.5},"front_approach":{"w":72,"h":119,"ax":39.6},"front_sad":{"w":51,"h":118,"ax":26.8},"back_ready":{"w":57,"h":114,"ax":28.5},"back_recv":{"w":64,"h":114,"ax":34.3},"back_set":{"w":59,"h":118,"ax":29.5},"back_fists":{"w":55,"h":114,"ax":29.3},"back_spike":{"w":71,"h":112,"ax":31.7},"back_block":{"w":60,"h":121,"ax":30.0},"back_jump":{"w":82,"h":112,"ax":38.5},"back_cheer":{"w":66,"h":118,"ax":30.5},"back_recvPrep":{"w":95,"h":110,"ax":47.5},"back_setOut":{"w":65,"h":113,"ax":32.5},"back_approach":{"w":53,"h":113,"ax":29.2},"back_hit":{"w":76,"h":110,"ax":32.2},"back_land":{"w":73,"h":108,"ax":35.5},"back_blockPrep":{"w":60,"h":112,"ax":29.8},"side_runA":{"w":64,"h":116,"ax":45.4},"side_runB":{"w":65,"h":116,"ax":48.1}} },
+  tsu: { H: 109, man: {"front_ready":{"w":64,"h":119,"ax":33.5},"front_recv":{"w":71,"h":118,"ax":29.8},"front_set":{"w":70,"h":118,"ax":34.8},"front_fists":{"w":61,"h":118,"ax":31.2},"front_spike":{"w":91,"h":118,"ax":33.4},"front_block":{"w":74,"h":122,"ax":36.8},"front_jump":{"w":92,"h":122,"ax":46.0},"front_cheer":{"w":88,"h":122,"ax":43.8},"front_recvPrep":{"w":62,"h":117,"ax":32.1},"front_setOut":{"w":65,"h":117,"ax":32.2},"front_follow":{"w":86,"h":120,"ax":29.0},"front_hit":{"w":84,"h":118,"ax":28.6},"front_land":{"w":74,"h":116,"ax":33.8},"front_blockPrep":{"w":78,"h":119,"ax":39.0},"front_approach":{"w":63,"h":119,"ax":39.0},"front_sad":{"w":52,"h":115,"ax":27.9},"back_ready":{"w":59,"h":114,"ax":30.4},"back_recv":{"w":61,"h":112,"ax":31.0},"back_set":{"w":58,"h":118,"ax":29.0},"back_fists":{"w":58,"h":116,"ax":29.3},"back_spike":{"w":64,"h":110,"ax":25.5},"back_block":{"w":53,"h":122,"ax":26.5},"back_jump":{"w":63,"h":116,"ax":31.5},"back_cheer":{"w":62,"h":115,"ax":28.0},"back_recvPrep":{"w":89,"h":112,"ax":44.5},"back_setOut":{"w":66,"h":114,"ax":33.0},"back_approach":{"w":87,"h":116,"ax":45.2},"back_hit":{"w":69,"h":116,"ax":28.4},"back_land":{"w":82,"h":114,"ax":41.6},"back_blockPrep":{"w":74,"h":117,"ax":37.0},"side_runA":{"w":68,"h":116,"ax":44.1},"side_runB":{"w":68,"h":116,"ax":45.4}} },
+  hwang: { H: 108, man: {"front_ready":{"w":59,"h":118,"ax":29.9},"front_recv":{"w":64,"h":118,"ax":30.3},"front_set":{"w":60,"h":118,"ax":30.8},"front_fists":{"w":59,"h":118,"ax":29.8},"front_spike":{"w":75,"h":117,"ax":31.1},"front_block":{"w":70,"h":121,"ax":31.4},"front_jump":{"w":89,"h":113,"ax":44.5},"front_cheer":{"w":85,"h":120,"ax":42.5},"front_recvPrep":{"w":60,"h":109,"ax":28.8},"front_setOut":{"w":65,"h":120,"ax":33.9},"front_follow":{"w":71,"h":121,"ax":26.1},"front_hit":{"w":68,"h":122,"ax":29.0},"front_land":{"w":78,"h":113,"ax":38.6},"front_blockPrep":{"w":73,"h":119,"ax":38.3},"front_approach":{"w":70,"h":118,"ax":49.5},"front_sad":{"w":52,"h":117,"ax":26.4},"back_ready":{"w":63,"h":118,"ax":32.0},"back_recv":{"w":81,"h":117,"ax":31.4},"back_set":{"w":75,"h":118,"ax":37.5},"back_fists":{"w":64,"h":118,"ax":30.8},"back_spike":{"w":80,"h":119,"ax":21.9},"back_block":{"w":72,"h":120,"ax":37.1},"back_jump":{"w":81,"h":120,"ax":38.0},"back_cheer":{"w":69,"h":115,"ax":31.8},"back_recvPrep":{"w":98,"h":108,"ax":48.5},"back_setOut":{"w":70,"h":113,"ax":34.5},"back_approach":{"w":90,"h":116,"ax":47.4},"back_hit":{"w":71,"h":120,"ax":31.8},"back_land":{"w":90,"h":116,"ax":45.8},"back_blockPrep":{"w":75,"h":117,"ax":36.7},"side_runA":{"w":68,"h":118,"ax":55.5},"side_runB":{"w":67,"h":118,"ax":55.5}} },
+  avatar: { H: 110, man: {"front_ready":{"w":55,"h":120,"ax":27.5},"front_recv":{"w":52,"h":120,"ax":27.3},"front_set":{"w":66,"h":120,"ax":34.1},"front_fists":{"w":52,"h":120,"ax":27.0},"front_spike":{"w":76,"h":116,"ax":25.3},"front_block":{"w":59,"h":122,"ax":27.5},"front_jump":{"w":79,"h":119,"ax":40.4},"front_cheer":{"w":76,"h":121,"ax":38.5},"front_recvPrep":{"w":82,"h":114,"ax":41.0},"front_setOut":{"w":70,"h":122,"ax":35.0},"front_follow":{"w":99,"h":116,"ax":43.8},"front_hit":{"w":86,"h":120,"ax":33.1},"front_land":{"w":82,"h":122,"ax":37.3},"front_approach":{"w":93,"h":124,"ax":50.7},"front_sad":{"w":55,"h":122,"ax":30.5},"back_ready":{"w":51,"h":120,"ax":25.1},"back_recv":{"w":46,"h":120,"ax":23.8},"back_set":{"w":69,"h":120,"ax":34.5},"back_fists":{"w":56,"h":120,"ax":28.0},"back_spike":{"w":65,"h":119,"ax":26.5},"back_block":{"w":60,"h":122,"ax":29.8},"back_jump":{"w":78,"h":122,"ax":38.8},"back_cheer":{"w":65,"h":122,"ax":29.5},"back_recvPrep":{"w":80,"h":110,"ax":41.0},"back_setOut":{"w":71,"h":121,"ax":35.3},"back_approach":{"w":52,"h":118,"ax":23.8},"back_land":{"w":79,"h":112,"ax":42.0},"back_blockPrep":{"w":66,"h":118,"ax":33.0},"side_runA":{"w":59,"h":121,"ax":25.8},"side_runB":{"w":60,"h":121,"ax":37.2}} },
 };
 // 선수 이름 → 그림 묶음(폴더). 12/20 7등신도 만들어 비교했는데 사용자가 3등신으로 정했어요
-const ART_PLAYERS = { '백채림': 'baek' };
+const ART_PLAYERS = { '백채림': 'baek', '인쿠시': 'ink', '츠바키': 'tsu', '황연주': 'hwang' };
+// 자기 그림이 없는 선수는 기본 선수 그림을 써요 (사용자 12/21: 상대팀은 전부 기본 아바타 하나로)
+const ART_DEFAULT = 'avatar';
+// 옷 색을 팀 색으로 바꿔 칠하는 그림 묶음. <폴더>/kit/<동작>.png = 옷 칸만 회색(밝기)으로 남긴 그림
+//  칠하는 법: 회색 옷 그림 × 팀 색(곱하기) → 원래 그림 위에 덮어요.
+//  그림 칸을 읽지 않고 겹쳐 그리기만 해서, 파일로 열거나 다른 주소에서 불러와도 막히지 않아요 (12/21)
+const ART_TINT = { avatar: true };
+const tintCache = new Map();
+function tintedArt(im, folder, key, color) {
+  const mask = artImage('img/players/' + folder + '/kit/' + key + '.png');
+  if (!mask) return im; // 옷 그림을 아직 불러오는 중이면 원래 색으로
+  const ck = folder + key + color;
+  let c = tintCache.get(ck);
+  if (c) return c;
+  const w = im.naturalWidth, h = im.naturalHeight;
+  const k = document.createElement('canvas');
+  k.width = w; k.height = h;
+  let g = k.getContext('2d');
+  g.drawImage(mask, 0, 0);
+  g.globalCompositeOperation = 'multiply';
+  g.fillStyle = color; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(mask, 0, 0);
+  c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  g = c.getContext('2d');
+  g.drawImage(im, 0, 0);
+  g.drawImage(k, 0, 0);
+  tintCache.set(ck, c);
+  return c;
+}
 // 장면 이름(SKEL) → 그림 동작
 const ART_POSE = {
   stand: 'ready', ready0: 'ready', ready1: 'ready', serveHold: 'ready',
@@ -688,12 +727,17 @@ function artImage(src) {
 }
 // 페이지를 열 때 그림을 전부 미리 불러와요 (처음 쓰는 동작에서 코드 도트가 잠깐 튀어나오지 않게)
 for (const [folder, set] of Object.entries(ART_SETS)) {
-  for (const key of Object.keys(set.man)) artImage('img/players/' + folder + '/' + key + '.png');
+  for (const key of Object.keys(set.man)) {
+    artImage('img/players/' + folder + '/' + key + '.png');
+    if (ART_TINT[folder]) artImage('img/players/' + folder + '/kit/' + key + '.png');
+  }
 }
-const artLast = new Map(); // 선수마다 마지막으로 그린 그림 (새 그림이 아직 안 불러와졌으면 이걸 그대로 써요)
-function artFrame(p, d, fr) {
-  const folder = ART_PLAYERS[baseOf(p).name];
+const artLast = new WeakMap(); // 선수마다 마지막으로 그린 그림 (새 그림이 아직 안 불러와졌으면 이걸 그대로 써요)
+function artFrame(p, d, fr, kit) {
+  const folder = ART_PLAYERS[baseOf(p).name] || ART_DEFAULT;
   if (!folder) return null;
+  const paint = (im, k) => (ART_TINT[folder] && kit ? tintedArt(im, folder, k, kit.fill) : im);
+  const lastKey = baseOf(p);
   const { man, H } = ART_SETS[folder];
   const name = fr.w >= 0.5 ? fr.b : fr.a;
   let act = ART_POSE[name] || 'ready';
@@ -716,10 +760,10 @@ function artFrame(p, d, fr) {
   let key = dir + '_' + act;
   for (let n = 0; n < 3 && !man[key]; n++) { act = ART_FALLBACK[act] || 'ready'; key = dir + '_' + act; }
   const im = man[key] && artImage('img/players/' + folder + '/' + key + '.png');
-  if (im) { const f = { im, H, ...man[key] }; artLast.set(folder, f); return f; }
+  if (im) { const f = { im: paint(im, key), H, ...man[key] }; artLast.set(lastKey, f); return f; }
   // 아직 불러오는 중: 마지막 그림 → 같은 방향 준비 자세 → 그래도 없으면 코드 도트
   const ready = artImage('img/players/' + folder + '/' + dir + '_ready.png');
-  return artLast.get(folder) || (ready ? { im: ready, H, ...man[dir + '_ready'] } : null);
+  return artLast.get(lastKey) || (ready ? { im: paint(ready, dir + '_ready'), H, ...man[dir + '_ready'] } : null);
 }
 
 // 코트 위에 선수 한 명 붙이기
@@ -731,13 +775,15 @@ function blitSprite(p, kit, X, Y, pxPerM, dir, fr, sideScreen = 1, faceScreen = 
   const d = dir === 'left' || dir === 'right' ? 'side' : dir;
   // 옆 리시브 그림은 선수의 왼쪽으로 팔을 뻗어요: 앞모습이면 화면 오른쪽, 뒷모습이면 화면 왼쪽
   const mirror = fr.reach ? (d === 'front' ? sideScreen < 0 : d === 'back' ? sideScreen > 0 : false) : false;
-  const art = artFrame(p, d, fr);
+  const art = artFrame(p, d, fr, kit);
   const s = art ? { canvas: art.im, H: art.H, ax: art.ax, ay: art.h } : spriteImage(p, kit, d, fr, mirror);
   const heightM = (p.height || 180) / 100;
   const k = (heightM * pxPerM) / s.H; // 작은 그림 1픽셀 → 화면 픽셀
   const rot = (fr.rot || 0) * (sideScreen < 0 ? -1 : 1);
   ctx.save();
-  ctx.imageSmoothingEnabled = false; // 도트는 칸이 또렷하게
+  // 도트는 칸이 또렷하게. 단 AI 그림을 작게 줄일 때는 부드럽게 줄여야 눈·입이 안 뭉개져요 (12/21)
+  ctx.imageSmoothingEnabled = !!art && k < 1;
+  if (art) ctx.imageSmoothingQuality = 'high';
   ctx.translate(X, Y);
   if (rot) {
     // 눕기: 골반 쯤을 기준으로 돌려요. 눕는 만큼 몸을 바닥 쪽으로 내려요
