@@ -13,7 +13,26 @@
 </head>
 <body>
   <header>
+    <!-- ☰ 메뉴: 누르면 왼쪽에서 메뉴(탭)가 열려요 (js/view/layout.js) -->
+    <button id="menuBtn" class="hd-btn" title="메뉴 (M)" aria-label="메뉴">☰<i class="badge" hidden></i></button>
+    <button id="backBtn" class="hd-btn" title="이전 메뉴로 (맨 처음 메뉴면 시작 화면으로)" aria-label="뒤로">←</button>
     <h1 id="modeTitle">🏐 배구 감독</h1>
+  </header>
+
+  <!-- 메뉴는 시작 화면에서 고른 것(연습 경기 / 리그 / 시나리오)에 따라 달라요 (data-modes, js/view/home.js) -->
+  <!-- ☰ 메뉴를 누르면 열리는 서랍 (화면 왼쪽). 바깥(어두운 곳)을 누르면 닫혀요 -->
+  <div id="menuShade" hidden></div>
+  <nav id="tabs">
+    <p class="drawer-head">메뉴</p>
+    <button data-tab="home" title="시작 화면으로">🏠<span>처음</span></button>
+    <button data-tab="league" data-modes="league">🗓️<span>리그</span></button>
+    <button data-tab="scenario" data-modes="scenario">🎬<span>시나리오</span></button>
+    <button data-tab="game" class="on">🏐<span>경기</span></button>
+    <button data-tab="squad">👥<span>선수단</span><i class="badge" hidden></i></button>
+    <button data-tab="serve">🎯<span>서브</span></button>
+    <button data-tab="rec">📊<span>기록</span></button>
+    <button data-tab="stat">⚙️<span>능력치</span></button>
+    <button data-tab="help">❓<span>도움말</span></button>
     <div class="head-picks">
       <label class="server-pick play-only">모드
         <select id="playSelect">
@@ -25,20 +44,6 @@
         <select id="serverSelect" disabled></select>
       </label>
     </div>
-  </header>
-
-  <!-- 메뉴는 시작 화면에서 고른 것(연습 경기 / 리그 / 시나리오)에 따라 달라요 (data-modes, js/view/home.js) -->
-  <nav id="tabs">
-    <button id="backBtn" class="back-tab" title="이전 메뉴로 (맨 처음 메뉴면 시작 화면으로)">←<span>뒤로</span></button>
-    <button data-tab="home" title="시작 화면으로">🏠<span>처음</span></button>
-    <button data-tab="league" data-modes="league">🗓️<span>리그</span></button>
-    <button data-tab="scenario" data-modes="scenario">🎬<span>시나리오</span></button>
-    <button data-tab="game" class="on">🏐<span>경기</span></button>
-    <button data-tab="squad">👥<span>선수단</span><i class="badge" hidden></i></button>
-    <button data-tab="serve">🎯<span>서브</span></button>
-    <button data-tab="rec">📊<span>기록</span></button>
-    <button data-tab="stat">⚙️<span>능력치</span></button>
-    <button data-tab="help">❓<span>도움말</span></button>
   </nav>
 
   <main>
@@ -73,6 +78,8 @@
             <button data-speed="fast" title="빠르게 (])">🐇</button>
             <button data-cam title="시점 바꾸기: 탑뷰 → 비스듬히 → 3D (V)">🎥<span id="camLabel"></span></button>
             <button data-turn title="코트 뒤집어 보기: 우리 팀을 위쪽에서 봐요 (F)">🔄</button>
+            <button data-more title="자동 진행 · 코트에 보일 것">⏯</button>
+            <button data-full title="전체 화면" hidden>⛶</button>
           </div>
           <div id="resultBox" hidden></div>
         </div>
@@ -84,7 +91,9 @@
         <p id="hint">상대 코트를 눌러 서브할 곳을 정하세요</p>
         <button id="actionBtn" disabled>서브 토스</button>
       </div>
-      <!-- 자주 안 쓰는 버튼은 아래 고정 칸(#controls) 밖에 둬요: 고정 칸이 작아야 코트 위 지시 창을 덜 가려요 -->
+      <!-- 자주 안 쓰는 버튼은 아래 고정 칸(#controls) 밖에 둬요: 고정 칸이 작아야 코트 위 지시 창을 덜 가려요
+           가로 화면에서는 ⏯ 버튼을 누르면 떠서 보여요 (js/view/layout.js) -->
+      <div id="moreBox">
       <div id="controlsMore">
         <div id="autoBox">
           <span class="auto-label">자동 진행</span>
@@ -120,6 +129,7 @@
         <label><input type="checkbox" data-layer="atk"><i class="lg atk"></i>공격 목표</label>
         </div>
       </details>
+      </div>
     </div>
 
     <div class="tab-page" data-page="squad" hidden>
@@ -331,6 +341,7 @@
   <script src="js/view/scenario.js"></script>
   <script src="js/view/slots.js"></script>
   <script src="js/view/home.js"></script>
+  <script src="js/view/layout.js"></script>
   <!-- 시작 -->
   <script src="js/main.js"></script>
 </body>
