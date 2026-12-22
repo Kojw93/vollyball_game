@@ -70,6 +70,17 @@ main { max-width: 520px; margin: 0 auto; padding: 0 16px 40px; }
 }
 #hint { margin: 0 0 8px; color: var(--muted); font-size: 14px; min-height: 2.6em; display: flex; align-items: center; justify-content: center; }
 
+/* 중계 멘트 (js/view/panels.js setCast): 지난 멘트는 흐리게, 방금 나온 멘트는 밝게 */
+#hint.cast { line-height: 1.3; color: var(--text); }
+#hint .cast-line { opacity: 0.6; word-break: keep-all; }
+#hint .cast-line.now { opacity: 1; font-weight: 700; }
+#hint i { font-style: normal; color: var(--muted); }
+#hint b.our { color: var(--our-ink, #7fb8ff); }
+#hint b.opp { color: var(--opp-ink, #ff7a7a); }
+#hint .m-good { color: #7be08a; }
+#hint .m-bad { color: #ff9f5a; }
+#hint .m-point { color: #ffd23f; }
+
 #actionBtn {
   width: 100%;
   font-size: 20px;

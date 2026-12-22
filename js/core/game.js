@@ -19,6 +19,7 @@ const FLOATY = ['float', 'jumpFloat', 'hybrid']; // 반사신경이 더 잘 받�
 //  화면이 없을 때(테스트, 시뮬레이션)는 아무것도 안 해요.
 const ui = {
   hint(text) {},                    // 안내 글
+  cast(lines) {},                   // 중계 멘트 (안내 글 자리에, 이번 랠리에서 지금까지 나온 것 전부. js/core/cast.js)
   button(text, disabled, cls) {},   // 큰 버튼 글자 / 누를 수 있는지
   servePick() {},                   // 서브 종류·강도 버튼
   coach() {},                       // 감독 모드 지시 버튼
@@ -383,8 +384,23 @@ function hit() {
   game.phase = 'flight';
   game.phaseStart = now();
   ui.button('...', true);
-  const words = { perfect: '퍼펙트 타이밍!', good: '좋은 타이밍!', miss: e > 0 ? '너무 빨랐어요' : '너무 늦었어요' };
-  ui.hint(isCoach() ? (timing === 'miss' ? `miss! ${words.miss} (파괴력·정확도 ↓)` : words[timing]) : words[timing]);
+  castReset();
+  castSay({ team: 'our', who: server().name, act: '서브', mood: CAST.TIMING_MOOD[timing],
+    word: timing === 'miss' && !isCoach() ? CAST.TIMING[e > 0 ? 'early' : 'late'] : CAST.TIMING[timing] });
+}
+
+// 우리 서브가 떨어진 순간의 중계 멘트 (그다음부터는 랠리 타임라인의 멘트가 이어져요)
+function castLanded(shot) {
+  if (shot.outcome) {
+    castSay({ team: 'our', who: '', act: shot.outcome === 'net' ? '네트에 걸림!' : '아웃!', mood: 'bad' },
+      { team: 'opp', who: '', act: `${TEAM_NAME.opp} 득점!`, word: '서브 범실', mood: 'point' });
+    return;
+  }
+  const { grade, touched, receiverIndex } = shot.rec;
+  const line = castRecv(0, 'opp', game.opp[receiverIndex].name, 'serve', grade);
+  if (!touched) line.word = '못 받음';
+  castSay(line);
+  if (grade === '=') castSay({ team: 'our', who: server().name, act: '서브 에이스!', mood: 'point' });
 }
 
 function landed() {
@@ -392,6 +408,7 @@ function landed() {
   game.phase = 'receive';
   game.phaseStart = now();
   shot.passT = 0.9; // 공이 굴러가는 시간 (리시브가 살아 있으면 랠리로 넘어가요)
+  castLanded(shot);
   if (shot.outcome) {
     shot.dest = shot.outcome === 'net'
       ? { x: shot.landing.x, y: RULES.NET_Y + 0.8 }
@@ -453,6 +470,7 @@ function startRally(shot, g, cp) {
     rb.attackPhase('opp', shot.rec.receiverIndex, cp, 0, g);
   }
   shot.tl = tl;
+  castNext = 0;
   game.phase = 'rally';
   game.phaseStart = now();
 }
@@ -885,6 +903,7 @@ function update() {
   } else if (game.phase === 'receive') {
     if (t >= game.shot.passT) finish();
   } else if (game.phase === 'rally') {
+    castTick(game.shot.tl, t);
     if (t >= game.shot.tl.end) finish(); // 공이 죽고 잠깐 보여준 뒤 결과
   }
 }

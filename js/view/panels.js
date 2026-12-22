@@ -14,7 +14,18 @@ function setButton(text, disabled, cls = '') {
   btn.className = cls;
   renderAutoPlay(); // 단계가 바뀌면 자동 진행 버튼을 누를 수 있는지도 바뀌어요
 }
-function setHint(text) { hint.textContent = text; }
+function setHint(text) { hint.classList.remove('cast'); hint.textContent = text; }
+
+// 중계 멘트 (js/core/cast.js): 안내 글 자리에 최근 멘트 몇 개를 → 로 이어서. 방금 나온 멘트가 가장 밝아요
+const CAST_SHOW = 3;
+function setCast(lines) {
+  hint.classList.add('cast');
+  hint.innerHTML = '<span>' + lines.slice(-CAST_SHOW).map((l, i, a) =>
+    `<span class="cast-line${i === a.length - 1 ? ' now' : ''}">` +
+    `${l.who ? `<b class="${l.team}">${escapeHtml(l.who)}</b> ` : ''}` +
+    `<span class="${l.word && l.mood !== 'point' ? '' : 'm-' + l.mood}">${escapeHtml(l.act)}</span>` +
+    `${l.word ? ` – <span class="m-${l.mood}">${escapeHtml(l.word)}</span>` : ''}</span>`).join(' <i>→</i> ') + '</span>';
+}
 
 // ---------- 결과 (캔버스 위에 겹친 글 상자: 길어지면 줄바꿈 + 스크롤) ----------
 const resultEl = document.getElementById('resultBox');
@@ -785,6 +796,7 @@ document.getElementById('squadToast')?.addEventListener('click', (e) => { e.curr
 // ---------- 계산 코드의 알림(ui)에 연결 ----------
 Object.assign(ui, {
   hint: setHint,
+  cast: setCast,
   button: setButton,
   servePick: renderServePick,
   coach: renderCoach,
