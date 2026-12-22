@@ -109,9 +109,12 @@ document.querySelectorAll('#recvLegend input[data-layer]').forEach((el) => {
     el.blur();
   });
 });
-const flipEl = document.getElementById('flipCourt');
-flipEl.checked = display.flip;
-flipEl.addEventListener('change', () => { display.flip = flipEl.checked; save('vb_flip_v1', display.flip); renderCoach(); });
+// 코트 체인지: 중계 시점과 다른 시점을 따로 켜고 꺼요
+for (const [id, k, store] of [['tvFlip', 'tvFlip', 'vb_tvflip_v1'], ['flipCourt', 'flip', 'vb_flip_v1']]) {
+  const el = document.getElementById(id);
+  el.checked = display[k];
+  el.addEventListener('change', () => { display[k] = el.checked; save(store, display[k]); swapViewChanged(); renderCoach(); el.blur(); });
+}
 const tvZoomEl = document.getElementById('tvZoom');
 tvZoomEl.checked = display.tvZoom;
 tvZoomEl.addEventListener('change', () => { display.tvZoom = tvZoomEl.checked; save('vb_tvzoom_v1', display.tvZoom); tvZoomEl.blur(); });

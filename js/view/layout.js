@@ -49,6 +49,7 @@ function applyLayout() {
   display.cam = CAMS[saved] ? saved : 'top';
   if (display.cam === '3d') load3d();
   if (typeof renderCam === 'function') renderCam();
+  swapViewChanged();
   if (land) window.scrollTo(0, 0);
   return true;
 }

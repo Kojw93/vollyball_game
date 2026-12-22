@@ -8,6 +8,8 @@
 //  - 세트: 25점을 먼저 내고 2점 차 이상이면 끝 (24:24 부터는 2점 차가 날 때까지).
 //    5세트(마지막 세트)만 15점 (14:14 부터는 2점 차가 날 때까지).
 //  - 첫 서브: 1세트와 5세트는 동전 던지기, 2~4세트는 지난 세트에 먼저 리시브한 팀이 먼저 서브.
+//  - 코트 체인지: 세트가 끝날 때마다, 그리고 5세트는 한 팀이 먼저 8점을 내면 두 팀이 코트를 바꿔요.
+//    계산 좌표는 늘 우리 팀이 아래(y 9~18)이고, 바뀐 건 courtSwapped() 로만 알려줘요 (화면이 돌려서 그려요).
 //  - 로테이션 자리 (팀이 네트를 보는 기준, 번호는 배구 공식 자리 번호)
 //        네트
 //      4  3  2      4 = 레프트 앞, 3 = 가운데 앞, 2 = 라이트 앞
@@ -26,6 +28,9 @@ const MATCH_RULES = {
   MAX_SETS: 5,        // 경기는 최대 5세트
   WIN_BY: 2,          // 이만큼 앞서야 세트가 끝나요
   OPP_ANNOUNCE: 1.6,  // 상대 서브 전에 누가 무슨 서브를 하는지 보여주는 시간(초)
+  SWAP_POINT: 8,      // 마지막 세트는 한 팀이 먼저 이 점수를 내면 코트를 바꿔요
+  SWAP_TIME: 6,       // 코트 체인지 때 선수들이 반대쪽으로 걸어가는 시간(초)
+  SWAP_OUT: 2.4,      // 네트 기둥을 돌아갈 때 사이드라인에서 떨어지는 거리(m)
   AUTO_NEXT: 3,       // "자동 진행"을 켜면 결과를 이만큼(초) 보여준 뒤 다음 랠리
 };
 
@@ -53,6 +58,7 @@ function newMatch(prev) {
     score: { our: 0, opp: 0 },
     serving: first, first, coin,
     rot: { our: START_ROT.slice(), opp: START_ROT.slice() },
+    midSwap: false,      // 마지막 세트 8점 코트 체인지를 했는지
     over: null,          // 세트가 끝나면 이긴 팀
     matchOver: null,     // 경기가 끝나면 이긴 팀
     sets: cont ? { ...prev.sets } : { our: 0, opp: 0 },  // 지금까지 이긴 세트 수
@@ -116,6 +122,13 @@ function applyPoint(winner) {
 
 // 이번 세트를 끝내는 점수 (5세트만 15점)
 const setTarget = (m = match) => (m.setNo >= MATCH_RULES.MAX_SETS ? MATCH_RULES.LAST_SET_POINTS : MATCH_RULES.SET_POINTS);
+
+// ---------- 코트 체인지 ----------
+// 지금 두 팀이 처음과 반대쪽 코트에 있는지: 2·4세트, 5세트는 8점에 바꾼 다음부터
+const courtSwapped = (m = match) => ((m.setNo - 1) % 2 === 1) !== !!m.midSwap;
+// 마지막 세트에서 이제 코트를 바꿀 차례인지
+const midSwapDue = (m = match) => m.setNo >= MATCH_RULES.MAX_SETS && !m.midSwap && !m.over
+  && Math.max(m.score.our, m.score.opp) >= MATCH_RULES.SWAP_POINT;
 
 // 세트 포인트인 팀 (한 점만 더 내면 세트가 끝나는 팀)
 function setPointTeam() {

@@ -9,6 +9,7 @@
 // 우리 선수 위치: 서브 전에는 수비 자리(서버는 서브 자리), 랠리 중에는 타임라인
 function ourPos(i) {
   if (inRally()) return tlPos(game.shot.tl, 'our:' + i, rallyT());
+  if (game.phase === 'swap') return swapPos('our:' + i);
   if (game.phase === 'oppServe') return game.ourRecv[i]; // 상대 서브를 받을 자리
   // 우리 서브가 날아가는 동안: 베이스 자리로 스위치 (js/core/game.js ourSwitchPos)
   const sh = game.shot;
@@ -23,6 +24,7 @@ function receiverPos(i) {
   const plan = shot && shot.rec && shot.rec.plan;
   const tr = plan && plan.tracks[i];
   if (inRally()) return { ...base, ...tlPos(shot.tl, 'opp:' + i, rallyT()) };
+  if (game.phase === 'swap') return { ...base, ...swapPos('opp:' + i) };
   if (game.phase === 'oppServe') return { ...base, ...(i === match.rot.opp[0] ? OPP_SERVE_SPOT : game.oppStand[i]) };
   if (!tr) return base;
   const k = Math.min(tr.length - 1, Math.floor((now() - game.phaseStart) / plan.dt));
@@ -37,6 +39,23 @@ function receiverPos(i) {
     return { ...base, x: end.x + (target.x - end.x) * kk, y: end.y + (target.y - end.y) * kk };
   }
   return { ...base, ...end };
+}
+
+// 코트 체인지 중 선수 위치 (js/core/game.js startSwap). ahead = 이만큼(m) 앞서간 자리 (보는 방향용)
+function swapPos(key, ahead = 0) {
+  const { pts, len } = game.swap.paths[key];
+  let d = Math.min(len, (now() - game.phaseStart) * game.swap.speed + ahead);
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const a = pts[k], b = pts[k + 1], L = dist(a, b);
+    if (d <= L && L > 0) return { x: a.x + ((b.x - a.x) * d) / L, y: a.y + ((b.y - a.y) * d) / L };
+    d -= L;
+  }
+  return { ...pts[pts.length - 1] };
+}
+// 코트 체인지 중 보는 곳: 가는 쪽. 다 왔으면 네트 쪽
+function swapLook(key, pos) {
+  const q = swapPos(key, 1);
+  return dist(q, pos) > 0.3 ? q : { x: pos.x, y: RULES.NET_Y };
 }
 
 // 서브 비행 진행도 0~1 (비행 중이 아니면 1)
