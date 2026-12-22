@@ -436,7 +436,7 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 .court-ov.ov-bottom { top: calc(var(--net, 49.2%) + 6px); max-height: calc(100% - var(--net, 49.2%) - 8px); }
 .court-ov.ov-top { bottom: calc(100% - var(--net, 49.2%) + 6px); max-height: calc(var(--net, 49.2%) - 52px); } /* 오른쪽 위 속도 버튼을 안 가리게. --net = 네트 높이 (js/view/draw.js resize, 시점마다 달라요) */
 /* 중계 시점: 코트 칸만 페이지 너비(520px)를 넘어 화면 너비까지 (최대 1280px) */
-body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50% - min(50vw - 8px, 640px)); height: min(80vh, calc(min(100vw - 16px, 1280px) * 0.3)); }
+body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50% - min(50vw - 8px, 640px)); height: min(80vh, calc(min(100vw - 16px, 1280px) * 0.5625)); } /* TV 화면처럼 16:9 */
 /* 중계 시점(가로): 네트 왼쪽·오른쪽에 붙어서 자기 코트 쪽으로 커져요 (--netx = 네트 가로 위치) */
 .side-cam .court-ov { top: 44px; bottom: auto; transform: none; max-height: calc(100% - 52px); width: min(calc(var(--netx, 50%) - 10px), 420px); }
 .side-cam .court-ov.ov-left { left: auto; right: calc(100% - var(--netx, 50%) + 6px); }
@@ -546,13 +546,14 @@ body.land #controls {
 body.land #controls > * { pointer-events: auto; }
 /* 아래 자막: TV 중계 하단 자막처럼 */
 body.land #hint {
-  flex: 0 1 640px; margin: 0; min-height: 0; justify-content: flex-start; text-align: left;
+  flex: 0 1 auto; max-width: 640px; margin: 0; min-height: 0; justify-content: flex-start; text-align: left;
   padding: 7px 12px; font-size: 14px; color: var(--text);
   background: linear-gradient(90deg, rgba(10,18,32,0.94), rgba(10,18,32,0.78));
   border-left: 4px solid var(--accent); border-radius: 4px;
 }
 body.land #hint:empty { visibility: hidden; }
 body.land #actionBtn { width: auto; min-width: 150px; white-space: nowrap; flex: none; margin-left: auto; padding: 11px 18px; font-size: 17px; box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
+body.land #actionBtn:disabled { visibility: hidden; } /* 랠리 중 누를 수 없는 버튼(…)이 앞줄 선수를 가리지 않게 */
 body.land #squadAlert { position: fixed; left: 8px; bottom: 60px; max-width: min(380px, 60vw); }
 body.land #lineupPanel {
   position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 9;
