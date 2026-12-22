@@ -2,22 +2,26 @@
 //  경기장 배경 파일 (도트 코트 바닥 · 광고판 · 관중석 · 네트 · 소품)
 //  - 그림 파일 없이 코드로 도트를 찍어요. 그래서 중계 카메라가 돌거나 줌인해도 경기장이 똑같이 따라 움직여요.
 //  - 순서: 작은 캔버스(화면 픽셀 ART_PX 개 = 도트 1칸)에 바닥 → 광고판 → 관중석을 찍고, 화면에 크게 늘려 붙여요.
-//  - 바닥에는 광고를 넣지 않아요 (12/22 사용자: 정신없음). 광고판은 지금 경기하는 두 팀 색이고, 글자는 팀 이름만 조금 (12/22 사용자).
+//  - 바닥에는 광고를 넣지 않아요 (12/22 사용자: 정신없음). 광고판은 지금 경기하는 두 팀 색이고, 글자는 BOARD_TEXT 하나만, 두 판에 걸쳐 써요 (12/22 사용자).
 //  - 사람(심판 · 감독 · 관중 · 카메라맨)은 아직 없어요. 나중에 선수처럼 그림을 만들어 arenaProps 에 넣으면 돼요.
 //  - 경기장은 카메라에 붙어 있어요: 코트를 뒤집어 봐도(🔄) 먼 쪽에 늘 관중석이 보여요.
 //  - 3D 시점은 js/view/view3d.js 가 따로 그려요 (이 파일은 안 써요)
 // =====================================================================
 
-// 광고판 (왼쪽부터 차례로 되풀이): 두 팀 색을 번갈아. true = 그 판에 팀 이름도 써요 (여섯 판에 두 개만)
-const ARENA_BOARDS = [['our', false], ['opp', false], ['our', true], ['opp', true], ['our', false], ['opp', false]];
-// 지금 경기의 광고판. bg = 바탕(팀 옷 색), fg = 글자, line = 아래 띠
+// 광고판 여섯 판 (왼쪽부터 차례로 되풀이): 왼쪽 세 판 = 화면 왼쪽 팀 색, 오른쪽 세 판 = 오른쪽 팀 색
+//  문구는 네트 쪽 두 판에 걸쳐 하나씩 써요. 한가운데는 심판대에 가려서 비켜 놓았어요
+const BOARD_TEXT = 'Another Star Gaming';
+const BOARD_TEXT_AT = [1, 3]; // 이 판과 그다음 판에 걸쳐 써요
+// 지금 경기의 광고판. bg = 바탕(팀 옷 색), fg = 글자, line = 아래 띠. 코트를 뒤집으면 두 팀 색도 바뀌어요
 function teamBoards() {
   const kits = teamKits(game.teams);
-  return ARENA_BOARDS.map(([side, named]) => {
-    const k = kits[side];
-    return { text: named ? teamInfo(game.teams[side]).name : '', bg: k.main, fg: k.text, line: shadeDot(k.main, 0.6) };
+  return [0, 1, 2, 3, 4, 5].map((i) => {
+    const k = kits[(i < 3) !== flipped ? 'our' : 'opp'];
+    return { bg: k.main, fg: k.text, line: shadeDot(k.main, 0.6), wide: BOARD_TEXT_AT.includes(i), joined: BOARD_TEXT_AT.includes(i - 1) };
   });
 }
+// 시점마다 문구가 뒤쪽 벽 가운데에 오게 광고판을 옆으로 미는 길이 (m). 중계 시점은 네트가 판 사이에 와서 그대로
+const BOARD_SHIFT = { top: 17.5, tilt: 12.9, tv: 0 };
 
 // 경기장 모양 (미터). 카메라마다 광고판이 서는 자리가 조금 달라요 (좁은 화면에서도 보이게 당겨 놓았어요)
 const ARENA_RING = {
@@ -114,11 +118,12 @@ function boardTex(ads) {
       r(ad.bg, x, 0, AW, H);
       r(shadeDot(ad.bg, 0.86), x, px(18), AW, H - px(18));
       r(ad.line, x, H - px(2) - px(3), AW, px(3));
-      if (ad.text) dotText(g, ad.text, x + AW / 2, Math.round(13 * f), Math.round(21 * f), ad.fg);
       r('#10141f', x, H - px(2), AW, px(2));
       r(shadeDot(ad.bg, 1.25), x, 0, AW, 1);
-      r('#10141f', x, 0, px(2), H); // 판과 판 사이
+      if (!ad.joined) r('#10141f', x, 0, px(2), H); // 판과 판 사이 (문구가 걸친 두 판은 이어요)
     }));
+    const g = c.getContext('2d');
+    ads.forEach((ad, i) => { if (ad.wide) dotText(g, BOARD_TEXT, (i + 1) * AW, Math.round(13 * f), Math.round(23 * f), ad.fg); });
     // glow = 바닥에 비칠 색 (세로줄마다 판 바탕색만. 글자는 안 비쳐요)
     const glow = new Int32Array(c.width);
     ads.forEach((ad, i) => glow.fill(packHex(ad.bg), i * AW, (i + 1) * AW));
@@ -167,15 +172,14 @@ function frontWallTex() {
     for (let x = 0; x < W; x += 96) r('#1c243c', x, 16, 1, H - 16);
   }), WALL_PPM);
 }
-// 1층과 2층 사이: 복도(출입구)와 위쪽 띠 광고판
+// 1층과 2층 사이: 복도(출입구)와 위쪽 띠 (글자 없이 색만)
 function ribbonTex() {
   const W = 24 * WALL_PPM, H = 84;
   return canvasTex(dotCanvas(W, H, (g, r) => {
     r('#1c2236', 0, 0, W, H);
     ['#d5dae3', '#1b1f2b', '#d5dae3', '#1b1f2b'].forEach((bg, i) => {
-      const x = i * 192, fg = i % 2 ? '#d5dae3' : '#1b1f2b';
+      const x = i * 192;
       r(bg, x, 3, 192, 33);
-      dotText(g, i % 2 ? 'VOLLEYBALL' : '배구 감독', x + 96, 20, i % 2 ? 23 : 25, fg);
       r('#0f1320', x, 3, 2, 33);
     });
     r('#4c5876', 0, 0, W, 2);
@@ -316,8 +320,8 @@ const arenaP = (x, y, h) => (flipped ? P(9 - x, 18 - y, h) : P(x, y, h));
 // 바닥 · 광고판 · 관중석. 카메라가 그대로면 지난번에 찍은 그림을 다시 써요
 function drawArena(W, H) {
   if (!arenaArt) buildArena();
-  // 경기하는 팀이 바뀌면 광고판만 새로 만들어요
-  const teams = game.teams.our + '|' + game.teams.opp;
+  // 경기하는 팀이 바뀌거나 코트를 뒤집으면 광고판만 새로 만들어요
+  const teams = game.teams.our + '|' + game.teams.opp + '|' + flipped;
   if (teams !== boardKey) {
     boardKey = teams;
     arenaArt.rows[0].tex = boardTex(teamBoards());
@@ -387,7 +391,7 @@ function paintFloorRow(px, o, n, x, y, sx, sy, wx, wy, q, tw, th, data) {
 function paintArena(px, bw, bh, C) {
   const u = ART_PX, ortho = !tiltOn(), VZ = C.VZ;
   const phi = ortho ? 0 : camPitch(C), c = Math.cos(phi), s = Math.sin(phi);
-  const ring = ARENA_RING[display.cam];
+  const ring = ARENA_RING[display.cam], boardShift = 990 + BOARD_SHIFT[display.cam];
   const { rows, floor } = arenaArt;
   // r(앞으로 간 거리) → 화면 높이 Y 와 1m 크기 k (둘 다 도트 칸 단위)
   const yOf = (r) => (ortho ? ((VIEW.y1 - r - VIEW.y0) * scale) / u : (tilt.oy - ((r * s - C.HEIGHT * c) / (r * c + C.HEIGHT * s)) * tilt.F) / u);
@@ -440,11 +444,12 @@ function paintArena(px, bw, bh, C) {
       const left = ray.dx < 0 || (C.side && ray.dy > 0); // 화면 왼쪽 벽인지
       const pos = C.side ? (along ? ring.y1 - wy : left ? wx - ring.x1 : ring.x1 - wx)
         : along ? (left ? ring.y0 - wy : wy - ring.y0) : wx - (ortho ? 0 : ring.x0);
-      const tx = Math.floor((pos + 990) * T.ppm) % T.w;
+      const shift = w.board ? boardShift : 990;
+      const tx = Math.floor((pos + shift) * T.ppm) % T.w;
       const from = Math.min(topY, bh) - 1;
       // 벽 앞 바닥 (광고판 뒤 통로)
       if (n > 0) for (let y = Math.min(from, bh - 1); y >= Math.max(0, y1); y--) px[y * bw + i] = GAP;
-      const fx = w.board ? (pos + 990) * T.ppm - 0.5 : 0, xa = Math.floor(fx) % T.w, xb = (xa + 1) % T.w, fxw = ((fx % 1) * 256) | 0;
+      const fx = w.board ? (pos + shift) * T.ppm - 0.5 : 0, xa = Math.floor(fx) % T.w, xb = (xa + 1) % T.w, fxw = ((fx % 1) * 256) | 0;
       for (let y = Math.min(from, y1 - 1), e = Math.max(0, y0); y >= e; y--) {
         const ty = ((y + 0.5 - y0) / kv) * T.ppm;
         if (w.board) { // 글자 획이 빠지지 않게 이웃한 네 칸을 섞어요
