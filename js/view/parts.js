@@ -5,7 +5,7 @@
 //      face/eyes/brow/band.png : 한 줄 = 부품 하나, 칸 6개 = [앞, 뒤, 옆(-14도), 옆(0도), 옆(7도), 옆(14도)]
 //      hair.png : 한 줄 = 머리 하나, 앞 6칸 = 몸 뒤에 깔리는 머리, 뒤 6칸 = 머리통 위에 덮는 머리
 //      torso.png(목·윗옷·바지) / legs.png(다리·신발) / arms.png : 머리 없는 몸. 위에서부터 체형 0번, 1번, 2번...
-//        체형 하나는 [테두리·신발·바지 / 살 / 유니폼] 겹으로 되어 있어요 (팔은 유니폼 겹 없음). SEC = 한 겹 높이
+//        체형 하나는 [테두리·신발·바지 / 살 / 유니폼 / 옷깃] 겹으로 되어 있어요 (팔의 셋째 겹은 팔꿈치 보호대, 옷깃 겹은 몸통에만). SEC = 한 겹 높이
 //  - 살·머리카락·유니폼은 흰색~회색으로 그려 두고 게임에서 색을 곱해요. 그래서 색은 마음대로 바꿀 수 있어요
 //  - 그림 칸을 읽지 않고 겹쳐 그리기만 해서, 파일로 바로 열어도(file://) 막히지 않아요
 // =====================================================================
@@ -14,8 +14,8 @@
 //  arms, torso, hips(바지), legs, over(머리 앞으로 오는 팔) = [그림 x, 그림 y, 너비, 높이, 목에서 x, 목에서 y]
 const PARTS_BODY = { SEC: {"arms": 260, "torso": 163, "legs": 161}, man: {
   "front_ready":{"t":0,"top":6,"bot":65,"ax":0.5,"jx":0.1,"jy":17.6,"arms":[402,67,42,46,-21,1],"torso":[234,0,37,40,-18,-6],"hips":[445,117,46,14,-23,29],"legs":[51,125,58,34,-29,32]},
-  "front_recv":{"t":0,"top":6,"bot":65,"ax":0.0,"jx":0.6,"jy":19.2,"arms":[323,117,43,37,-21,0],"torso":[78,0,38,41,-18,-6],"hips":[492,117,42,14,-21,28],"legs":[0,125,50,35,-25,31]},
-  "front_set":{"t":0,"top":41,"bot":65,"ax":0.5,"jx":0.3,"jy":17.5,"arms":[528,0,70,49,-35,-36],"over":[120,117,70,39,-35,-42],"torso":[0,0,39,42,-19,-6],"hips":[508,149,41,11,-21,30],"legs":[110,125,49,34,-24,32]},
+  "front_recv":{"t":0,"top":6,"bot":65,"ax":0.0,"jx":0.7,"jy":19.2,"arms":[323,117,43,37,-21,0],"torso":[78,0,38,41,-18,-6],"hips":[492,117,42,14,-21,28],"legs":[0,125,50,35,-25,31]},
+  "front_set":{"t":0,"top":41,"bot":65,"ax":0.5,"jx":0.3,"jy":17.6,"arms":[528,0,70,49,-35,-36],"over":[120,117,70,39,-35,-42],"torso":[0,0,39,42,-19,-6],"hips":[508,149,41,11,-21,30],"legs":[110,125,49,34,-24,32]},
   "front_fists":{"t":0,"top":6,"bot":64,"ax":-0.4,"jx":0.1,"jy":18.5,"arms":[0,232,52,27,-26,-1],"torso":[0,43,37,37,-18,-6],"hips":[476,134,42,13,-21,29],"legs":[270,125,51,32,-25,33]},
   "front_spike":{"t":4,"top":20,"bot":71,"ax":-12.4,"jx":0.0,"jy":19.8,"arms":[191,117,79,39,-39,-21],"torso":[272,0,36,40,-20,-6],"hips":[519,134,34,13,-19,31],"legs":[278,87,43,36,-30,36]},
   "front_block":{"t":0,"top":51,"bot":70,"ax":-1.5,"jx":0.5,"jy":17.7,"arms":[0,0,62,66,-31,-52],"torso":[38,43,39,37,-19,-6],"hips":[394,149,37,12,-17,29],"legs":[322,87,34,36,-16,35]},
@@ -37,8 +37,8 @@ const PARTS_BODY = { SEC: {"arms": 260, "torso": 163, "legs": 161}, man: {
   "back_block":{"t":1,"top":37,"bot":76,"ax":0.0,"jx":-0.0,"jy":16.8,"arms":[232,0,62,53,-31,-38],"torso":[275,81,38,31,-19,1],"hips":[72,134,37,14,-19,30],"legs":[369,0,34,40,-17,37]},
   "back_jump":{"t":1,"top":32,"bot":76,"ax":-0.2,"jx":-0.1,"jy":16.8,"arms":[160,67,82,48,-41,-33],"torso":[314,81,37,31,-18,1],"hips":[110,134,37,14,-19,30],"legs":[404,0,34,40,-17,37]},
   "back_cheer":{"t":1,"top":34,"bot":76,"ax":0.0,"jx":-0.2,"jy":18.0,"arms":[63,0,68,63,-31,-35],"torso":[40,81,38,34,-19,0],"hips":[182,149,36,13,-18,32],"legs":[471,47,34,38,-17,39]},
-  "front_recvPrep":{"t":0,"top":6,"bot":59,"ax":-0.5,"jx":0.5,"jy":15.5,"arms":[91,198,85,32,-42,0],"torso":[530,43,37,35,-18,-6],"hips":[148,134,89,14,-44,26],"legs":[195,125,74,34,-33,26]},
-  "front_setOut":{"t":0,"top":36,"bot":69,"ax":0.5,"jx":0.4,"jy":17.2,"arms":[243,67,75,48,-38,-37],"torso":[221,43,39,37,-19,-6],"hips":[238,134,39,14,-19,29],"legs":[497,87,47,36,-23,34]},
+  "front_recvPrep":{"t":0,"top":6,"bot":59,"ax":-0.5,"jx":0.6,"jy":15.5,"arms":[91,198,85,32,-42,0],"torso":[530,43,37,35,-18,-6],"hips":[148,134,89,14,-44,26],"legs":[195,125,74,34,-33,26]},
+  "front_setOut":{"t":0,"top":36,"bot":69,"ax":0.5,"jx":0.5,"jy":17.3,"arms":[243,67,75,48,-38,-37],"torso":[221,43,39,37,-19,-6],"hips":[238,134,39,14,-19,29],"legs":[497,87,47,36,-23,34]},
   "front_follow":{"t":4,"top":13,"bot":70,"ax":-11.2,"jx":1.1,"jy":18.1,"arms":[448,117,87,37,-41,-14],"torso":[424,0,41,38,-21,-6],"hips":[278,134,37,14,-21,30],"legs":[506,47,48,38,-33,33]},
   "front_hit":{"t":5,"top":26,"bot":75,"ax":-11.9,"jx":0.9,"jy":19.2,"arms":[0,67,86,49,-43,-27],"torso":[309,0,39,40,-21,-6],"hips":[240,117,39,15,-21,31],"legs":[94,47,47,39,-31,37]},
   "front_land":{"t":0,"top":6,"bot":69,"ax":-7.9,"jx":-0.7,"jy":16.0,"arms":[426,160,83,34,-44,0],"torso":[568,43,38,35,-21,-6],"hips":[0,117,88,16,-49,25],"legs":[163,0,65,41,-44,29]},
@@ -62,13 +62,14 @@ const PARTS_BODY = { SEC: {"arms": 260, "torso": 163, "legs": 161}, man: {
 
 const PART_TILE = { W: 88, H: 86, X: 44, Y: 66 }; // 머리 타일 크기와 그 안의 목 자리 (칸)
 const PARTS_H = 110; // 선수 키에 맞출 칸 수
-const PART_SKIN = ['#ffd0b6', '#fec0a0', '#f6b08c', '#d89670', '#aa6e50', '#764c3a'];
+const PART_SKIN = ['#ffceb4', '#ffbc9a', '#f5aa84', '#d89670', '#aa6e50', '#764c3a'];
 const PART_HAIR = ['#3c3c56', '#5c423a', '#865c40', '#b07e50', '#ecc478', '#a04a38', '#f0e2be'];
 const PART_BAND = [null, '#ffffff', '#34343e', 'kit'];
 const PART_BUZZ = 20, PART_BUZZ_ROW = 27; // 삭발: 머리 모양 번호와 hair.png 줄. 두피가 비쳐 보이게 머리색에 살색을 섞어요
-const PART_LAYERS = { torso: 3, legs: 3, arms: 2 }; // 체형 하나에 들어 있는 겹 수
+const PART_LAYERS = { torso: 4, legs: 3, arms: 3 }; // 체형 하나에 들어 있는 겹 수
 const PART_FRONT0 = 22; // hair.png 에서 앞머리가 시작하는 줄 (앞의 0~21 줄 = 묶은 머리·단발·내린 머리)
 const PART_SAD_BROW = 8;
+const PART_SHADE = 'rgba(170,62,50,0.34)'; // 머리카락 아래 이마, 턱 아래 목에 지는 그늘
 
 const partsImg = (n) => artImage('img/players/parts/' + n + '.png');
 const PARTS_FILES = ['torso', 'legs', 'arms', 'face', 'eyes', 'brow', 'hair', 'band'];
@@ -100,6 +101,19 @@ function mixColor(a, b, t) {
   return 'rgb(' + [0, 1, 2].map((i) => Math.round(v(a, i) * (1 - t) + v(b, i) * t)).join(',') + ')';
 }
 
+// 그늘: src 그림을 아래로 dy 칸 내려 어두운 살색으로 만들고, clip 그림 안쪽만 남겨요 (둘 다 g 를 받아 그리는 함수)
+function partShade(w, h, dy, src, clip) {
+  const [c, g] = partCanvas(w, h);
+  g.translate(0, dy); src(g); g.translate(0, -dy);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = PART_SHADE; g.fillRect(0, 0, w, h);
+  const [c2, g2] = partCanvas(w, h);
+  clip(g2);
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(c2, 0, 0);
+  return c;
+}
+
 const partsCache = new Map();
 // 선수 한 동작 그림. key = 'front_ready' 같은 동작 이름. 아직 그림을 불러오는 중이면 null
 function partsFrame(look, kit, key) {
@@ -107,7 +121,7 @@ function partsFrame(look, kit, key) {
   const ims = {};
   for (const n of PARTS_FILES) if (!(ims[n] = partsImg(n))) return null;
   const num = (k) => look[k] || 0;
-  const id = [num('skin'), num('hairColor'), num('band'), num('style'), num('front'), num('down'), num('face'), num('eyes'), num('brow'), num('torso'), num('limb'), num('wide'), kit.fill, kit.text, key].join('|');
+  const id = [num('skin'), num('hairColor'), num('band'), num('style'), num('front'), num('down'), num('face'), num('eyes'), num('brow'), num('torso'), num('limb'), num('pads'), num('wide'), kit.fill, kit.text, key].join('|');
   let f = partsCache.get(id);
   if (f) return f;
   if (partsCache.size > 3000) partsCache.clear();
@@ -119,12 +133,14 @@ function partsFrame(look, kit, key) {
   const skin = PART_SKIN[num('skin')], buzz = num('style') === PART_BUZZ;
   const hair = PART_HAIR[num('hairColor')], hairTop = buzz ? mixColor(hair, skin, 0.3) : hair;
   const styleRow = buzz ? PART_BUZZ_ROW : num('style');
+  const raw = (to, n, row, col = t) => to.drawImage(ims[n], col * W, row * H, W, H, cx - X, cy - Y, W, H);
   const tile = (n, row, color, col = t) => g.drawImage(partPiece(ims[n], col * W, row * H, W, H, color), cx - X, cy - Y);
   // 몸 부위 하나 그리기. q = 그림 자리, v = 체형 번호, only = 그 겹만 (흰색 그대로)
   const body = (n, q, v, to = g, only = -1) => {
     for (let k = 0; k < PART_LAYERS[n]; k++) {
       if (only >= 0 && k !== only) continue;
-      const color = only >= 0 ? null : [null, skin, kit.fill][k];
+      if (n === 'arms' && k === 2 && !num('pads')) continue; // 팔꿈치 보호대 없는 선수
+      const color = only >= 0 || (n === 'arms' && k === 2) ? null : [null, skin, kit.fill, kit.text][k];
       to.drawImage(partPiece(ims[n], q[0], q[1] + (v * PART_LAYERS[n] + k) * PARTS_BODY.SEC[n], q[2], q[3], color), cx + q[4], cy + q[5]);
     }
   };
@@ -144,15 +160,18 @@ function partsFrame(look, kit, key) {
   body('torso', m.torso, torso, mg, 2);
   mg.globalCompositeOperation = 'destination-out';
   for (const k of [0, 1]) body('arms', m.arms, limb, mg, k);
-  const cover = (n, row, col = t) => mg.drawImage(ims[n], col * W, row * H, W, H, cx - X, cy - Y, W, H);
+  const cover = (n, row, col = t) => raw(mg, n, row, col);
+  if (!back) g.drawImage(partShade(c.width, c.height, 4, (q) => raw(q, 'face', num('face')), (q) => body('torso', m.torso, torso, q, 1)), 0, 0);
   tile('face', num('face'), skin); cover('face', num('face'));
   if (back) {
     if (downRow > 0) { tile('hair', downRow, hair, t + 6); cover('hair', downRow, t + 6); }
     tile('hair', styleRow, hairTop, t + 6); cover('hair', styleRow, t + 6);
   } else {
+    const topRow = num('front') ? PART_FRONT0 + num('front') - 1 : styleRow;
+    if (!buzz) g.drawImage(partShade(c.width, c.height, 2, (q) => raw(q, 'hair', topRow, t + 6), (q) => raw(q, 'face', num('face'))), 0, 0);
     tile('eyes', num('eyes'));
     tile('brow', /_sad$/.test(key) ? PART_SAD_BROW : num('brow'), hair);
-    tile('hair', num('front') ? PART_FRONT0 + num('front') - 1 : styleRow, hairTop, t + 6);
+    tile('hair', topRow, hairTop, t + 6);
     const bc = PART_BAND[num('band')];
     if (bc) tile('band', num('wide'), bc === 'kit' ? kit.fill : bc);
     if (m.over) body('arms', m.over, limb);
