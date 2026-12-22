@@ -250,6 +250,8 @@ function toCourt(clientX, clientY) {
 
 // ---------- 그리기 ----------
 function draw() {
+  // 리그 · 시나리오 메뉴처럼 코트가 숨어 있으면 캔버스 크기가 0이에요. 그릴 게 없으니 건너뛰어요
+  if (!canvas.width || !canvas.height) return;
   flipped = courtFlipped();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const W = canvas.width / dpr, H = canvas.height / dpr;
