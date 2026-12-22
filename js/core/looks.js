@@ -13,8 +13,8 @@ const LOOKS = {
   skin: [30, 36, 20, 8, 4, 2],
   //  머리 모양: 0 높은 포니테일, 1 높은 웨이브 포니테일, 2 낮은 포니테일, 3 한 갈래 땋기, 4 버블 포니테일, 5 높은 똥머리, 6 낮은 똥머리,
   //    7 두 갈래 땋기, 8 양갈래, 9 만두머리, 10 반묶음, 11 콘로우, 12 땋아 올린 머리, 13 곱슬 퍼프,
-  //    14 단발+일자 앞머리, 15 옆가르마 단발, 16 층진 숏컷, 17 숏컷, 18 픽시컷, 19 긴 단발+시스루 앞머리
-  style: [22, 6, 16, 5, 2, 10, 8, 2, 1, 1, 1, 1, 1, 1, 3, 6, 3, 4, 3, 3],
+  //    14 단발+일자 앞머리, 15 옆가르마 단발, 16 층진 숏컷, 17 숏컷, 18 픽시컷, 19 긴 단발+시스루 앞머리, 20 삭발
+  style: [22, 6, 16, 5, 2, 10, 8, 2, 1, 1, 1, 1, 1, 1, 3, 6, 3, 4, 3, 2, 1],
   //  앞머리 (묶은 머리에만): 0 올백, 1 일자, 2 시스루, 3 옆으로 넘김, 4 가운데 가르마, 5 얼굴 옆 가닥
   front: [40, 8, 20, 10, 14, 10],
   //  묶은 머리 아래로 내린 머리 (0·4·5·9번 머리에만): 0 없음, 1 어깨까지, 2 길게
@@ -31,14 +31,19 @@ const LOOKS = {
   eyes: [10, 14, 14, 16, 18, 6, 8, 2, 8, 4],
   //  눈썹: 0 얇은 일자, 1 얇은 곡선, 2 일자, 3 굵은 일자, 4 둥근 아치, 5 각진, 6 올라간, 7 굵은 곡선
   brow: [14, 16, 20, 8, 12, 10, 10, 10],
-  //  체형: 0 슬림, 1 표준, 2 근육, 3 통통
-  body: [24, 50, 16, 10],
+  //  몸통: 0 마름, 1 평범, 2 글래머러스, 3 통통함
+  torso: [28, 46, 14, 12],
+  //  팔다리 굵기: 0 가늘게, 1 보통, 2 탄탄하게. 몸통에 어울리는 굵기가 자주 나오게 아래 LIMB_OF 비율로 뽑아요
+  limb: [30, 48, 22],
 };
+// 몸통마다 팔다리 굵기 비율 [가늘게, 보통, 탄탄하게] (Claude 추측)
+const LIMB_OF = [[65, 33, 2], [15, 65, 20], [15, 65, 20], [0, 40, 60]];
+const TORSO_GLAMOROUS = 2; // 만들어 낸 성인 선수에게만 저절로 나와요. 실제 선수는 나이를 몰라서 look 으로 직접 정해요
 // 앞머리를 따로 못 고르는 머리 (정수리까지 땋았거나, 앞머리가 이미 있는 단발·숏컷)
-const STYLE_WHOLE = [7, 11, 12, 14, 15, 16, 17, 18, 19];
+const STYLE_WHOLE = [7, 11, 12, 14, 15, 16, 17, 18, 19, 20];
 const STYLE_DOWN = [0, 4, 5, 9]; // 아래 머리를 내릴 수 있는 머리
 // 간단한 도트·3D 시점이 쓰는 머리 번호: 0 높은 포니테일, 1 낮은 포니테일, 2 똥머리, 3 단발, 4 숏컷, 5 땋은 머리
-const STYLE_SIMPLE = [0, 0, 1, 5, 0, 2, 2, 5, 1, 2, 0, 5, 5, 2, 3, 3, 4, 4, 4, 3];
+const STYLE_SIMPLE = [0, 0, 1, 5, 0, 2, 2, 5, 1, 2, 0, 5, 5, 2, 3, 3, 4, 4, 4, 3, 4];
 
 // 이름 → 늘 같은 숫자 (간단한 해시)
 function lookHash(s) {
@@ -54,10 +59,15 @@ function lookPick(weights, r) {
   return weights.length - 1;
 }
 
-// 새 외형 뽑기 (생성 선수용). rand = 0~1 난수 함수
-function newLook(rand = Math.random) {
+// 새 외형 뽑기 (생성 선수용). rand = 0~1 난수 함수, real = 실제 선수
+function newLook(rand = Math.random, real = false) {
   const out = {};
-  for (const part of Object.keys(LOOKS)) out[part] = lookPick(LOOKS[part], rand());
+  for (const part of Object.keys(LOOKS)) {
+    let w = LOOKS[part];
+    if (part === 'torso' && real) w = w.map((x, k) => (k === TORSO_GLAMOROUS ? 0 : x));
+    if (part === 'limb') w = LIMB_OF[out.torso];
+    out[part] = lookPick(w, rand());
+  }
   // 서로 안 어울리는 부위 정리
   if (STYLE_WHOLE.includes(out.style)) out.front = 0;
   if (!STYLE_DOWN.includes(out.style)) out.down = 0;
@@ -78,7 +88,7 @@ function lookOf(p) {
     let s = lookHash(id) || 1;
     const rand = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    lk = newLook(rand);
+    lk = newLook(rand, true);
     // 한글 이름 2~3글자(국내 선수)는 아주 어두운 피부와 금발·탈색을 빼요 (Claude 추측 규칙. 실제 모습과 다르면 look 을 직접 정해요)
     if (/^[가-힣]{2,3}$/.test(p.name || '')) { lk.skin %= 3; if (lk.hairColor === 4 || lk.hairColor === 6) lk.hairColor = 1; }
     lookCache.set(id, lk);
