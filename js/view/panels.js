@@ -87,8 +87,9 @@ function renderResult() {
   resultEl.classList.remove('open');
   resultEl.style.borderColor = headColor;
   // 공이 죽은 곳을 가리지 않게: 우리 코트에서 끝나면 위쪽, 상대 코트에서 끝나면 아래쪽에
-  resultEl.classList.toggle('top', endY >= RULES.NET_Y);
-  resultEl.classList.toggle('bottom', endY < RULES.NET_Y);
+  const low = (endY >= RULES.NET_Y) !== courtFlipped(); // 화면에서 아래쪽 코트인지 (코트가 바뀌어 있으면 반대)
+  resultEl.classList.toggle('top', low);
+  resultEl.classList.toggle('bottom', !low);
   resultEl.hidden = false;
   resultEl.scrollTop = 0;
 }
@@ -401,7 +402,7 @@ function renderCoach() {
   if (!defEl.hidden) defEl.innerHTML = defRow(false);
   // 상대 서브 전 창
   renderAtkOrder(waiting);
-  btn.hidden = ap || coach && !(ordering && o.step === 5) && game.phase !== 'result' && game.phase !== 'lineup' && !waiting;
+  btn.hidden = ap || coach && !(ordering && o.step === 5) && game.phase !== 'result' && game.phase !== 'lineup' && game.phase !== 'swap' && !waiting;
   if (!coach) return;
   if (ordering && o.step === 5) setButton('서브 지시!', false);
   if (!ordering) return;
@@ -800,6 +801,7 @@ Object.assign(ui, {
   autoPlay: renderAutoPlay,
   speed: renderSpeed,
   squadNews: showSquadNews,
+  showSwap: () => swapOn(),
   league: () => { if (currentTab === 'league') renderLeague(); renderTeams(); if (typeof renderGate === 'function') renderGate(); },
   goLeague: () => showTab('league'),
   scenario: () => { if (currentTab === 'scenario') renderScenario(); renderScore(); if (typeof renderGate === 'function') renderGate(); },

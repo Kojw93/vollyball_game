@@ -37,7 +37,10 @@ const display = {
   showRecv: load('vb_showrecv_v1', true), // 리시브 원들을 화면에 보여줄지 (전체 켜기/끄기)
   // 범위별로 보여줄지: 서브 전 예측, 낙하 예상, 리시브 범위, 다이빙 범위, 수비 인지 범위, 겹친 곳, 토스 공격 자리, 공격 목표
   layers: { pre: true, post: true, rng: true, dive: true, aware: true, mc: true, toss: true, atk: true, ...load('vb_layers_v1', {}) },
-  flip: load('vb_flip_v1', false), // 세트마다 코트 바꾸기 (켜면 실제처럼 우리 팀이 위·아래로 바뀌어요)
+  // 코트 체인지(세트마다, 5세트는 8점에)를 화면에 보여줄지. 중계 시점은 실제 중계처럼 처음부터 켜져 있고,
+  //  다른 시점은 우리 팀이 늘 아래에 있도록 처음엔 꺼져 있어요
+  tvFlip: load('vb_tvflip_v1', true),
+  flip: load('vb_flip_v1', false),
   turn: load('vb_turn_v1', false), // 코트 뒤집어 보기 (🔄 버튼, 키보드 F): 언제든 반대쪽에서 봐요
   tvZoom: load('vb_tvzoom_v1', true), // 중계 시점에서 실제 중계처럼 줌인 (js/view/tvcam.js)
   arena: load('vb_arena_v1', true), // 도트 경기장 배경 (js/view/arena.js). 끄면 단색 코트
@@ -54,6 +57,7 @@ function setCam(id) {
   if (!CAMS[id]) return;
   display.cam = id;
   save(landMode ? 'vb_cam_land_v1' : 'vb_cam_v1', id);
+  swapViewChanged();
   if (id === '3d') load3d();
   resize();
 }
@@ -77,16 +81,15 @@ function load3d() {
 if (display.cam === '3d') setTimeout(load3d, 0);
 function nextCam() { setCam(CAM_IDS[(CAM_IDS.indexOf(display.cam) + 1) % CAM_IDS.length]); }
 
-// 지금 코트가 바뀌어 있는지 (우리 팀이 위쪽): 2·4세트, 5세트는 한 팀이 8점을 내면 바꿔요
+// 지금 시점에서 코트 체인지를 보여주는지
+const swapOn = () => (CAMS[display.cam].side ? display.tvFlip : display.flip);
+// 코트 체인지 중에 안 보여주는 시점·설정으로 바꾸면 걸어가는 모습은 건너뛰어요
+function swapViewChanged() { if (game.phase === 'swap' && !swapOn()) endSwap(); }
+// 지금 코트가 바뀌어 있는지 (우리 팀이 위쪽, 중계 시점은 오른쪽). 언제 바꾸는지는 js/core/match.js courtSwapped
 //  계산(js/core)은 늘 우리 팀이 아래인 좌표 그대로이고, 화면에 그릴 때만 180° 돌려요
 let flipped = false;
 function courtFlipped() {
-  let f = false;
-  if (display.flip) {
-    const m = match;
-    f = (m.setNo - 1) % 2 === 1;
-    if (m.setNo >= MATCH_RULES.MAX_SETS && Math.max(m.score.our, m.score.opp) >= 8) f = !f;
-  }
+  const f = swapOn() && courtSwapped();
   return display.turn ? !f : f; // 🔄 코트 뒤집어 보기를 켜면 한 번 더 뒤집어요
 }
 // 🔄 코트 뒤집어 보기 켜기/끄기
@@ -278,7 +281,8 @@ function draw() {
   }
 
   // 지난 서브 낙하 지점
-  for (const h of game.history) {
+  const swapping = game.phase === 'swap'; // 코트 체인지: 선수들이 반대쪽으로 걸어가는 중 (원·표시는 숨겨요)
+  if (!swapping) for (const h of game.history) {
     ctx.fillStyle = GRADE_COLOR[h.key];
     ctx.globalAlpha = 0.55;
     circle(h.x, h.y, 0.16, true);
@@ -304,7 +308,7 @@ function draw() {
   // 수비 인지 범위 겹친 곳, 궤적 예측 원들 (서브 전 예측 범위, 서브 후 낙하 예상 범위)
   // (랠리 중에는 서브 리시브 때의 원들은 숨겨요)
   const oppServing = game.phase === 'oppServe';
-  if (display.showRecv && !inRally() && !oppServing) { if (display.layers.mc) drawOverlap(); drawPredictions(); }
+  if (display.showRecv && !inRally() && !oppServing && !swapping) { if (display.layers.mc) drawOverlap(); drawPredictions(); }
 
   const rt = inRally() ? rallyT() : 0;
   const rangeMark = inRally() ? activeMarks(rt).find((m) => m.type === 'range') : null;
@@ -317,7 +321,7 @@ function draw() {
     const pos = ourPos(i);
     const active = rangeMark && rangeMark.team === 'our' && rangeMark.idx === i;
     people.push({ team: 'our', i, p, pos, front: isFrontRow(posOf(match.rot.our, i)),
-      hi: (!inRally() && !oppServing && i === game.serverIdx) || active,
+      hi: (!inRally() && !oppServing && !swapping && i === game.serverIdx) || active,
       ranges: display.showRecv && ((rangeMark && rangeMark.team === 'our') || oppServing), active,
       facing: inRally() ? 'our:' + i : null, badge: posOf(match.rot.our, i),
       tags: inRally() ? rallyTags('our:' + i, rt) : [] });
@@ -332,8 +336,8 @@ function draw() {
     if (inRally()) tags.push(...rallyTags('opp:' + i, rt));
     else { const st = receiverStatus(i); if (st) tags.push(st); }
     people.push({ team: 'opp', i, p: game.opp[i], pos, front: isFrontRow(posOf(match.rot.opp, i)), hi: active,
-      ranges: display.showRecv && !oppServing && (!inRally() || (rangeMark && rangeMark.team === 'opp')), active,
-      facing: inRally() ? 'opp:' + i : i, badge: posOf(match.rot.opp, i), tags });
+      ranges: display.showRecv && !oppServing && !swapping && (!inRally() || (rangeMark && rangeMark.team === 'opp')), active,
+      facing: inRally() ? 'opp:' + i : swapping ? null : i, badge: posOf(match.rot.opp, i), tags });
   });
 
   // 선수마다 지금 동작 (도트 그림과 3D 가 같이 써요)
@@ -374,8 +378,8 @@ function draw() {
 
   // 글자: 체력 막대, 자리 번호, 상태 글자 (선수 그림에 안 가리게 맨 위에). 이름은 도트 시점이면 위에서 선수와 같이 그렸어요
   for (const e of people) {
-    if (!inRally()) drawStamina(e.pos, e.p);
-    if (!inRally()) drawPosBadge(e.pos, e.badge, e.p);
+    if (!inRally() && !swapping) drawStamina(e.pos, e.p);
+    if (!inRally() && !swapping) drawPosBadge(e.pos, e.badge, e.p);
     if (three) drawName(e.pos, e.p);
     drawTags(e.pos, e.tags, e.p);
   }
@@ -385,10 +389,29 @@ function draw() {
   drawBall(three);
   drawHoverRing(); // 마우스를 올린 선수 (js/view/hover.js)
 
+  if (swapping) drawSwapBanner(W);
   drawAnnounce(); // 선수 자율: 고른 서브 글자
   drawOppAnnounce(); // 상대 서브: 누가 무슨 서브
   if (game.autoPlay && game.autoPlay.fast) drawFastCover(W, H); // 결과만 보기: 코트를 가리고 점수만
   if (clock.paused) drawPaused(W, H);
+}
+
+// 코트 체인지 자막: 코트 한가운데 (선수들은 코트 밖으로 돌아가서 안 가려요)
+function drawSwapBanner(W) {
+  const u = Math.max(14, Math.min(26, W / 36));
+  const sub = match.midSwap ? `${match.setNo}세트 ${match.score.our} : ${match.score.opp}` : `${match.setNo - 1}세트 끝 → ${match.setNo}세트`;
+  const c = P(4.5, 9), bw = u * 11, bh = u * 3, bx = c.X - bw / 2, by = c.Y - bh / 2;
+  ctx.fillStyle = 'rgba(10,18,32,0.88)';
+  roundRect(bx, by, bw, bh, 10); ctx.fill();
+  ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffd23f';
+  ctx.font = `800 ${Math.round(u)}px sans-serif`;
+  ctx.fillText('🔄 코트 체인지', c.X, by + bh * 0.35);
+  ctx.fillStyle = '#eef3fa';
+  ctx.font = `${Math.round(u * 0.62)}px sans-serif`;
+  ctx.fillText(sub, c.X, by + bh * 0.74);
 }
 
 // 일시정지: 코트를 살짝 어둡게 하고 가운데 글자
@@ -776,6 +799,7 @@ function drawFloorMarks(e, three = false) {
 
 // 선수가 바라보는 곳 (코트 좌표)
 function lookOfPlayer(e, pos) {
+  if (game.phase === 'swap') return swapLook(e.team + ':' + e.i, pos);
   if (inRally() || e.team === 'opp') return lookAt(pos, e.facing != null ? e.facing : e.i);
   if (game.phase === 'oppServe') return OPP_SERVE_SPOT;
   return { x: pos.x, y: pos.y - 5 }; // 우리 서브 전후: 네트 쪽

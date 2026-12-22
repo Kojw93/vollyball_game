@@ -38,6 +38,7 @@ const ui = {
   squad() {},                       // 선수단 (교체·리베로·체력·작전타임)
   autoPlay() {},                    // 자동 진행 버튼·상태
   speed() {},                       // 일시정지 · 경기 속도 버튼
+  showSwap() { return false; },     // 코트 체인지 때 선수들이 걸어가는 모습을 보여줄지 (화면이 없으면 바로 바꿔요)
   squadNews(items) {},              // 코트 위 알림: CPU 가 한 교체·작전타임 [{ team, text }]
 };
 
@@ -92,6 +93,7 @@ const game = {
   pending: null,        // 상대 서브: 곧 넣을 서브 (js/core/match.js)
   oppWait: false,       // 상대 서브 전: 우리 감독이 리시브 후 공격 · 수비 대형을 고르는 중 ("서브 받기"를 기다려요)
   autoNext: load('vb_autonext_v1', false), // 결과를 잠깐 보여준 뒤 다음 랠리로 자동 진행
+  swap: null,           // 코트 체인지 중 (phase 'swap'): 선수마다 걸어가는 길 (아래 startSwap)
   autoPlay: null,       // 자동 진행 중이면 { scope, fast, ... } (아래 "자동 진행")
 };
 // 자동 진행 중에는 선수 모드여도 감독 모드처럼 선수가 알아서 서브해요
@@ -188,13 +190,14 @@ function tapCourt(x, y) {
   if (clock.paused) return; // 일시정지 중에는 경기가 진행되지 않아요
   if (game.autoPlay) return; // 자동 진행 중에는 결정을 대신 해요
   if (game.phase === 'lineup') return; // 선발 고르는 중
+  if (game.phase === 'swap') { endSwap(); return; } // 코트 체인지 건너뛰기
   if (isCoach()) {
     // 감독 모드: 코트를 눌러 ③(구역·목적타 선수)만 고를 수 있어요. 서브는 선수가 알아서 쳐요
     if (game.phase === 'aim') coachTap(x, y);
     else if (game.phase === 'result') goNext();
     return;
   }
-  if (game.phase === 'result' && !nextIsOurs()) { goNext(); return; } // 다음이 상대 서브거나 세트가 끝났으면
+  if (game.phase === 'result' && (!nextIsOurs() || midSwapDue())) { goNext(); return; } // 다음이 상대 서브거나, 세트가 끝났거나, 코트를 바꿀 차례면
   if (game.phase === 'aim' || game.phase === 'result') {
     if (y < RULES.NET_Y - 0.3) {
       if (game.phase === 'result') resetRally();
@@ -213,6 +216,7 @@ function onAction() {
   if (clock.paused) return; // 일시정지 중에는 경기가 진행되지 않아요
   if (game.autoPlay) return; // 자동 진행 중에는 결정을 대신 해요
   if (game.phase === 'lineup') { confirmLineup(); return; }
+  if (game.phase === 'swap') { endSwap(); return; } // 코트 체인지 건너뛰기
   if (game.phase === 'oppServe') { oppReady(); return; } // 상대 서브 전 고르기 끝
   if (isCoach()) {
     if (game.phase === 'aim' && game.order.step === 5) beginCoachServe();
@@ -580,11 +584,15 @@ function goNext() {
       ' 해서 원래 선수와 바꿔야 해요. 아래 선수단에서 "리베로 빼기"를 누르세요');
     return;
   }
+  const from = midSwapDue() ? swapFrom() : null; // 5세트 8점: 코트 체인지
+  if (midSwapDue()) match.midSwap = true;
   saveMatch();
-  nextServe();
+  if (from) startSwap(from);
+  else nextServe();
 }
 function newSet() {
   const newGame = !!match.matchOver;
+  const from = newGame ? null : swapFrom(); // 세트 사이: 코트 체인지
   // 세트 사이에는 모두 조금 회복, 새 경기는 다 회복한 채로
   for (const t of ['our', 'opp']) restAll(t, newGame ? 1e9 : SQUAD_RULES.SET_BREAK);
   if (newGame) { closeBox(match); clearBox(); } // 끝난 경기 기록은 "지난 경기"로
@@ -592,6 +600,57 @@ function newSet() {
   if (newGame) { match.leagueDone = false; match.scenarioDone = false; }
   saveMatch();
   savePlayers();
+  if (from) startSwap(from);
+  else nextServe();
+}
+
+// ---------- 코트 체인지 (phase 'swap') ----------
+//  선수들이 네트 기둥을 돌아 반대쪽 코트로 걸어가요. 두 팀이 부딪히지 않게 서로 다른 쪽 기둥으로 돌아요.
+//  좌표는 "바뀐 다음" 기준이에요 (우리 팀이 다시 y 9~18). 그래서 출발하는 곳은 지금 자리를 180° 돌린 자리예요.
+const turned = (q) => ({ x: RULES.COURT_W - q.x, y: RULES.COURT_L - q.y });
+// 지금 서 있는 자리 (바꾸기 전에 불러요). 걸어가는 모습을 안 보여줄 때는 null
+function swapFrom() {
+  if ((game.autoPlay && game.autoPlay.fast) || !ui.showSwap()) return null;
+  return { our: game.our.map((_, i) => ourPos(i)), opp: game.opp.map((_, i) => receiverPos(i)) };
+}
+function startSwap(from) {
+  resetRally();
+  game.target = null;
+  placeOpp();
+  // 도착할 자리: 바로 다음 랠리에서 설 자리
+  const oppServes = match.lineupDone && match.serving === 'opp';
+  const sv = match.lineupDone ? match.rot.our[0] : game.serverIdx;
+  const to = {
+    our: game.our.map((_, i) => (oppServes ? game.ourRecv[i] : i === sv ? SERVER_SPOT : game.ourStand[i])),
+    opp: game.opp.map((r, i) => (!oppServes ? r : i === match.rot.opp[0] ? OPP_SERVE_SPOT : game.oppStand[i])),
+  };
+  const paths = {};
+  let far = 0;
+  for (const t of ['our', 'opp']) {
+    from[t].forEach((q, i) => {
+      const a = turned(q), b = to[t][i];
+      const out = MATCH_RULES.SWAP_OUT + ((i % 3) - 1) * 0.5; // 세 줄로 나눠서 겹치지 않게
+      const x = t === 'our' ? -out : RULES.COURT_W + out;
+      const s = Math.sign(b.y - a.y) || 1;
+      const pts = [a, { x, y: RULES.NET_Y - s * 2 }, { x, y: RULES.NET_Y + s * 2 }, b].map(({ x, y }) => ({ x, y }));
+      const len = pts.slice(1).reduce((n, p, k) => n + dist(pts[k], p), 0);
+      paths[t + ':' + i] = { pts, len };
+      far = Math.max(far, len);
+    });
+  }
+  game.swap = { paths, speed: far / (MATCH_RULES.SWAP_TIME - 0.5) }; // 제일 먼 선수가 도착하고 0.5초 뒤에 끝나요
+  game.phase = 'swap';
+  game.phaseStart = now();
+  ui.score();
+  ui.button('건너뛰기 ▶', false);
+  ui.hint(match.midSwap ? `🔄 ${MATCH_RULES.SWAP_POINT}점 코트 체인지! 두 팀이 코트를 바꿔요`
+    : `🔄 코트 체인지! ${match.setNo}세트는 반대쪽 코트에서 해요`);
+  ui.coach();
+  ui.servePick();
+}
+function endSwap() {
+  if (game.phase !== 'swap') return;
+  game.swap = null;
   nextServe();
 }
 
@@ -766,6 +825,7 @@ function nextServe() {
   game.blocked = false;
   game.oppWait = false;
   resetRally();
+  if (midSwapDue()) { match.midSwap = true; saveMatch(); } // 8점에서 저장된 경기를 이어서 할 때
   if (!match.lineupDone) { startLineup(); return; } // 세트 시작 전: 선발 고르기
   game.target = null;
   game.order = newOrder();
@@ -809,6 +869,8 @@ function update() {
     if (game.oppWait) { // 우리 감독이 고르는 중 (js/core/match.js startOppServe)
       if (game.autoPlay || (game.autoNext && t >= MATCH_RULES.AUTO_NEXT)) oppReady();
     } else if (t >= MATCH_RULES.OPP_ANNOUNCE) runOppServe(); // 상대 서브: 누가 무슨 서브를 하는지 보여준 뒤 서브
+  } else if (game.phase === 'swap') {
+    if (t >= MATCH_RULES.SWAP_TIME) endSwap();
   } else if (game.phase === 'result') {
     if (game.autoNext && !match.over && !game.blocked && game.shot && t >= MATCH_RULES.AUTO_NEXT) goNext();
   } else if (game.phase === 'announce') {
@@ -829,7 +891,7 @@ function update() {
 
 // ---------- 명령: 서브 종류 / 세기 고르기 ----------
 // 서브 종류를 고를 수 있을 때: 우리 서브 차례 (결과 화면이면 다음이 우리 서브일 때만)
-const canChoose = () => !game.autoPlay && (game.phase === 'aim' || (game.phase === 'result' && nextIsOurs()));
+const canChoose = () => !game.autoPlay && (game.phase === 'aim' || (game.phase === 'result' && nextIsOurs() && !midSwapDue()));
 
 function chooseServe(id) {
   if (!canChoose()) return;
