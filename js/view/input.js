@@ -112,6 +112,9 @@ document.querySelectorAll('#recvLegend input[data-layer]').forEach((el) => {
 const flipEl = document.getElementById('flipCourt');
 flipEl.checked = display.flip;
 flipEl.addEventListener('change', () => { display.flip = flipEl.checked; save('vb_flip_v1', display.flip); renderCoach(); });
+const tvZoomEl = document.getElementById('tvZoom');
+tvZoomEl.checked = display.tvZoom;
+tvZoomEl.addEventListener('change', () => { display.tvZoom = tvZoomEl.checked; save('vb_tvzoom_v1', display.tvZoom); tvZoomEl.blur(); });
 const showRecvEl = document.getElementById('showRecv');
 showRecvEl.checked = display.showRecv;
 showRecvEl.addEventListener('change', () => {

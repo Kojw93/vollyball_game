@@ -26,7 +26,8 @@ const CAMS = {
   tilt: { label: '비스듬히', VZ: 1.0, DIST: 10, HEIGHT: 30 }, // 12/19 사용자: 3등신은 머리가 커서 더 커 보여 조금 줄였어요 (1.2 → 1.0)
   // 12/21 사용자: TV 중계 화면처럼 가로로. 카메라가 왼쪽 사이드라인(x=0) 바깥 DIST m, 높이 HEIGHT m 에서 코트 가운데를 봐요.
   //  네트가 화면 가운데에 세로로 서고, 우리 팀(y 9~18)이 화면 왼쪽이에요
-  tv: { label: '중계', VZ: 1.0, DIST: 8, HEIGHT: 8, side: true },
+  //  yaw = 카메라를 좌우로 돌린 각도. DIST·HEIGHT·yaw 는 공을 따라갈 때 js/view/tvcam.js 가 매 프레임 바꿔요
+  tv: { label: '중계', VZ: 1.0, DIST: 8, HEIGHT: 8, yaw: 0, side: true },
   '3d': { label: '3D', VZ: 1.3, DIST: 10, HEIGHT: 20 },
 };
 const CAM_IDS = Object.keys(CAMS);
@@ -38,6 +39,7 @@ const display = {
   layers: { pre: true, post: true, rng: true, dive: true, aware: true, mc: true, toss: true, atk: true, ...load('vb_layers_v1', {}) },
   flip: load('vb_flip_v1', false), // 세트마다 코트 바꾸기 (켜면 실제처럼 우리 팀이 위·아래로 바뀌어요)
   turn: load('vb_turn_v1', false), // 코트 뒤집어 보기 (🔄 버튼, 키보드 F): 언제든 반대쪽에서 봐요
+  tvZoom: load('vb_tvzoom_v1', true), // 중계 시점에서 공 따라 줌인 (js/view/tvcam.js)
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
 };
 const tiltOn = () => display.cam !== 'top';     // 원근(멀리 있는 게 작게) 시점인지: 비스듬히 · 3D
@@ -104,8 +106,12 @@ function camPitch(C = CAMS[display.cam]) { return Math.atan2(C.HEIGHT, (C.side ?
 function tiltRaw(x, y, hw = 0, C = CAMS[display.cam]) {
   const phi = camPitch(C);
   const c = Math.cos(phi), s = Math.sin(phi);
-  const rf = C.side ? x + C.DIST : 18 + C.DIST - y; // 카메라에서 앞으로 떨어진 거리
-  const lat = C.side ? 9 - y : x - 4.5; // 화면 오른쪽으로 떨어진 거리
+  let rf = C.side ? x + C.DIST : 18 + C.DIST - y; // 카메라에서 앞으로 떨어진 거리
+  let lat = C.side ? 9 - y : x - 4.5; // 화면 오른쪽으로 떨어진 거리
+  if (C.yaw) { // 카메라를 좌우로 돌렸으면 (중계 줌인)
+    const cy = Math.cos(C.yaw), sy = Math.sin(C.yaw);
+    [rf, lat] = [rf * cy + lat * sy, lat * cy - rf * sy];
+  }
   const rz = hw - C.HEIGHT;
   const d = rf * c - rz * s;
   const up = rf * s + rz * c;
@@ -129,9 +135,9 @@ function viewBox(C = CAMS[display.cam]) {
     v0: Math.min(...pts.map((q) => q[1])), v1: Math.max(...pts.map((q) => q[1])),
   };
 }
-const TV_HEIGHT = CAMS.tv.HEIGHT;
+const TV_WIDE = { DIST: CAMS.tv.DIST, HEIGHT: CAMS.tv.HEIGHT }; // 중계 시점에서 코트 전체를 볼 때 카메라 자리
 function fitSideHeight(C, aspect) {
-  for (let H = TV_HEIGHT; H < 14; H += 0.5) {
+  for (let H = TV_WIDE.HEIGHT; H < 14; H += 0.5) {
     const b = viewBox({ ...C, HEIGHT: H });
     if ((b.u1 - b.u0) / (b.v1 - b.v0) <= aspect) return H;
   }
@@ -152,20 +158,24 @@ function resize() {
     scale = Math.min(w / vw, h / vh);
     cw = vw * scale; ch = vh * scale;
   } else {
-    // 가로 화면 전체를 쓰는 중계 시점: 화면 비율에 맞춰 카메라 높이를 8~14m 사이에서 골라요
-    //  (화면이 덜 길쭉할수록 높이 올려서 코트가 위아래로 더 보이게. 세로 화면에서는 늘 8m)
+    // 중계 시점: 화면 비율에 맞춰 카메라 높이를 8~14m 사이에서 골라요
+    //  (화면이 덜 길쭉할수록 높이 올려서 코트가 위아래로 더 보이게)
     const C = CAMS[display.cam];
-    if (C.side) C.HEIGHT = landMode ? fitSideHeight(C, w / h) : TV_HEIGHT;
+    if (C.side) {
+      C.DIST = TV_WIDE.DIST; C.yaw = 0;
+      C.HEIGHT = fitSideHeight(C, w / h);
+    }
     const { u0, u1, v0, v1 } = viewBox();
     tilt.F = Math.min(w / (u1 - u0), h / (v1 - v0));
     tilt.ox = -u0 * tilt.F; tilt.oy = -v0 * tilt.F;
     cw = (u1 - u0) * tilt.F; ch = (v1 - v0) * tilt.F;
-    // 가로 화면 배치에서는 캔버스를 화면 전체 크기로 두고 코트를 가운데에 (남는 곳도 바닥색으로 채워져요)
-    if (landMode && !real3d()) {
+    // 가로 화면 배치와 중계 시점에서는 캔버스를 코트 칸 전체 크기로 두고 코트를 가운데에 (남는 곳도 바닥색으로 채워져요)
+    if ((landMode && !real3d()) || C.side) {
       tilt.ox += (w - cw) / 2; tilt.oy += (h - ch) / 2;
       cw = w; ch = h;
     }
     scale = tilt.F / tiltRaw(4.5, 9).d;
+    if (C.side) tvCamFit(); // 공 따라 줌인: 여기서 맞춘 코트 전체 화면을 기억해 둬요 (js/view/tvcam.js)
   }
   canvas.style.width = cw + 'px';
   canvas.style.height = ch + 'px';
@@ -226,18 +236,22 @@ function toCourt(clientX, clientY) {
     const u = (X - tilt.ox) / tilt.F, v = (Y - tilt.oy) / tilt.F;
     const rf = (C.HEIGHT * (c - v * s)) / (s + v * c);
     const d = rf * c + C.HEIGHT * s;
-    if (C.side) { x = rf - C.DIST; y = 9 - u * d; }
+    if (C.side) {
+      const cy = Math.cos(C.yaw), sy = Math.sin(C.yaw), lat = u * d;
+      x = rf * cy - lat * sy - C.DIST;
+      y = 9 - (rf * sy + lat * cy);
+    }
     else { x = 4.5 + u * d; y = 18 + C.DIST - rf; }
   }
   return flipped ? { x: 9 - x, y: 18 - y } : { x, y };
 }
 
 // ---------- 그리기 ----------
-// ---------- 그리기 ----------
 function draw() {
   flipped = courtFlipped();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const W = canvas.width / dpr, H = canvas.height / dpr;
+  tvCamUpdate(W, H); // 중계 시점: 공 따라 줌인 (js/view/tvcam.js)
 
   const three = is3d(); // 3D: 코트·네트·선수·공은 3D 그림(뒤쪽 캔버스)이 그리고, 여기서는 그 위에 원·글자만 그려요
   if (three) ctx.clearRect(0, 0, W, H);
@@ -936,11 +950,22 @@ function drawCoachOverlay() {
   }
 }
 
+// 서브 알림 상자 자리. 보통은 코트 너비만큼 크게, 중계 줌인 때는 서버를 안 가리게 반대쪽 아래에 작게
+//  u = 글자 크기 기준 (1m 가 몇 픽셀)
+function announceBox(top, tall, server) {
+  const W = canvas.width / dpr, H = canvas.height / dpr;
+  if (!tvSide() || tvShot() === 'wide') return { bx: W * 0.08, bw: W * 0.84, by: top, bh: scale * tall, u: scale };
+  const u = Math.max(16, Math.min(30, H / 15));
+  const bw = Math.min(W * 0.44, u * 14), bh = u * tall;
+  const bx = P(server.x, server.y).X < W / 2 ? W * 0.97 - bw : W * 0.03;
+  return { bx, by: H - bh - (landMode ? 64 : 8), bw, bh, u };
+}
+
 // 선수 자율: 선수가 고른 서브를 2초 동안 크게 보여줌
 function drawAnnounce() {
   if (game.phase !== 'announce' || !game.announce) return;
-  const W = canvas.width / dpr;
-  const bx = W * 0.08, bw = W * 0.84, by = P(4.5, 11.2).Y, bh = scale * 3.6;
+  const { bx, by, bw, bh, u } = announceBox(P(4.5, 11.2).Y, 3.6, SERVER_SPOT);
+  const mid = bx + bw / 2;
   ctx.fillStyle = 'rgba(10,18,32,0.9)';
   roundRect(bx, by, bw, bh, 14); ctx.fill();
   ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3;
@@ -948,23 +973,23 @@ function drawAnnounce() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#9fb0c8';
-  ctx.font = `${scale * 0.5}px sans-serif`;
-  ctx.fillText(`선수 자율 · ${game.announce.who}`, W / 2, by + bh * 0.25);
+  ctx.font = `${u * 0.5}px sans-serif`;
+  ctx.fillText(`선수 자율 · ${game.announce.who}`, mid, by + bh * 0.25);
   ctx.fillStyle = '#ffd23f';
-  ctx.font = `800 ${scale * 0.85}px sans-serif`;
-  ctx.fillText(game.announce.what, W / 2, by + bh * 0.55);
+  ctx.font = `800 ${u * 0.85}px sans-serif`;
+  ctx.fillText(game.announce.what, mid, by + bh * 0.55);
   ctx.fillStyle = '#eef3fa';
-  ctx.font = `${scale * 0.45}px sans-serif`;
+  ctx.font = `${u * 0.45}px sans-serif`;
   const left = Math.max(0, COACH.ANNOUNCE_TIME - (now() - game.phaseStart));
-  ctx.fillText(`서브로 갈게요! (${left.toFixed(1)}초)`, W / 2, by + bh * 0.82);
+  ctx.fillText(`서브로 갈게요! (${left.toFixed(1)}초)`, mid, by + bh * 0.82);
 }
 
 // 상대 서브 전: 누가 무슨 서브를 하는지 상대 코트 위에 보여줌
 function drawOppAnnounce() {
   if (game.phase !== 'oppServe' || !game.pending || game.oppWait) return; // 고르는 중에는 코트 위 고르기 창이 보여요
   const o = game.pending;
-  const W = canvas.width / dpr;
-  const bx = W * 0.08, bw = W * 0.84, by = P(4.5, 1.6).Y, bh = scale * 3.2;
+  const { bx, by, bw, bh, u } = announceBox(P(4.5, 1.6).Y, 3.2, OPP_SERVE_SPOT);
+  const mid = bx + bw / 2;
   ctx.fillStyle = 'rgba(10,18,32,0.9)';
   roundRect(bx, by, bw, bh, 14); ctx.fill();
   ctx.strokeStyle = '#ff7a7a'; ctx.lineWidth = 3;
@@ -972,13 +997,13 @@ function drawOppAnnounce() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#ffc6c6';
-  ctx.font = `${scale * 0.5}px sans-serif`;
-  ctx.fillText(`🔴 상대 서브 · ${o.who}`, W / 2, by + bh * 0.28);
+  ctx.font = `${u * 0.5}px sans-serif`;
+  ctx.fillText(`🔴 상대 서브 · ${o.who}`, mid, by + bh * 0.28);
   ctx.fillStyle = '#ff9f9f';
   const text = `${o.what} ${o.stars}`;
-  let fs = scale * 0.8;
+  let fs = u * 0.8;
   ctx.font = `800 ${fs}px sans-serif`;
   const w = ctx.measureText(text).width;
   if (w > bw - 20) { fs *= (bw - 20) / w; ctx.font = `800 ${fs}px sans-serif`; } // 상자보다 길면 글자를 줄여요
-  ctx.fillText(text, W / 2, by + bh * 0.68);
+  ctx.fillText(text, mid, by + bh * 0.68);
 }
