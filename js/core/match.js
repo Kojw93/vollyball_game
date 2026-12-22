@@ -212,6 +212,7 @@ function buildOppServe(o) {
     tlMove(tl, 'opp:' + i, i === si ? 0.3 : 0, game.oppDef[i], i === si ? RULES.moveSpeed(r) : DEF_RULES.speed(r));
   });
   tl.log.push({ team: 'opp', text: `${o.who} 서브: ${o.what}` });
+  tl.calls.push({ t: 0, team: 'opp', who: game.opp[si].name, act: '서브', word: CAST.TIMING[auto.timing], mood: CAST.TIMING_MOOD[auto.timing] }); // 중계 멘트 (js/core/cast.js)
   tl.poses = [{ key: 'opp:' + si, kind: 'serve', t: 0, serve: prof.id }]; // 화면용 동작: 서브 때리는 순간 (js/core/scene.js poseAt)
 
   if (outcome === 'net') {
@@ -224,6 +225,8 @@ function buildOppServe(o) {
     tl.log.push({ team: 'opp', text: '서브가 네트에 걸렸어요' });
     tl.ev = [{ k: 'srv', team: 'opp', res: 'err' }]; // 선수별 기록 (js/core/stats.js)
     tl.win = { team: 'our', reason: `${TEAM_NAME.opp} 서브 범실 (네트)` };
+    tl.calls.push({ t: flight, team: 'opp', who: '', act: '네트에 걸림!', word: '', mood: 'bad' },
+      { t: flight + 0.5, team: 'our', who: '', act: `${TEAM_NAME.our} 득점!`, word: '서브 범실', mood: 'point' });
     tl.end = flight + 0.5 + RALLY_RULES.END_SHOW;
   } else {
     const teams = {
@@ -237,6 +240,9 @@ function buildOppServe(o) {
       power: prof.speed, kind: 'serve', pres, descent: descentOf(prof.id, prof.mode),
       recv: { timing: auto.timing, move: prof.move, spin: prof.spin, floaty: FLOATY.includes(prof.id), penalty },
     });
+    // 서브 에이스면 득점 멘트를 서버 이름으로 (우리 서브 에이스와 같게)
+    const last = tl.calls[tl.calls.length - 1];
+    if (/^서브 에이스/.test(last.word)) Object.assign(last, { who: game.opp[si].name, act: '서브 에이스!', word: '' });
   }
   return { oppServe: true, tl, serveId: prof.id, mode: prof.mode, timing: auto.timing, outcome, effects, info: o };
 }
@@ -272,6 +278,7 @@ function runOppServe() {
   game.shot = buildOppServe(game.pending);
   game.pending = null;
   game.phase = 'rally';
+  castReset();
   game.phaseStart = now();
 }
 

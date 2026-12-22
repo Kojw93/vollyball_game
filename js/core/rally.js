@@ -102,9 +102,10 @@ function loftBall(from, land, apexRange, rand = Math.random) {
 //  tracks[키] = [{t, x, y}...] 선수 위치 (키 = 'our:3' 처럼 팀:번호)
 //  balls = [{t0, dur, qEnd, from:{x,y,h}, to:{x,y,h}, arc}] 공이 날아가는 구간
 //  marks = [{type, t0, t1, ...}] 화면에 잠깐 보이는 글자·원·선
+//  calls = 중계 멘트 (js/core/cast.js, 시간 순서)
 //  log = 결과 화면에 나오는 랠리 기록, win = { team, reason } 득점한 팀
 function makeTimeline() {
-  return { tracks: {}, balls: [], marks: [], log: [], end: 0, win: null, attacks: 0, lastBall: null };
+  return { tracks: {}, balls: [], marks: [], log: [], calls: [], end: 0, win: null, attacks: 0, lastBall: null };
 }
 
 function tlPos(tl, key, t) {
@@ -175,6 +176,9 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   const pos = (team, i, t) => tlPos(tl, key(team, i), t);
   const who = (team, i) => { const p = teams[team].players[i]; return `${p.num}번 ${p.name}`; };
   const log = (team, text) => tl.log.push({ team, text });
+  // 중계 멘트 (js/core/cast.js): t 초에 "누가 무엇을 – 어떻게"
+  const nm = (team, i) => teams[team].players[i].name;
+  const say = (t, team, i, act, word = '', mood = 'ok') => tl.calls.push({ t, team, who: i == null ? '' : nm(team, i), act, word, mood });
   // 선수 동작 기록 (체력·기록용): kind = 'receive' | 'dig' | 'toss' | 'attack' | 'block'
   const act = (team, i, kind) => (tl.acts ||= []).push({ team, i, kind });
   // 화면용 선수 동작 (js/core/scene.js poseAt → 도트 그림). t = 공에 닿는(뛰는) 순간, side = 공이 몸의 어느 쪽(x)인지
@@ -189,6 +193,10 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   const ball = (s) => { tl.balls.push(s); tl.lastBall = s; return s; };
 
   function end(team, reason, t) {
+    // 득점 멘트: 공격으로 딴 점수면 때린 선수 이름으로, 아니면 이유를 그대로
+    if (!team) say(t, null, null, reason);
+    else if (pendAtk && team === pendAtk.team) say(t, team, pendAtk.i, '공격 득점!', /터치아웃/.test(reason) ? '블록 터치아웃' : '', 'point');
+    else say(t, team, null, `${TEAM_NAME[team]} 득점!`, reason.replace(`${TEAM_NAME[otherTeam(team)]} `, ''), 'point');
     if (pendAtk) { // 공격 뒤에 아무도 제대로 못 받고 공이 죽었으면: 공격한 팀 득점 = 성공, 아니면 공격 범실
       pendAtk.res = !team ? 'play' : team === pendAtk.team ? 'kill' : 'err';
       if (pendAtk.res === 'kill' && pendAtk.set) pendAtk.set.ok = true;
@@ -265,6 +273,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
         if (plan.actualIn) ev({ k: 'rec', team: D, i: plan.idx, g: '=', noTouch: true });
       }
       if (plan.actualIn) {
+        say(tC, D, plan.idx, CAST.RECV[b.kind] || '수비', '못 받음', 'bad');
         log(D, `${what} 실패: ${who(D, plan.idx)} 선수가 못 받음${notes.length ? ' (' + notes.join(', ') + ')' : ''}`);
         end(A, serve ? '서브 에이스' : b.kind === 'net' ? `${TEAM_NAME[D]} 네트에 걸린 공을 못 살림` : `${TEAM_NAME[D]} 코트에 공이 떨어짐`, tC);
       } else if (b.kind === 'soft') {
@@ -289,6 +298,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       if (b.kind === 'soft' && g !== '=' && pendEff && pendEff.team === D) ev({ k: 'blkEff', team: D, i: pendEff.i });
     }
     if (b.kind === 'soft') pendEff = null;
+    tl.calls.push(castRecv(tC, D, nm(D, plan.idx), b.kind, g));
     const gl = RULES.GRADES[g] ? RULES.GRADES[g].label : '';
     mark({ type: 'tag', key: key(D, plan.idx), t0: tC, t1: tC + 0.9, text: `${what} ${g}` });
     log(D, `${who(D, plan.idx)} ${what} ${g} (${gl})${notes.length ? ' · ' + notes.join(', ') : ''}`);
@@ -330,6 +340,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       const tN = t + R.NET_PASS_FLIGHT;
       ball({ t0: t, dur: R.NET_PASS_FLIGHT, qEnd: 1, from: cp, to: netP, arc: 0.5 });
       mark({ type: 'text', t0: tN, t1: tN + 1.0, x: netP.x, y: netP.y + (D === 'our' ? 0.8 : -0.8), box: true, text: '네트!', color: '#ffb347' });
+      say(tN, D, null, '네트에 걸림!', '', 'bad');
       log(D, `공이 낮게 날아가서 네트에 걸렸어요 (확률 ${Math.round(netC * 100)}%) → 남은 터치로 살려야 해요`);
       const drop = flip(D, { x: nxT + (rand() - 0.5) * 0.8, y: RULES.NET_Y - (0.3 + rand() * 0.8) });
       incoming(D, { t0: tN, from: netP, land: drop, dur: R.NET_DROP, arc: 0.1, power: R.FREE_POWER, kind: 'net', skip: [ri],
@@ -387,6 +398,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     if (note) log(A, note);
     if (!set.reached) {
       mark({ type: 'text', t0: tSet - 0.2, t1: tSet + 99, follow: key(A, set.index), dy: -1.35, text: '못 닿음', color: '#ff7a7a' });
+      say(tSet, A, set.index, '토스', '못 닿음', 'bad');
       pose(A, set.index, 'dive', tSet, { side: destR.x - pos(A, set.index, tSet).x });
       ball({ t0: tSet, dur: 0.45, qEnd: 1, from: { ...destR, h: TOSS_RULES.CONTACT_H }, to: { x: destR.x + (rand() - 0.5), y: destR.y + (rand() - 0.5), h: 0 }, arc: 0.2 });
       ev({ k: 'set', team: A, i: set.index, err: true });
@@ -419,6 +431,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       : ['left', 'right'].map((k) => ({ key: k, spot: TOSS_RULES.SPOTS[k], label: TOSS_RULES.SPOTS[k].label })), rand);
     if (!aimed.reached) {
       mark({ type: 'text', t0: tSet - 0.2, t1: tSet + 99, follow: key(A, set.index), dy: -1.35, text: '토스 못 함', color: '#ff7a7a' });
+      say(tSet, A, set.index, '토스', '못 함', 'bad');
       ball({ t0: tSet, dur: 0.45, qEnd: 1, from: { ...destR, h: TOSS_RULES.CONTACT_H }, to: { x: destR.x + (rand() - 0.5), y: destR.y + (rand() - 0.5), h: 0 }, arc: 0.2 });
       ev({ k: 'set', team: A, i: set.index, err: true });
       end(D, `${TEAM_NAME[A]} 토스 연결 실패`, tSet + 0.45);
@@ -426,6 +439,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
     const st = aimed;
     act(A, st.index, 'toss');
+    say(tSet, A, st.index, '토스', st.fail ? '빗나감' : st.label, st.fail ? 'bad' : 'ok');
     pose(A, st.index, st.toss === 'under' ? 'receive' : /^jump/.test(st.toss) ? 'setJump' : 'set', tSet);
     const setEv = ev({ k: 'set', team: A, i: st.index, ok: false });
     const sk = key(A, st.index);
@@ -490,6 +504,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
     if (a.none) {
       mark({ type: 'text', t0: tHit - 0.1, t1: tHit + 1.0, follow: ak, dy: -1.35, text: '공격 못 함 → 넘기기', color: '#ff7a7a' });
+      say(tHit, A, ai, '공격 못 하고 넘김', '', 'bad');
       log(A, backFoul ? `${who(A, ai)}: 뒷줄 선수라 네트 앞에서 공격 못 하고 넘기기만` :
         liberoFoul ? `${who(A, ai)}: 리베로가 3m 라인 앞에서 손으로 올린 공이라 공격 못 하고 넘기기만` : `${who(A, ai)}: 토스가 너무 벗어나서 공격 못 하고 넘기기만`);
       const lf = { x: 1.5 + rand() * 6, y: 11 + rand() * 5 };
@@ -503,6 +518,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     pendAtk = ev({ k: 'atk', team: A, i: ai, back: !teams[A].front.includes(ai), ty: play ? play.type : 'open', res: null, set: setEv });
     const atkName = (play ? play.name + ' · ' : '') + ATTACKS[a.id].name;
     const tgtA = flip(A, a.target);
+    say(tHit, A, ai, a.id === 'tip' ? '팁 공격!' : `${ATTACKS[a.id].name} 공격!`);
     mark({ type: 'text', t0: tHit - 0.1, t1: tHit + 0.9, follow: ak, dy: -1.35, box: true, text: `${atkName} 공격!`, color: '#ff6b4a' });
     mark({ type: 'circle', layer: 'atk', t0: tHit, t1: tHit + a.flight + 0.5, x: tgtA.x, y: tgtA.y, r: a.radius, color: '#ff6b4a' });
     mark({ type: 'line', layer: 'atk', dash: true, t0: tHit, t1: tHit + a.flight + 0.5, x1: hitR.x, y1: hitR.y, x2: tgtA.x, y2: tgtA.y, color: '#ff6b4a' });
@@ -517,6 +533,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       ball({ t0: tHit + 0.15, dur: 0.5, qEnd: 1, from: netP, to: { ...drop, h: 0 }, arc: 0.1 });
       mark({ type: 'text', t0: tHit + 0.15, t1: tHit + 99, x: netP.x, y: netP.y + (A === 'our' ? 0.8 : -0.8), box: true, text: '네트!', color: '#ffb347' });
       mark({ type: 'x', t0: tHit + 0.65, t1: tHit + 99, x: drop.x, y: drop.y, color: '#ffffff' });
+      say(tHit + 0.15, A, null, '네트에 걸림!', '', 'bad');
       end(D, `${TEAM_NAME[A]} 공격이 네트에 걸림`, tHit + 0.65);
       return;
     }
@@ -540,6 +557,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     if (fouler != null) {
       ball({ t0: tHit, dur: a.flight, qEnd: 0.3, from: { ...hitR, h: ATTACK_RULES.HIT_H }, to: { ...flip(A, a.land), h: 0 }, arc: a.arc });
       mark({ type: 'tag', key: key(D, fouler), t0: tHit, t1: tHit + 99, text: '🚫 네트 터치' });
+      say(tHit + 0.1, D, fouler, '네트 터치 반칙', '', 'bad');
       log(D, `${who(D, fouler)} 블록하다가 네트에 닿음 → 네트 터치 반칙 (${TEAM_NAME[A]} 득점)`);
       ev({ k: 'foul', team: D, i: fouler });
       if (pendAtk) { pendAtk.res = 'play'; pendAtk = null; }
@@ -564,6 +582,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
           return;
         }
         ev({ k: 'blk', team: D, i: touch });
+        say(tHit + 0.1, D, touch, '블로킹!', '', 'good');
         if (pendAtk) { pendAtk.res = 'blocked'; pendAtk = null; }
         mark({ type: 'text', t0: tHit, t1: tHit + 99, x: hitR.x, y: hitR.y + (D === 'our' ? 1.0 : -1.0), box: true, text: '블록 득점!', color: '#ffd23f' });
         mark({ type: 'x', t0: tHit + 0.45, t1: tHit + 99, x: lr.x, y: lr.y, color: '#ffd23f' });
@@ -575,6 +594,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       mark({ type: 'text', t0: tHit, t1: tHit + 0.9, x: hitR.x, y: hitR.y + (D === 'our' ? 1.0 : -1.0), box: true, text: '원터치!', color: '#7fd3ff' });
       log(D, '원터치! 블록에 맞고 공이 느려졌어요');
       pendEff = { team: D, i: touch };
+      say(tHit + 0.1, D, touch, '블록 원터치!');
       incoming(D, { t0: tHit, from: { ...hitR, h: 3.3 }, land: flip(A, lf), dur: 1.0, arc: 1.8, power: R.SOFT_POWER, kind: 'soft', delays });
       return;
     }
