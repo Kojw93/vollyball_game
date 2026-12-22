@@ -115,6 +115,9 @@ flipEl.addEventListener('change', () => { display.flip = flipEl.checked; save('v
 const tvZoomEl = document.getElementById('tvZoom');
 tvZoomEl.checked = display.tvZoom;
 tvZoomEl.addEventListener('change', () => { display.tvZoom = tvZoomEl.checked; save('vb_tvzoom_v1', display.tvZoom); tvZoomEl.blur(); });
+const arenaEl = document.getElementById('arenaOn');
+arenaEl.checked = display.arena;
+arenaEl.addEventListener('change', () => { display.arena = arenaEl.checked; save('vb_arena_v1', display.arena); arenaEl.blur(); });
 const showRecvEl = document.getElementById('showRecv');
 showRecvEl.checked = display.showRecv;
 showRecvEl.addEventListener('change', () => {

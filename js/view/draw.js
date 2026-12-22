@@ -40,11 +40,13 @@ const display = {
   flip: load('vb_flip_v1', false), // 세트마다 코트 바꾸기 (켜면 실제처럼 우리 팀이 위·아래로 바뀌어요)
   turn: load('vb_turn_v1', false), // 코트 뒤집어 보기 (🔄 버튼, 키보드 F): 언제든 반대쪽에서 봐요
   tvZoom: load('vb_tvzoom_v1', true), // 중계 시점에서 공 따라 줌인 (js/view/tvcam.js)
+  arena: load('vb_arena_v1', true), // 도트 경기장 배경 (js/view/arena.js). 끄면 단색 코트
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
 };
 const tiltOn = () => display.cam !== 'top';     // 원근(멀리 있는 게 작게) 시점인지: 비스듬히 · 3D
 const real3d = () => display.cam === '3d';      // 높이도 진짜 3D 로 계산하는지
 const is3d = () => real3d() && typeof view3d !== 'undefined' && view3d.ready; // 3D 그림이 준비됐는지
+const arenaOn = () => display.arena && !real3d(); // 도트 경기장을 그릴지 (3D 시점은 따로 그려요)
 // 시점 바꾸기 (코트 오른쪽 위 🎥 버튼, 키보드 V)
 //  가로 화면(폰 가로 · PC, js/view/layout.js)과 세로 화면은 시점을 따로 기억해요 (가로는 처음에 중계 시점)
 let landMode = false;
@@ -255,6 +257,7 @@ function draw() {
 
   const three = is3d(); // 3D: 코트·네트·선수·공은 3D 그림(뒤쪽 캔버스)이 그리고, 여기서는 그 위에 원·글자만 그려요
   if (three) ctx.clearRect(0, 0, W, H);
+  else if (arenaOn()) drawArena(W, H); // 도트 바닥 · 광고판 · 관중석 (js/view/arena.js)
   else {
     // 바깥(프리존)
     ctx.fillStyle = '#1f5f8b';
@@ -358,9 +361,11 @@ function draw() {
         order.push({ net: [a, b], Y: P((a + b) / 2, RULES.NET_Y).Y - 0.01 });
       }
     } else if (tiltOn()) order.push({ net: true, Y: P(4.5, RULES.NET_Y).Y });
+    if (arenaOn()) for (const o of arenaProps()) order.push({ prop: o, Y: arenaP(o.x, o.y, 0).Y }); // 심판대 · 벤치 · 카메라
     order.sort((a, b) => a.Y - b.Y);
     for (const o of order) {
-      if (o.net) drawNet(o.net === true ? null : o.net);
+      if (o.prop) drawProp(o.prop);
+      else if (o.net) drawNet(o.net === true ? null : o.net);
       else { drawSpritePlayer(o.e); drawName(o.e.pos, o.e.p); } // 이름은 그 선수 바로 다음에: 앞(아래)에 선 선수가 뒤 선수 이름을 덮어요
     }
   }
@@ -640,7 +645,7 @@ function circle(x, y, r, fill) {
 }
 
 function drawNet(part = null) {
-  if (tiltOn()) { drawNetTilt(part); return; }
+  if (tiltOn()) { arenaOn() ? drawArenaNet(part) : drawNetTilt(part); return; }
   const NY = RULES.NET_Y;
   const a = P(-0.5, NY), b = P(9.5, NY);
   const y = a.Y, h = scale * 0.35;
