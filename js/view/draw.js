@@ -39,7 +39,7 @@ const display = {
   layers: { pre: true, post: true, rng: true, dive: true, aware: true, mc: true, toss: true, atk: true, ...load('vb_layers_v1', {}) },
   flip: load('vb_flip_v1', false), // 세트마다 코트 바꾸기 (켜면 실제처럼 우리 팀이 위·아래로 바뀌어요)
   turn: load('vb_turn_v1', false), // 코트 뒤집어 보기 (🔄 버튼, 키보드 F): 언제든 반대쪽에서 봐요
-  tvZoom: load('vb_tvzoom_v1', true), // 중계 시점에서 공 따라 줌인 (js/view/tvcam.js)
+  tvZoom: load('vb_tvzoom_v1', true), // 중계 시점에서 실제 중계처럼 줌인 (js/view/tvcam.js)
   arena: load('vb_arena_v1', true), // 도트 경기장 배경 (js/view/arena.js). 끄면 단색 코트
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
 };
@@ -177,7 +177,7 @@ function resize() {
       cw = w; ch = h;
     }
     scale = tilt.F / tiltRaw(4.5, 9).d;
-    if (C.side) tvCamFit(); // 공 따라 줌인: 여기서 맞춘 코트 전체 화면을 기억해 둬요 (js/view/tvcam.js)
+    if (C.side) tvCamFit(); // 실제 중계처럼 줌인: 여기서 맞춘 코트 전체 화면을 기억해 둬요 (js/view/tvcam.js)
   }
   canvas.style.width = cw + 'px';
   canvas.style.height = ch + 'px';
@@ -255,7 +255,7 @@ function draw() {
   flipped = courtFlipped();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const W = canvas.width / dpr, H = canvas.height / dpr;
-  tvCamUpdate(W, H); // 중계 시점: 공 따라 줌인 (js/view/tvcam.js)
+  tvCamUpdate(W, H); // 중계 시점: 실제 중계처럼 줌인 (js/view/tvcam.js)
 
   const three = is3d(); // 3D: 코트·네트·선수·공은 3D 그림(뒤쪽 캔버스)이 그리고, 여기서는 그 위에 원·글자만 그려요
   if (three) ctx.clearRect(0, 0, W, H);
