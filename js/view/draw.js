@@ -855,7 +855,7 @@ function box3d(e) {
 // 이름 (발밑): 화면에서 발 바로 아래에 써요. 코트를 뒤집어도 늘 선수 아래쪽이라 몸을 안 가려요
 function drawName(pos, p) {
   const c = P(pos.x, pos.y);
-  const size = Math.max(9, c.k * 0.26);
+  const size = Math.max(9, Math.round(c.k * 0.26)); // 정수로: 줌인 중에 크기가 매번 달라지면 글자를 새로 만드느라 느려요
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.font = `${size}px sans-serif`;

@@ -351,8 +351,9 @@ function arenaRay(X, C, out) {
 
 // 바닥 한 줄 칠하기: (x, y) m 에서 시작해 한 칸마다 (sx, sy) 씩. wx·wy = 선 굵기의 절반
 const LINE_COLOR = packHex('#ffffff');
-function paintFloorRow(px, o, n, x, y, sx, sy, wx, wy, T) {
-  const q = T.ppm, tw = T.w, th = T.h, data = T.data, X0 = FLOOR_BOX.x, Y0 = FLOOR_BOX.y;
+//  그림 정보(q = 1m 에 몇 칸, tw·th = 크기, data = 색)는 묶음 말고 하나씩 넘겨요. 묶음으로 넘기면 브라우저가 이 함수를 빠르게 바꾸지 못해 몇 배 느려요
+function paintFloorRow(px, o, n, x, y, sx, sy, wx, wy, q, tw, th, data) {
+  const X0 = FLOOR_BOX.x, Y0 = FLOOR_BOX.y;
   for (const end = o + n; o < end; o++, x += sx, y += sy) {
     const inX = x > -wx && x < 9 + wx, inY = y > -wy && y < 18 + wy;
     let on = false;
@@ -399,7 +400,8 @@ function paintArena(px, bw, bh, C) {
     const dr = Math.abs(r - rOf(j + 1));
     const wx = Math.max(0.045, 0.62 * Math.max(Math.abs(sx), Math.abs(L.dx + R.dx) / 2 * dr));
     const wy = Math.max(0.045, 0.62 * Math.max(Math.abs(sy), Math.abs(L.dy + R.dy) / 2 * dr));
-    paintFloorRow(px, j * bw, bw, x, y, sx, sy, wx, wy, texLevel(floor, 1 / Math.max(Math.hypot(sx, sy), dr * 0.6)));
+    const T = texLevel(floor, 1 / Math.max(Math.hypot(sx, sy), dr * 0.6));
+    paintFloorRow(px, j * bw, bw, x, y, sx, sy, wx, wy, T.ppm, T.w, T.h, T.data);
   }
 
   // 2) 광고판과 관중석: 세로줄마다 가까운 벽부터 위로 쌓아요. 이미 칠한 곳보다 위쪽만 칠하니 겹쳐 그리지 않아요
