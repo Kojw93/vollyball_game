@@ -29,8 +29,9 @@ const CAMS = {
   //  yaw = 카메라를 좌우로 돌린 각도. DIST·HEIGHT·yaw 는 공을 따라갈 때 js/view/tvcam.js 가 매 프레임 바꿔요
   tv: { label: '중계', VZ: 1.0, DIST: 8, HEIGHT: 8, yaw: 0, side: true },
   // 12/23 옥토패스식 2.5D 시험판 (js/view/hd2d.js, Three.js): 진짜 입체 경기장에 도트 선수를 세워요. 구도는 중계 시점과 같아요
+  //  slide = 카메라가 고개를 돌리지(yaw) 않고 레일을 타듯 좌우로 pan m 미끄러져요. 그래서 사이드라인이 늘 수평이에요 (12/23 사용자)
   //  near9 = 카메라가 x=9 쪽 사이드라인 밖에 있어요. 왼쪽 팀이 오른쪽을 볼 때 그 팀의 오른쪽(1번 자리)이 카메라에 가까운 게 실제와 맞아요
-  hd: { label: '입체 도트', VZ: 1.12, DIST: 8, HEIGHT: 8, yaw: 0, side: true, near9: true, real: true },
+  hd: { label: '입체 도트', VZ: 1.12, DIST: 8, HEIGHT: 8, yaw: 0, pan: 0, slide: true, side: true, near9: true, real: true },
   '3d': { label: '3D', VZ: 1.3, DIST: 10, HEIGHT: 20, real: true },
 };
 const CAM_IDS = Object.keys(CAMS);
@@ -52,7 +53,7 @@ const display = {
   flip: load('vb_flip_v1', false),
   turn: load('vb_turn_v1', false), // 코트 뒤집어 보기 (🔄 버튼, 키보드 F): 언제든 반대쪽에서 봐요
   tvZoom: load('vb_tvzoom_v1', true), // 중계 시점에서 실제 중계처럼 줌인 (js/view/tvcam.js)
-  shadow: load('vb_shadow_v1', 'one'), // 그림자 방식: 'one' 한 방향으로 또렷하게 | 'gym' 실제 체육관처럼 여러 방향으로 옅게
+  shadow: 'gym', // 그림자 방식: 'gym' 실제 체육관처럼 여러 방향으로 옅게 (12/23 사용자가 비교 사진을 보고 고름) | 'one' 한 방향으로 또렷하게
   light: load('vb_light_v1', true), // 입체 도트 시점의 조명과 그림자 (js/view/hd2d.js)
   arena: load('vb_arena_v1', true), // 도트 경기장 배경 (js/view/arena.js). 끄면 단색 코트
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
@@ -141,6 +142,7 @@ function tiltRaw(x, y, hw = 0, C = CAMS[display.cam]) {
   const c = Math.cos(phi), s = Math.sin(phi);
   let rf = C.side ? (C.near9 ? 9 - x : x) + C.DIST : 18 + C.DIST - y; // 카메라에서 앞으로 떨어진 거리
   let lat = C.side ? 9 - y : x - 4.5; // 화면 오른쪽으로 떨어진 거리
+  if (C.pan) lat -= C.pan; // 카메라가 옆으로 미끄러졌으면
   if (C.yaw) { // 카메라를 좌우로 돌렸으면 (중계 줌인)
     const cy = Math.cos(C.yaw), sy = Math.sin(C.yaw);
     [rf, lat] = [rf * cy + lat * sy, lat * cy - rf * sy];
@@ -197,7 +199,7 @@ function resize() {
     //  (화면이 덜 길쭉할수록 높이 올려서 코트가 위아래로 더 보이게)
     const C = CAMS[display.cam];
     if (C.side) {
-      C.DIST = TV_WIDE[display.cam].DIST; C.yaw = 0;
+      C.DIST = TV_WIDE[display.cam].DIST; C.yaw = 0; C.pan = 0;
       C.HEIGHT = fitSideHeight(C, w / h);
     }
     const { u0, u1, v0, v1 } = viewBox();
@@ -273,7 +275,7 @@ function toCourt(clientX, clientY) {
     const rf = (C.HEIGHT * (c - v * s)) / (s + v * c);
     const d = rf * c + C.HEIGHT * s;
     if (C.side) {
-      const cy = Math.cos(C.yaw), sy = Math.sin(C.yaw), lat = u * d;
+      const cy = Math.cos(C.yaw), sy = Math.sin(C.yaw), lat = u * d + (C.pan || 0);
       x = rf * cy - lat * sy - C.DIST;
       if (C.near9) x = 9 - x;
       y = 9 - (rf * sy + lat * cy);
@@ -999,10 +1001,11 @@ function roundRect(x, y, w, h, r) {
 function announceBox(top, tall, server) {
   const W = canvas.width / dpr, H = canvas.height / dpr;
   if (!tvSide() || tvShot() === 'wide') return { bx: W * 0.08, bw: W * 0.84, by: top, bh: scale * tall, u: scale };
-  const u = Math.max(16, Math.min(30, H / 15));
+  const slide = CAMS[display.cam].slide; // 입체 도트는 서브 때 코트 전체가 보여서, 코트를 덜 가리게 더 작게 더 아래에
+  const u = slide ? Math.max(13, Math.min(28, H / 28)) : Math.max(16, Math.min(30, H / 15));
   const bw = Math.min(W * 0.44, u * 14), bh = u * tall;
   const bx = P(server.x, server.y).X < W / 2 ? W * 0.97 - bw : W * 0.03;
-  return { bx, by: H - bh - (landMode ? 64 : 8), bw, bh, u };
+  return { bx, by: H - bh - (landMode ? (slide ? 46 : 64) : 8), bw, bh, u };
 }
 
 // 선수 자율: 선수가 고른 서브를 2초 동안 크게 보여줌

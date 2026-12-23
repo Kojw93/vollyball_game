@@ -137,9 +137,10 @@ const hd2d = (() => {
     const one = (levels, tile, fn) => { const b = batch(); fn(b, tile); add(b, pixelsCanvas(levels[0])); };
     one(frontWallTex(), 6, (b, w) => { wall(b, 1.8, 0, 1.25, w, 1); });
     one(ribbonTex(), 24, (b, w) => { wall(b, 9.8, 7.1 - 84 / 32, 7.1, w, 1); });
-    one(backWallTex(), 12, (b, w) => { wall(b, 17.5, 10.6, 18.6, w, 1); });
+    one(backWallTex(), 12, (b, w) => { wall(b, 17.5, 10.4, 18.4, w, 1); });
     const gap = batch(); // 광고판 뒤 통로 · 층 사이 바닥
-    ledge(gap, 1.8, 2.5, 1.25, 1, 1); ledge(gap, 9.8, 10.6, 7.1, 1, 1); ledge(gap, 16.55, 17.5, 10.6, 1, 0.6);
+    ledge(gap, 1.8, 2.5, 1.25, 1, 1); ledge(gap, 9.8, 10.6, 7.1, 1, 1); ledge(gap, 16.55, 17.5, 10.4, 1, 0.6);
+    ledge(gap, 9.3, 9.8, 4.15, 1, 0.8); wall(gap, 9.8, 4.1, 4.5, 1, 0.6); // 1층 맨 뒤와 벽 사이
     stands.add(meshOf(gap, { color: '#4c566c' }));
     // 광고판 (팀이 바뀌면 그림만 바꿔요) 와 윗면
     const b = batch();
@@ -263,7 +264,7 @@ const hd2d = (() => {
   // 움직이지 않는 물건의 그림자
   function castShadow(mesh, alpha, x = 0, z = -4.5) {
     const all = new T.Group();
-    for (const style of ['one', 'gym']) for (const c of shadowsAt(style, x, z)) all.add(oneShadow(mesh, alpha * c.alpha, c.m, style));
+    for (const style of ['one', 'gym']) for (const c of shadowsAt(style, x, z)) all.add(oneShadow(mesh, alpha * c.alpha * (style === 'gym' ? 0.7 : 1), c.m, style)); // 네 개가 겹치니 조금 더 옅게
     return all;
   }
   function oneShadow(mesh, alpha, matrix, style) {
@@ -403,9 +404,9 @@ const hd2d = (() => {
   function aim() {
     const C = CAMS.hd, phi = camPitch(C);
     const c = Math.cos(phi), s = Math.sin(phi), cy = Math.cos(C.yaw || 0), sy = Math.sin(C.yaw || 0);
-    camera.position.set(0, C.HEIGHT, C.DIST);
+    camera.position.set(C.pan || 0, C.HEIGHT, C.DIST);
     camera.up.set(sy * s, c, -cy * s);
-    camera.lookAt(sy * c, C.HEIGHT - s, C.DIST - cy * c);
+    camera.lookAt((C.pan || 0) + sy * c, C.HEIGHT - s, C.DIST - cy * c);
     camera.updateMatrixWorld(true);
     // 화면 맞추기 값(F, ox, oy)으로 투영 행렬을 직접 만들어요: X = ox + F·x/d, Y = oy − F·y/d
     const n = 0.5, f = 200;
