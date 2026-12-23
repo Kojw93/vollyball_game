@@ -289,11 +289,8 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
-  // 감독 모드: 9구역, 목적타 대상 표시
-  if (isCoach()) drawCoachOverlay();
-
-  // 네트 바로 앞: 이 서브로는 떨어뜨릴 수 없는 곳 (감독 모드는 ⑤ 단계에서만)
-  if (game.phase === 'aim' && game.profile && (!isCoach() || game.order.step === 5)) {
+  // 네트 바로 앞: 이 서브로는 떨어뜨릴 수 없는 곳 (감독 모드는 지정을 골랐을 때만)
+  if (game.phase === 'aim' && game.profile && (!isCoach() || game.order.how === 'spot')) {
     const g = game.profile.minGap;
     ctx.fillStyle = 'rgba(20,30,50,0.35)';
     rectM(0, RULES.NET_Y - g, 9, g);
@@ -741,7 +738,7 @@ function drawTarget() {
   ctx.fillStyle = '#ffd23f';
   circle(x, y, 0.08, true);
 
-  if (game.phase === 'toss') {
+  if (game.phase === 'toss' && !isCoach()) { // 줄어드는 타이밍 링은 선수 모드에서만
     const e = (game.ring - game.radius) / game.radius;
     const ok = Math.abs(e) <= RULES.GOOD_WINDOW;
     ctx.strokeStyle = ok ? '#3ecf7a' : '#ffffff';
@@ -936,49 +933,6 @@ function roundRect(x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
-}
-
-// ---------- 감독 모드: 코트 위 표시 ----------
-function drawCoachOverlay() {
-  const o = game.order;
-  if (game.phase === 'aim' && o.how === 'coach') {
-    // 9구역 (구역 지정을 골랐을 때)
-    if (o.kind === 'zone') {
-      for (let z = 1; z <= 9; z++) {
-        const r = zoneRect(z);
-        const on = o.zone === z;
-        ctx.fillStyle = on ? 'rgba(255,210,63,0.35)' : 'rgba(255,255,255,0.06)';
-        rectM(r.x0, r.y0, 3, 3);
-        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([4, 4]);
-        rectM(r.x0, r.y0, 3, 3, true);
-        ctx.setLineDash([]);
-        ctx.globalAlpha = on ? 1 : 0.7;
-        ctx.fillStyle = on ? '#ffd23f' : '#ffffff';
-        const zc = P(r.x0 + 1.5, r.y0 + 1.5);
-        ctx.font = `800 ${zc.k * 0.9}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(z, zc.X, zc.Y);
-        ctx.globalAlpha = 1;
-      }
-    }
-    // 목적타 대상 선수
-    if (o.kind === 'target') {
-      const list = o.player != null ? [o.player] : game.opp.map((_, i) => i);
-      list.forEach((i) => {
-        const p = game.opp[i];
-        ctx.strokeStyle = '#ffd23f';
-        ctx.lineWidth = o.player != null ? 3 : 1.5;
-        ctx.globalAlpha = o.player != null ? 1 : 0.6;
-        ctx.setLineDash([5, 4]);
-        circle(p.x, p.y, COACH.TARGET_NEAR, false);
-        ctx.setLineDash([]);
-        ctx.globalAlpha = 1;
-      });
-    }
-  }
 }
 
 // 서브 알림 상자 자리. 보통은 코트 너비만큼 크게, 중계 줌인 때는 서버를 안 가리게 반대쪽 아래에 작게

@@ -193,7 +193,7 @@ function tapCourt(x, y) {
   if (game.phase === 'lineup') return; // 선발 고르는 중
   if (game.phase === 'swap') { endSwap(); return; } // 코트 체인지 건너뛰기
   if (isCoach()) {
-    // 감독 모드: 코트를 눌러 ③(구역·목적타 선수)만 고를 수 있어요. 서브는 선수가 알아서 쳐요
+    // 감독 모드: 지정을 골랐으면 코트를 눌러 서브 원의 위치를 정해요. 서브는 선수가 알아서 쳐요
     if (game.phase === 'aim') coachTap(x, y);
     else if (game.phase === 'result') goNext();
     return;
@@ -220,7 +220,7 @@ function onAction() {
   if (game.phase === 'swap') { endSwap(); return; } // 코트 체인지 건너뛰기
   if (game.phase === 'oppServe') { oppReady(); return; } // 상대 서브 전 고르기 끝
   if (isCoach()) {
-    if (game.phase === 'aim' && game.order.step === 5) beginCoachServe();
+    if (spotReady()) startToss();
     else if (game.phase === 'result') goNext();
     return;
   }
@@ -238,7 +238,7 @@ function startToss() {
   game.pres = game.opp.map((r) => RULES.preServePrediction(r, game.target, game.radius));
   ui.servePick();
   if (isCoach()) {
-    // 감독 모드: 타이밍은 선수의 서브 능력(정확도)에 따라 정해져요. 링이 그 자리까지 줄면 선수가 때려요
+    // 감독 모드: 타이밍 맞추기가 없어요. 잘 맞았는지는 서브 정확도에 따른 확률로 정하고, 잠시 뒤 선수가 때려요
     game.auto = RULES.autoTiming(game.profile.acc);
     ui.button('...', true);
     ui.hint(`${server().num}번 ${server().name} 선수가 서브를 넣어요...`);
@@ -286,17 +286,7 @@ function hit() {
   let penalty = 0;
   if (isCoach()) {
     effects.push(orderText());
-    if (timing === 'miss') effects.push('선수가 타이밍을 못 맞췄어요 (miss) → 서브 파괴력·정확도 ↓');
-    // 선수 몸쪽 지시: 공이 대상 선수가 서 있던 곳 가까이 떨어지면 리시브 어려움
-    if (game.order.detail.body && !outcome) {
-      const bi = bodyTargetIndex();
-      if (dist(landing, game.opp[bi]) <= COACH.BODY_DIST) {
-        penalty += COACH.BODY_PENALTY;
-        effects.push(`${game.opp[bi].name} 선수 몸쪽으로 파고드는 서브! 리시브 어려움`);
-      } else {
-        effects.push('몸쪽을 노렸지만 빗나갔어요');
-      }
-    }
+    if (timing === 'miss') effects.push('서브가 제대로 안 맞았어요 (miss) → 서브 파괴력·정확도 ↓');
   }
   const mem = serverMem();
   if (def.surprise) {
@@ -870,7 +860,7 @@ function nextServe() {
   if (match.serving === 'opp') { startOppServe(); return; }
   ui.button('서브 토스', true);
   ui.hint('상대 코트를 눌러 서브할 곳을 정하세요');
-  ui.servePick(); // 감독 모드면 이 안에서 ① 선택 화면을 다시 그려요
+  ui.servePick(); // 감독 모드면 이 안에서 지정·자율 선택 화면을 다시 그려요
 }
 
 // a → b 방향으로 b 에서 len 만큼 더 간 점
