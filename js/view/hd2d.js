@@ -22,10 +22,10 @@ const hd2d = (() => {
 
   // ---------- 그림 → 그래픽카드 텍스처 ----------
   // 크게 볼 때는 도트 칸이 또렷하게, 멀리 작게 볼 때는 자글거리지 않게
-  function texture(source, { repeat = false, mip = true } = {}) {
+  function texture(source, { repeat = false, mip = true, smooth = false } = {}) {
     const t = new T.CanvasTexture(source);
     t.colorSpace = T.SRGBColorSpace;
-    t.magFilter = T.NearestFilter;
+    t.magFilter = smooth ? 1006 : T.NearestFilter; // 1006 = Linear (글자)
     t.minFilter = mip ? 1008 : 1006; // LinearMipmapLinear : Linear
     t.generateMipmaps = mip;
     if (mip) t.anisotropy = 4;
@@ -51,6 +51,8 @@ const hd2d = (() => {
     }
     b.idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
   }
+  // 앞뒤 어느 쪽에서 봐도 보이게. forceSinglePass 가 없으면 Three.js 가 비치는 판을 뒷면·앞면 두 번씩 그려서 느려져요
+  const BOTH = { side: T.DoubleSide, forceSinglePass: true };
   const UNIT = [[0, 0], [1, 0], [1, 1], [0, 1]];
   function meshOf(b, opt = {}) {
     const g = new T.BufferGeometry();
@@ -58,7 +60,7 @@ const hd2d = (() => {
     g.setAttribute('uv', new T.Float32BufferAttribute(b.uv, 2));
     g.setAttribute('color', new T.Float32BufferAttribute(b.col, 3));
     g.setIndex(b.idx);
-    return new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, ...opt }));
+    return new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, ...BOTH, ...opt }));
   }
 
   // ---------- 경기장: 먼 쪽 벽과 양옆 벽, ㄷ자 ----------
@@ -268,7 +270,7 @@ const hd2d = (() => {
     return all;
   }
   function oneShadow(mesh, alpha, matrix, style) {
-    const m = new T.Mesh(mesh.geometry, new T.MeshBasicMaterial({ map: mesh.material.map, color: '#0a1024', transparent: true, opacity: alpha, depthWrite: false, side: T.DoubleSide }));
+    const m = new T.Mesh(mesh.geometry, new T.MeshBasicMaterial({ map: mesh.material.map, color: '#0a1024', transparent: true, opacity: alpha, depthWrite: false, ...BOTH }));
     m.matrixAutoUpdate = false;
     m.matrix.copy(matrix);
     m.userData.style = style;
@@ -278,7 +280,7 @@ const hd2d = (() => {
   }
   // 선수 그림자 재질: 뜰수록 흐릿하게 (작게 줄인 그림을 골라 써서 흐리게 보여요)
   function shadowMaterial() {
-    const mat = new T.MeshBasicMaterial({ color: '#0a1024', transparent: true, depthWrite: false, side: T.DoubleSide });
+    const mat = new T.MeshBasicMaterial({ color: '#0a1024', transparent: true, depthWrite: false, ...BOTH });
     const soft = { value: 1 };
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.soft = soft;
@@ -423,23 +425,48 @@ const hd2d = (() => {
 
   // ---------- 선수 ----------
   // 그림(캔버스)마다 텍스처 하나. 오래 안 쓴 것부터 지워서 그래픽 메모리가 넘치지 않게 해요
-  const skins = new Map(), MAX_SKINS = 400;
-  let frameNo = 0;
-  function skin(source, opt, setup) {
+  const skins = new Map(), MAX_SKINS = 1400;
+  let frameNo = 0, fresh = 0; // fresh = 이번 화면에서 새로 만든 텍스처 수
+  function skin(source, opt) {
     let s = skins.get(source);
     if (s) skins.delete(source); // 다시 넣어서 "방금 쓴 것"으로
     else {
-      s = { mat: new T.MeshBasicMaterial({ map: texture(source), transparent: true, side: T.DoubleSide, ...opt }) };
-      if (setup) setup(s.mat);
+      s = { map: texture(source, opt) };
+      fresh++;
       if (skins.size >= MAX_SKINS) for (const [k, o] of skins) {
         if (o.at >= frameNo - 1) break; // 지금 화면에 쓰는 건 남겨요
-        o.mat.map.dispose(); o.mat.dispose(); skins.delete(k);
+        o.map.dispose(); skins.delete(k);
         if (skins.size < MAX_SKINS - 40) break;
       }
     }
     s.at = frameNo;
     skins.set(source, s);
-    return s.mat;
+    return s.map;
+  }
+  // 앞으로 쓸 선수 그림을 한가할 때 한 화면에 한 장씩 미리 만들어 그래픽카드에 올려 둬요
+  //  (처음 하는 동작이 나올 때 한꺼번에 만들면 그 순간 화면이 끊겨요)
+  const warmed = new Set();
+  let warmKey = '', warmList = [];
+  function warmUp(people) {
+    const who = (e) => [e.team, e.p.name, e.p.num, e.kit.fill, e.kit.text].join();
+    const key = people.map(who).join('|');
+    if (key !== warmKey) { // 선수가 바뀌면(교체 · 새 경기) 새로 온 선수 것만
+      warmKey = key;
+      warmList = [];
+      const come = people.filter((e) => !warmed.has(who(e)));
+      // 옆모습을 가장 많이 쓰니까 먼저
+      for (const side of [true, false]) for (const e of come) for (const k of artKeys(e.p)) {
+        if (k.startsWith('side_') === side) for (const flip of [false, true]) warmList.push({ e, k, flip, who: who(e) });
+      }
+      warmList.reverse(); // 뒤에서부터 꺼내 써요
+    }
+    if (fresh || !warmList.length || skins.size >= MAX_SKINS - 100) return;
+    const { e, k, flip, who: id } = warmList[warmList.length - 1];
+    const c = artReady(e.p, e.kit, k, flip);
+    if (!c) return; // 그림 파일을 아직 불러오는 중
+    warmList.pop();
+    warmed.add(id);
+    if (!skins.has(c)) renderer.initTexture(skin(c));
   }
   // 이름표 (발밑 글자). 뒤 선수 이름은 앞 선수 몸에 가려요
   const names = new Map();
@@ -459,6 +486,7 @@ const hd2d = (() => {
     names.set(key, c);
     return c;
   }
+  let zooming = false, zoomWas = 0, tagTurns = 1;
   let unit = null; // 왼쪽 아래가 (0,0)인 1×1 네모
   function actor(id) {
     let a = actors.get(id);
@@ -466,6 +494,9 @@ const hd2d = (() => {
     if (!unit) { unit = new T.PlaneGeometry(1, 1); unit.translate(0.5, 0.5, 0); }
     a = { root: new T.Group(), tip: new T.Group(), body: new T.Mesh(unit), name: new T.Mesh(new T.PlaneGeometry(1, 1)) };
     a.dark = shadowMaterial();
+    // 재질은 선수마다 하나씩 두고 그림(map)만 갈아 끼워요
+    a.body.material = lit(new T.MeshBasicMaterial({ transparent: true, alphaTest: 0.08, ...BOTH }));
+    a.name.material = new T.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
     a.shades = GYM.AT.map(() => {
       const m = new T.Mesh(unit, a.dark.mat);
       m.matrixAutoUpdate = false;
@@ -505,7 +536,7 @@ const hd2d = (() => {
     const w = s.canvas.width, h = s.canvas.height;
     a.body.position.set(-s.ax * kx, -(h - s.ay) * ky - pivot, 0);
     a.body.scale.set(w * kx, h * ky, 1);
-    a.body.material = skin(s.canvas, { alphaTest: 0.08 }, lit);
+    a.body.material.map = skin(s.canvas);
     a.body.renderOrder = order;
     if (display.light) {
       const lift = Math.max(0, e.lift);
@@ -522,18 +553,26 @@ const hd2d = (() => {
     }
     // 이름: 카메라를 똑바로 보게, 화면에서 발 바로 아래
     const px = base.k, size = Math.max(9, Math.round(px * 0.26)), R = Math.min(2, dpr);
-    const tag = nameTag(`${e.p.num} ${e.p.name}`, Math.round(size * R));
-    const down = (Math.max(4, px * 0.12) + tag.height / R / 2 - 1) / px;
-    a.name.material = skin(tag, { depthTest: false, depthWrite: false });
+    // 글자는 크기가 바뀔 때마다 새로 그려야 또렷한데, 줌을 당기는 동안 모두 새로 그리면 화면이 끊겨요.
+    // 그래서 줌 중에는 전에 그린 글자를 늘려 쓰고, 멈추면 한 화면에 한 명씩 새로 그려요
+    const text = `${e.p.num} ${e.p.name}`, want = Math.round(size * R);
+    if (a.tagText !== text || (a.tagSize !== want && !zooming && tagTurns > 0)) {
+      if (a.tagText === text) tagTurns--;
+      a.tag = nameTag(text, want); a.tagText = text; a.tagSize = want;
+    }
+    const tag = a.tag, z = want / a.tagSize / R;
+    const down = (Math.max(4, px * 0.12) + (tag.height * z) / 2 - 1) / px;
+    a.name.material.map = skin(tag, { mip: false, smooth: true });
     a.name.quaternion.copy(camera.quaternion);
     a.name.position.set(9 - y, 0, x - 9).addScaledVector(camera.up, -down);
-    a.name.scale.set(tag.width / R / px, tag.height / R / px, 1);
+    a.name.scale.set((tag.width * z) / px, (tag.height * z) / px, 1);
     a.name.renderOrder = order + 0.5;
   }
 
   // ---------- 매 화면 ----------
   api.render = function (people, balls) {
-    frameNo++;
+    frameNo++; fresh = 0; tagTurns = 1;
+    zooming = Math.abs(tilt.F - zoomWas) > 0.01; zoomWas = tilt.F;
     const view = aim();
     stands.visible = display.arena;
     const teams = game.teams.our + '|' + game.teams.opp + '|' + flipped;
@@ -566,6 +605,7 @@ const hd2d = (() => {
       ball.under.material.opacity = 0.8 / (1 + up * 0.22);
     }
     renderer.render(scene, camera);
+    warmUp(people);
   };
   api.info = () => renderer.info;
 

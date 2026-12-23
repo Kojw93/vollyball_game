@@ -834,6 +834,18 @@ function numberedArt(art, folder, num, color, flipX) {
   return c;
 }
 
+// 미리 만들어 두기 (입체 도트 시점 js/view/hd2d.js): 이 선수가 쓰는 그림 이름들, 그중 하나를 번호까지 찍어 완성한 그림
+//  artReady 는 그림 파일을 아직 불러오는 중이면 null
+const artSetOf = (p) => ART_PLAYERS[baseOf(p).name] || ART_DEFAULT;
+const artKeys = (p) => Object.keys(ART_SETS[artSetOf(p)].man);
+function artReady(p, kit, key, flipX) {
+  const folder = artSetOf(p), dir = 'img/players/' + folder + '/';
+  const im = artImage(dir + key + '.png');
+  if (!im || !artImage(dir + 'kit/' + key + '.png')) return null;
+  const art = { im: ART_TINT[folder] ? tintedArt(im, folder, key, kit.fill) : im, key, ...ART_SETS[folder].man[key] };
+  return p.num != null ? numberedArt(art, folder, p.num, kit.text, flipX) : art.im;
+}
+
 // 지금 동작에 맞는 그림 고르기 (2D blitSprite 와 입체 도트 시점 js/view/hd2d.js 가 같이 써요)
 //  돌려주는 값: s = { canvas 그림, H 선수 키 칸 수, ax·ay 발 위치 }, flipX = 좌우로 뒤집을지
 function spritePick(p, kit, dir, fr, sideScreen, faceScreen) {
