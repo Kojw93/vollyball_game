@@ -24,51 +24,61 @@ function rallyOver() {
 }
 
 // ---------- 주심 ----------
-//  그림은 모두 정면. 몸은 여자·남자 두 벌이고, 얼굴 위에 머리 모양을 얹어요
+//  그림은 모두 정면. 몸 + 얼굴 + 머리 모양을 겹쳐서 한 사람을 만들어요
 //   img/referee/body.png: 칸 = 자세 9개(FRAMES), 줄 = 여자 6겹 + 남자 6겹. 겹 = [그대로, 살, 셔츠 몸통, 소매, 바지, 깃과 소매 줄]
+//   img/referee/face.png: 칸 = 여자 얼굴 5개 + 남자 얼굴 5개(FACES), 줄 = [눈·눈썹·테두리, 살]
 //   img/referee/hair.png: 칸 = 머리 모양(HAIR), 줄 = [몸 뒤로 가는 머리, 얼굴 위에 덮는 머리]
+//   img/referee/extra.png: 칸 = 안경과 수염(EXTRA). 수염은 머리색을 곱해요
 //   그대로인 겹 말고는 흰색~회색이라, 색을 곱해서 옷·살·머리 색을 마음대로 바꿔요
 //   만드는 법: 프로젝트 파일 referee/build.py (힉스필드로 그린 시트를 도트 칸으로 줄이고 겹을 나눔)
 const REFEREE = {
-  W: 128, H: 142, FOOT: 140, TALL: 129, // 한 칸 크기, 발바닥 줄, 키 (칸)
+  W: 128, H: 142, FOOT: 140, TALL: 129, CHIN: 61, // 한 칸 크기, 발바닥 줄, 키, 턱 줄 (칸). 턱보다 위에 있는 손은 얼굴 앞에 그려요
   FRAMES: ['idle', 'whistle', 'point', 'swing', 'in', 'out', 'touch', 'cross', 'up'],
-  BODY: { w: 0, m: 1 }, HAIR: ['bun', 'ponytail', 'bob', 'short', 'pixie', 'buzz'],
+  BODY: { w: 0, m: 1 },
+  FACES: ['30', '45', '55', '65', 'round'], // 나이대. round = 볼이 통통한 얼굴
+  HAIR: ['bun', 'ponytail', 'bob', 'short', 'pixie', 'buzz', // 랜덤 선수 머리에서 가져온 것
+    'side', 'sport', 'slick', 'bangs', 'receding', 'combover', 'perm', 'bald'], // 가르마, 스포츠, 올백, 덮은 머리, M자, 숱 적은 머리, 파마, 옆머리만
+  EXTRA: ['horn', 'thin', 'beard'], // 뿔테 안경, 얇은 테 안경, 짧은 수염
   // 이번 시즌 여자부 심판 옷: 흰 몸통, 회색 소매, 남색 깃, 검은 바지
   WEAR: { shirt: '#f6f8fd', sleeve: '#80838e', pants: '#2c2c32', trim: '#242e60' },
   // 심판들 (임시): 경기하는 두 팀에 따라 한 명이 정해져요
   PEOPLE: [
-    { body: 'w', hair: 'bun', skin: '#ffb292', hairColor: '#3c3c56' },
-    { body: 'm', hair: 'short', skin: '#ffb292', hairColor: '#3c3c56' },
-    { body: 'w', hair: 'bob', skin: '#ffbc9a', hairColor: '#5c423a' },
-    { body: 'm', hair: 'pixie', skin: '#f5aa84', hairColor: '#3c3c56' },
+    { body: 'w', face: '45', hair: 'bun', skin: '#ffb292', hairColor: '#2c2c42' },
+    { body: 'm', face: '55', hair: 'side', skin: '#ffb292', hairColor: '#5c5c6c', glasses: 'thin' },
+    { body: 'w', face: '30', hair: 'bob', skin: '#ffbc9a', hairColor: '#3e2c2a', glasses: 'horn' },
+    { body: 'm', face: '65', hair: 'receding', skin: '#ffb292', hairColor: '#96989f' },
+    { body: 'w', face: '65', hair: 'perm', skin: '#ffb292', hairColor: '#96989f' },
+    { body: 'm', face: '30', hair: 'sport', skin: '#f5aa84', hairColor: '#2c2c42' },
+    { body: 'w', face: 'round', hair: 'ponytail', skin: '#ffb292', hairColor: '#2c2c42' },
+    { body: 'm', face: 'round', hair: 'slick', skin: '#ffb292', hairColor: '#2c2c42', beard: true },
   ],
   X: 10.75, Y: 9, STAND: 1.7, HEIGHT: 1.75, // 서 있는 자리 (경기장 좌표 m, 네트 가운데 선 위), 발판 높이 (네트 위로 얼굴이 보이게 높였어요. 심판대 그림은 arena.js refStand), 키
   WHISTLE: 0.4, POINT: 1.5, REASON: 3, CROSS: [2, 4], // 랠리가 끝난 뒤 각 동작이 끝나는 때 (초). CROSS = 세트가 끝났을 때 팔을 엇갈리는 동안
   ALLOW: [0.45, 0.75, 1.3], // 서브 전: 휘슬 · 팔 뻗기 · 팔 접기가 끝나는 때 (초)
 };
-const REF_SRC = ['img/referee/body.png', 'img/referee/hair.png'];
+const REF_SRC = ['img/referee/body.png', 'img/referee/face.png', 'img/referee/hair.png', 'img/referee/extra.png'];
 REF_SRC.forEach(artImage); // 미리 불러오기
 // 이 경기의 주심
 function refPerson() {
   const id = game.teams.our + '/' + game.teams.opp;
-  let n = 0;
-  for (let i = 0; i < id.length; i++) n = (n * 31 + id.charCodeAt(i)) % 9973;
-  return REFEREE.PEOPLE[n % REFEREE.PEOPLE.length];
+  let n = 2166136261; // 글자를 골고루 섞은 숫자로 (FNV 해시)
+  for (let i = 0; i < id.length; i++) n = Math.imul(n ^ id.charCodeAt(i), 16777619);
+  return REFEREE.PEOPLE[((n ^ (n >>> 15)) >>> 0) % REFEREE.PEOPLE.length];
 }
 const refFrames = new Map();
 // 그림 한 칸: 겹마다 색을 곱해서 겹쳐요 (아직 불러오는 중이면 null)
 function refFrame(name) {
-  const { W, H, FRAMES, BODY, HAIR, WEAR } = REFEREE, who = refPerson();
-  const id = [name, who.body, who.hair, who.skin, who.hairColor, ...Object.values(WEAR)].join();
+  const { W, H, CHIN, FRAMES, BODY, FACES, HAIR, EXTRA, WEAR } = REFEREE, who = refPerson();
+  const id = [name, who.body, who.face, who.hair, who.skin, who.hairColor, who.glasses, who.beard, ...Object.values(WEAR)].join();
   let out = refFrames.get(id);
   if (out) return out;
-  const [body, hair] = REF_SRC.map(artImage);
-  if (!body || !hair) return null;
+  const [body, face, hair, extra] = REF_SRC.map(artImage);
+  if (!body || !face || !hair || !extra) return null;
   const canvas = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
   out = canvas();
   const g = out.getContext('2d');
-  const layer = (im, col, row, color) => {
-    const c = canvas(), t = c.getContext('2d'), cut = () => t.drawImage(im, col * W, row * H, W, H, 0, 0, W, H);
+  const layer = (im, col, row, color, y = 0, h = H) => { // y, h = 칸 안에서 그릴 줄
+    const c = canvas(), t = c.getContext('2d'), cut = () => t.drawImage(im, col * W, row * H + y, W, h, 0, y, W, h);
     cut();
     if (color) {
       t.globalCompositeOperation = 'multiply'; t.fillStyle = color; t.fillRect(0, 0, W, H);
@@ -77,9 +87,15 @@ function refFrame(name) {
     g.drawImage(c, 0, 0);
   };
   const col = FRAMES.indexOf(name), top = BODY[who.body] * 6, style = HAIR.indexOf(who.hair);
+  const wear = [null, who.skin, WEAR.shirt, WEAR.sleeve, WEAR.pants, WEAR.trim];
+  const age = BODY[who.body] * FACES.length + FACES.indexOf(who.face);
   layer(hair, style, 0, who.hairColor);
-  [null, who.skin, WEAR.shirt, WEAR.sleeve, WEAR.pants, WEAR.trim].forEach((color, k) => layer(body, col, top + k, color));
+  wear.forEach((color, k) => layer(body, col, top + k, color, CHIN, H - CHIN));
+  layer(face, age, 0); layer(face, age, 1, who.skin);
+  if (who.beard) layer(extra, EXTRA.indexOf('beard'), 0, who.hairColor);
   layer(hair, style, 1, who.hairColor);
+  if (who.glasses) layer(extra, EXTRA.indexOf(who.glasses), 0);
+  wear.forEach((color, k) => layer(body, col, top + k, color, 0, CHIN)); // 얼굴 앞으로 올라온 손
   refFrames.set(id, out);
   return out;
 }
