@@ -3,7 +3,7 @@
 //  - 진짜 입체 공간에 도트 경기장을 세우고, 도트 선수 그림을 종이 인형처럼 세워요. 12/23 1단계 시험판
 //    2단계: 조명과 그림자 ("조명과 그림자" 부분, display.light 로 끄고 켜요)
 //    3단계: 앞뒤 흐림과 빛 번짐 ("화면 효과" 부분, display.blur · display.bloom)
-//    다음 단계(연출)도 이 파일에 넣으면 돼요.
+//    4단계: 공 빛줄기 ("공 빛줄기" 부분). 슬로모션·확대와 빛줄기 계산은 js/view/drama.js
 //  - 이 시점을 처음 고를 때 불러와요 (js/view/draw.js loadGl).
 //  - 도트 무늬(바닥·광고판·벽·소품)는 js/view/arena.js 것을, 선수 그림은 js/view/sprites.js spritePick 을 같이 써요.
 //  - 바닥에 그리는 원·선은 draw.js 가 작은 캔버스(floorPass)에 그려 주고, 여기서 바닥에 붙여요. 글자는 맨 위 2D 캔버스에 그려요.
@@ -248,6 +248,52 @@ const hd2d = (() => {
     ball.layers.set(1);
     ball.under = blobMesh();
     scene.add(ball);
+  }
+
+  // ---------- 공 빛줄기: 지나온 길을 따라 카메라를 보는 띠. 공 쪽은 넓고 밝고, 꼬리는 좁고 옅어요 ----------
+  const STREAK_N = 28;
+  let streak = null;
+  function buildStreak() {
+    const c = document.createElement('canvas'); // 띠를 가로지르는 빛: 가운데가 밝고 가장자리는 부드럽게
+    c.width = 4; c.height = 32;
+    const g = c.getContext('2d'), r = g.createLinearGradient(0, 0, 0, 32);
+    for (const [at, a] of [[0, 0], [0.25, 0.25], [0.42, 0.9], [0.5, 1], [0.58, 0.9], [0.75, 0.25], [1, 0]]) r.addColorStop(at, `rgba(255,255,255,${a})`);
+    g.fillStyle = r; g.fillRect(0, 0, 4, 32);
+    const geo = new T.BufferGeometry(), uv = [], idx = [];
+    for (let i = 0; i < STREAK_N; i++) {
+      uv.push(0.5, 0, 0.5, 1);
+      if (i) { const n = i * 2; idx.push(n - 2, n - 1, n, n - 1, n + 1, n); }
+    }
+    geo.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(STREAK_N * 6), 3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(STREAK_N * 8), 4));
+    geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    streak = new T.Mesh(geo, new T.MeshBasicMaterial({ map: texture(c, { mip: false, smooth: true }), vertexColors: true, transparent: true, depthWrite: false, ...BOTH }));
+    streak.frustumCulled = false; // 매번 모양이 바뀌어서
+    streak.renderOrder = 899;
+    streak.layers.set(1);
+    scene.add(streak);
+  }
+  const at3 = new T.Vector3(), way = new T.Vector3(), side3 = new T.Vector3();
+  function placeStreak(D) { // D = 공 지름
+    const list = display.streak ? ballStreak(STREAK_N) : [];
+    streak.visible = list.length > 1;
+    if (!streak.visible) return;
+    const pts = list.map((o) => ({ ...o, X: 9 - (flipped ? 18 - o.y : o.y), Y: Math.max(0.17, o.h * VZ), Z: (flipped ? 9 - o.x : o.x) - 9 }));
+    const pos = streak.geometry.attributes.position, col = streak.geometry.attributes.color;
+    for (let i = 0; i < STREAK_N; i++) {
+      const k = Math.min(i, pts.length - 1), o = pts[k], a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
+      way.set(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+      at3.set(o.X, o.Y, o.Z);
+      if (way.lengthSq() > 1e-8) side3.copy(camera.position).sub(at3).cross(way).normalize(); // 멈춘 공이면 앞의 방향 그대로
+      const w = D * (0.6 + 0.5 * o.hot) * (1 - (0.75 * i) / STREAK_N);
+      pos.setXYZ(i * 2, at3.x + side3.x * w, at3.y + side3.y * w, at3.z + side3.z * w);
+      pos.setXYZ(i * 2 + 1, at3.x - side3.x * w, at3.y - side3.y * w, at3.z - side3.z * w);
+      // 약한 공은 하얗게, 센 공은 노랗게 달아올라요
+      const alpha = i < pts.length ? o.a : 0;
+      for (const j of [i * 2, i * 2 + 1]) col.setXYZW(j, 1, 1 - 0.05 * o.hot, 1 - 0.45 * o.hot, alpha);
+    }
+    pos.needsUpdate = col.needsUpdate = true;
   }
 
   // ---------- 조명과 그림자 ----------
@@ -495,6 +541,7 @@ const hd2d = (() => {
     buildStands();
     buildNet();
     buildBall();
+    buildStreak();
     buildLights();
     api.ready = true;
     return true;
@@ -702,6 +749,7 @@ const hd2d = (() => {
     order.forEach((o, i) => placeActor(o.e, view, 10 + i));
     const b = balls[balls.length - 1];
     ball.visible = ball.under.visible = !!b;
+    placeStreak(b ? 2 * Math.max(0.18, 4 / P(b.x, b.y).k) : 0.36);
     if (b) {
       const x = flipped ? 9 - b.x : b.x, y = flipped ? 18 - b.y : b.y;
       ball.position.set(9 - y, Math.max(0.17, b.h * VZ), x - 9);
