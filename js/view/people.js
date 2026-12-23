@@ -24,31 +24,65 @@ function rallyOver() {
 }
 
 // ---------- 주심 ----------
-//  img/referee/referee.png: 그림 17칸이 옆으로 나란히. f = 정면, q = 비스듬히 오른쪽을 봄 (왼쪽은 뒤집기)
-//  만드는 법: 프로젝트 파일 referee/make.py (머리는 만들어 둔 숏컷 머리, 몸은 코드로 찍음)
+//  그림은 모두 정면. 몸은 여자·남자 두 벌이고, 얼굴 위에 머리 모양을 얹어요
+//   img/referee/body.png: 칸 = 자세 9개(FRAMES), 줄 = 여자 6겹 + 남자 6겹. 겹 = [그대로, 살, 셔츠 몸통, 소매, 바지, 깃과 소매 줄]
+//   img/referee/hair.png: 칸 = 머리 모양(HAIR), 줄 = [몸 뒤로 가는 머리, 얼굴 위에 덮는 머리]
+//   그대로인 겹 말고는 흰색~회색이라, 색을 곱해서 옷·살·머리 색을 마음대로 바꿔요
+//   만드는 법: 프로젝트 파일 referee/build.py (힉스필드로 그린 시트를 도트 칸으로 줄이고 겹을 나눔)
 const REFEREE = {
-  SRC: 'img/referee/referee.png', W: 124, H: 128, FOOT: 126, TALL: 115, // 한 칸 크기, 발바닥 줄, 키 (칸)
-  FRAMES: ['f_idle', 'f_whistle', 'f_point', 'f_swing', 'f_in', 'f_out', 'f_touch', 'f_cross',
-    'q_idle', 'q_whistle', 'q_pointUp', 'q_pointDown', 'q_swing', 'q_in', 'q_out', 'q_touch', 'q_cross'],
+  W: 128, H: 142, FOOT: 140, TALL: 129, // 한 칸 크기, 발바닥 줄, 키 (칸)
+  FRAMES: ['idle', 'whistle', 'point', 'swing', 'in', 'out', 'touch', 'cross', 'up'],
+  BODY: { w: 0, m: 1 }, HAIR: ['bun', 'ponytail', 'bob', 'short', 'pixie', 'buzz'],
+  // 이번 시즌 여자부 심판 옷: 흰 몸통, 회색 소매, 남색 깃, 검은 바지
+  WEAR: { shirt: '#f6f8fd', sleeve: '#80838e', pants: '#2c2c32', trim: '#242e60' },
+  // 심판들 (임시): 경기하는 두 팀에 따라 한 명이 정해져요
+  PEOPLE: [
+    { body: 'w', hair: 'bun', skin: '#ffb292', hairColor: '#3c3c56' },
+    { body: 'm', hair: 'short', skin: '#ffb292', hairColor: '#3c3c56' },
+    { body: 'w', hair: 'bob', skin: '#ffbc9a', hairColor: '#5c423a' },
+    { body: 'm', hair: 'pixie', skin: '#f5aa84', hairColor: '#3c3c56' },
+  ],
   X: 10.75, Y: 9, STAND: 1.7, HEIGHT: 1.75, // 서 있는 자리 (경기장 좌표 m, 네트 가운데 선 위), 발판 높이 (네트 위로 얼굴이 보이게 높였어요. 심판대 그림은 arena.js refStand), 키
   WHISTLE: 0.4, POINT: 1.5, REASON: 3, CROSS: [2, 4], // 랠리가 끝난 뒤 각 동작이 끝나는 때 (초). CROSS = 세트가 끝났을 때 팔을 엇갈리는 동안
   ALLOW: [0.45, 0.75, 1.3], // 서브 전: 휘슬 · 팔 뻗기 · 팔 접기가 끝나는 때 (초)
 };
-const refFrames = new Map();
-// 그림 한 칸 (아직 불러오는 중이면 null)
-function refFrame(name) {
-  let c = refFrames.get(name);
-  if (c) return c;
-  const im = artImage(REFEREE.SRC);
-  if (!im) return null;
-  const { W, H } = REFEREE;
-  c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  c.getContext('2d').drawImage(im, REFEREE.FRAMES.indexOf(name) * W, 0, W, H, 0, 0, W, H);
-  refFrames.set(name, c);
-  return c;
+const REF_SRC = ['img/referee/body.png', 'img/referee/hair.png'];
+REF_SRC.forEach(artImage); // 미리 불러오기
+// 이 경기의 주심
+function refPerson() {
+  const id = game.teams.our + '/' + game.teams.opp;
+  let n = 0;
+  for (let i = 0; i < id.length; i++) n = (n * 31 + id.charCodeAt(i)) % 9973;
+  return REFEREE.PEOPLE[n % REFEREE.PEOPLE.length];
 }
-artImage(REFEREE.SRC); // 미리 불러오기
+const refFrames = new Map();
+// 그림 한 칸: 겹마다 색을 곱해서 겹쳐요 (아직 불러오는 중이면 null)
+function refFrame(name) {
+  const { W, H, FRAMES, BODY, HAIR, WEAR } = REFEREE, who = refPerson();
+  const id = [name, who.body, who.hair, who.skin, who.hairColor, ...Object.values(WEAR)].join();
+  let out = refFrames.get(id);
+  if (out) return out;
+  const [body, hair] = REF_SRC.map(artImage);
+  if (!body || !hair) return null;
+  const canvas = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+  out = canvas();
+  const g = out.getContext('2d');
+  const layer = (im, col, row, color) => {
+    const c = canvas(), t = c.getContext('2d'), cut = () => t.drawImage(im, col * W, row * H, W, H, 0, 0, W, H);
+    cut();
+    if (color) {
+      t.globalCompositeOperation = 'multiply'; t.fillStyle = color; t.fillRect(0, 0, W, H);
+      t.globalCompositeOperation = 'destination-in'; cut();
+    }
+    g.drawImage(c, 0, 0);
+  };
+  const col = FRAMES.indexOf(name), top = BODY[who.body] * 6, style = HAIR.indexOf(who.hair);
+  layer(hair, style, 0, who.hairColor);
+  [null, who.skin, WEAR.shirt, WEAR.sleeve, WEAR.pants, WEAR.trim].forEach((color, k) => layer(body, col, top + k, color));
+  layer(hair, style, 1, who.hairColor);
+  refFrames.set(id, out);
+  return out;
+}
 
 const refX = () => (tiltOn() ? REFEREE.X : 10.6); // 탑뷰는 화면 오른쪽 끝에 잘리지 않게 조금 안쪽
 // 지금 주심이 하는 신호: { act, team } (team = 팔로 가리킬 팀)
@@ -79,17 +113,11 @@ function refPick() {
   const { act, team } = refSignal();
   const mid = P(4.5, 9), side = CAMS[display.cam].side;
   const at = team ? P(4.5, team === 'our' ? 13.5 : 4.5) : mid;
-  let name, flip = false;
-  if (side) { // 카메라를 마주 보고 서 있어요: 팀은 화면 왼쪽 · 오른쪽
-    name = 'f_' + act;
-    if (team) flip = at.X < mid.X;
-    else if (act === 'idle') { // 공이 멀리 있으면 그쪽을 봐요
-      const list = ballView().balls, b = list[list.length - 1], d = b ? P(b.x, b.y).X - mid.X : 0;
-      if (Math.abs(d) > 3 * mid.k) { name = 'q_idle'; flip = d < 0; }
-    }
-  } else { // 화면 오른쪽에서 코트(왼쪽)를 봐요: 팀은 화면 위 · 아래
-    name = 'q_' + (act === 'point' ? (at.Y < mid.Y ? 'pointUp' : 'pointDown') : act);
-    flip = true;
+  let name = act, flip = false; // 그림 속 팔은 화면 오른쪽을 가리켜요 ('up' 만 왼쪽)
+  if (side) flip = !!team && at.X < mid.X; // 카메라를 마주 보고 서 있어요: 팀은 화면 왼쪽 · 오른쪽
+  else { // 코트가 화면 왼쪽: 팀은 화면 위 · 아래
+    if (act === 'point') name = at.Y < mid.Y ? 'up' : 'in';
+    flip = name !== 'up';
   }
   const canvas = refFrame(name);
   return canvas && { canvas, flip };
