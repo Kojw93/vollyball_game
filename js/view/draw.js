@@ -55,6 +55,8 @@ const display = {
   tvZoom: load('vb_tvzoom_v1', true), // 중계 시점에서 실제 중계처럼 줌인 (js/view/tvcam.js)
   shadow: 'gym', // 그림자 방식: 'gym' 실제 체육관처럼 여러 방향으로 옅게 (12/23 사용자가 비교 사진을 보고 고름) | 'one' 한 방향으로 또렷하게
   light: load('vb_light_v1', true), // 입체 도트 시점의 조명과 그림자 (js/view/hd2d.js)
+  blur: load('vb_blur_v1', true),   // 입체 도트 시점의 앞뒤 흐림
+  bloom: load('vb_bloom_v1', true), // 입체 도트 시점의 빛 번짐
   arena: load('vb_arena_v1', true), // 도트 경기장 배경 (js/view/arena.js). 끄면 단색 코트
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
 };

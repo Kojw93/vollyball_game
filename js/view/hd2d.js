@@ -2,7 +2,8 @@
 //  입체 도트 시점 파일 (옥토패스식 2.5D, Three.js = 그래픽카드로 그려요) — 그림만, 게임 상태는 읽기만 해요
 //  - 진짜 입체 공간에 도트 경기장을 세우고, 도트 선수 그림을 종이 인형처럼 세워요. 12/23 1단계 시험판
 //    2단계: 조명과 그림자 ("조명과 그림자" 부분, display.light 로 끄고 켜요)
-//    다음 단계(화면 흐림·빛 번짐 → 연출)도 이 파일에 넣으면 돼요.
+//    3단계: 앞뒤 흐림과 빛 번짐 ("화면 효과" 부분, display.blur · display.bloom)
+//    다음 단계(연출)도 이 파일에 넣으면 돼요.
 //  - 이 시점을 처음 고를 때 불러와요 (js/view/draw.js loadGl).
 //  - 도트 무늬(바닥·광고판·벽·소품)는 js/view/arena.js 것을, 선수 그림은 js/view/sprites.js spritePick 을 같이 써요.
 //  - 바닥에 그리는 원·선은 draw.js 가 작은 캔버스(floorPass)에 그려 주고, 여기서 바닥에 붙여요. 글자는 맨 위 2D 캔버스에 그려요.
@@ -227,6 +228,7 @@ const hd2d = (() => {
     const mesh = meshOf(b, { map: texture(cords), transparent: true, depthWrite: false });
     mesh.renderOrder = 1000; // 선수보다 나중에: 그물 뒤에 선 선수가 비쳐 보여요
     const frame = meshOf(solid);
+    frame.layers.set(1); mesh.layers.set(1);
     scene.add(frame, mesh);
     lights.add(castShadow(frame, 0.22), castShadow(mesh, 0.16));
   }
@@ -243,6 +245,7 @@ const hd2d = (() => {
     });
     ball = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: texture(c), transparent: true, alphaTest: 0.3 }));
     ball.renderOrder = 900;
+    ball.layers.set(1);
     ball.under = blobMesh();
     scene.add(ball);
   }
@@ -367,6 +370,113 @@ const hd2d = (() => {
     for (const [m, day, dark] of tinted) m.color.copy(on ? dark : day);
   }
 
+  // ---------- 화면 효과: 앞뒤 흐림과 빛 번짐 ----------
+  //  ① 배경(바닥·관중석·소품·그림자, layer 0)을 그리고 ② 그 화면을 복사해서 흐림·빛 번짐을 입힌 다음
+  //  ③ 선수·공·네트·이름(layer 1)을 그 위에 그려요. 그래서 경기에 필요한 것은 늘 또렷해요.
+  const FX = {
+    FAR: [-10.5, 0, -19, 3], // 먼 쪽: 바닥 Z = -10.5 부터 흐려지기 시작해서, 관중석(Z -19, 높이 3m)에서 가장 흐려요
+    NEAR: [1.6, 0, 4.6, 0],  // 가까운 쪽: 사이드라인 1.6m 앞부터 4.6m 앞(벤치)까지
+    SIZE: 0.0042,  // 가장 흐린 곳의 번짐 크기 (화면 높이의 비율)
+    BRIGHT: 0.62,  // 이보다 밝은 곳(0~1)만 빛이 번져요
+    GLOW: 0.75,    // 번지는 빛의 세기
+  };
+  let fx = null;
+  function fxMaterial(uniforms, body, opt = {}) {
+    for (const k in uniforms) uniforms[k] = { value: uniforms[k] };
+    return new T.ShaderMaterial({
+      uniforms, depthTest: false, depthWrite: false, blending: 0, ...opt, // 0 = 섞지 않고 덮어쓰기
+      vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+      fragmentShader: 'varying vec2 at; uniform sampler2D src;\n' + body,
+    });
+  }
+  function fxSetup(W, H) {
+    if (fx && fx.W === W && fx.H === H) return;
+    if (fx) { fx.copy.dispose(); for (const t of fx.targets) t.dispose(); }
+    else {
+      const soft = `uniform vec2 hop; void main() { // 한 방향으로 9칸 섞기 (가로 한 번, 세로 한 번)
+        vec3 c = texture2D( src, at ).rgb * 0.227;
+        c += ( texture2D( src, at + hop * 1.385 ).rgb + texture2D( src, at - hop * 1.385 ).rgb ) * 0.316;
+        c += ( texture2D( src, at + hop * 3.231 ).rgb + texture2D( src, at - hop * 3.231 ).rgb ) * 0.0703;
+        gl_FragColor = vec4( c, 1.0 ); }`;
+      const four = `vec3 four( vec2 d ) { return ( texture2D( src, at + d ).rgb + texture2D( src, at - d ).rgb
+        + texture2D( src, at + vec2( d.x, -d.y ) ).rgb + texture2D( src, at + vec2( -d.x, d.y ) ).rgb ) * 0.25; }`;
+      fx = {
+        scene: new T.Scene(), quad: new T.Mesh(new T.PlaneGeometry(2, 2)),
+        small: fxMaterial({ src: null, hop: new T.Vector2() }, `uniform vec2 hop; ${four} void main() { gl_FragColor = vec4( four( hop ), 1.0 ); }`),
+        bright: fxMaterial({ src: null, hop: new T.Vector2(), from: FX.BRIGHT, line: 1 }, `uniform vec2 hop; uniform float from, line; ${four} void main() {
+          vec3 c = four( hop ); float top = max( c.r, max( c.g, c.b ) ), low = min( c.r, min( c.g, c.b ) );
+          // 코트에서는 흰 선처럼 하얀 것만, 코트 뒤(line 위쪽)에서는 색이 진한 광고판도 화면처럼 빛나요
+          gl_FragColor = vec4( c * smoothstep( from, 1.0, mix( low, top, at.y > line ? 0.85 : 0.2 ) ), 1.0 ); }`),
+        soft: fxMaterial({ src: null, hop: new T.Vector2() }, soft),
+        // 흐림: 살짝 흐린 곳은 원래 화면을 조금만 섞고, 많이 흐린 곳은 작게 줄여 흐린 그림으로
+        blur: fxMaterial({ src: null, wide: null, far: new T.Vector2(), near: new T.Vector2(), hop: new T.Vector2() }, `
+          uniform sampler2D wide; uniform vec2 far, near, hop;
+          void main() {
+            float m = max( smoothstep( far.x, far.y, at.y ), 1.0 - smoothstep( near.y, near.x, at.y ) );
+            if ( m < 0.01 ) discard;
+            vec2 r = hop * min( 1.0, m * 1.6 );
+            vec3 c = texture2D( src, at ).rgb * 0.2;
+            for ( int i = 0; i < 8; i ++ ) { float a = float( i ) * 0.7854; c += texture2D( src, at + vec2( cos( a ), sin( a ) ) * r * ( i % 2 == 0 ? 1.0 : 0.55 ) ).rgb * 0.1; }
+            gl_FragColor = vec4( mix( c, texture2D( wide, at ).rgb, smoothstep( 0.3, 0.9, m ) ), 1.0 );
+          }`),
+        glow: fxMaterial({ src: null, power: FX.GLOW }, 'uniform float power; void main() { gl_FragColor = vec4( texture2D( src, at ).rgb * power, 1.0 ); }', { blending: 2, transparent: true }),
+      };
+      fx.quad.frustumCulled = false;
+      fx.scene.add(fx.quad);
+    }
+    fx.W = W; fx.H = H;
+    fx.copy = new T.FramebufferTexture(W, H);
+    fx.copy.magFilter = fx.copy.minFilter = 1006; // Linear
+    const target = (n) => new T.WebGLRenderTarget(Math.max(1, Math.ceil(W / n)), Math.max(1, Math.ceil(H / n)), { depthBuffer: false });
+    fx.targets = [target(4), target(4), target(8), target(8)];
+  }
+  function fxPass(name, src, to, sx, sy) {
+    const m = fx[name];
+    m.uniforms.src.value = src;
+    if (m.uniforms.hop) m.uniforms.hop.value.set(sx, sy);
+    fx.quad.material = m;
+    renderer.setRenderTarget(to);
+    renderer.render(fx.scene, camera);
+  }
+  const spot = new T.Vector3();
+  const screenV = (z, h) => spot.set(camera.position.x, h * VZ, z).project(camera).y / 2 + 0.5; // 그 자리가 화면 아래에서 몇 % 높이인지
+  function renderWithEffects() {
+    const { width: W, height: H } = renderer.domElement;
+    fxSetup(W, H);
+    camera.layers.set(0);
+    renderer.render(scene, camera);
+    renderer.autoClear = false;
+    camera.layers.enableAll();
+    renderer.copyFramebufferToTexture(fx.copy);
+    const [a, b, c, d] = fx.targets;
+    if (display.blur) {
+      const r = (H * FX.SIZE) / 4; // 작은 그림(1/4)에서 한 걸음
+      fxPass('small', fx.copy, a, 1 / W, 1 / H);
+      fxPass('soft', a.texture, b, (r * 4) / W, 0);
+      fxPass('soft', b.texture, a, 0, (r * 4) / H);
+    }
+    if (display.bloom) {
+      fx.bright.uniforms.line.value = screenV(FX.FAR[0], 0);
+      fxPass('bright', fx.copy, c, 2 / W, 2 / H);
+      for (const wide of [1, 2]) { // 두 번 번지게 해서 부드럽게
+        fxPass('soft', c.texture, d, (H * 0.007 * wide) / W, 0);
+        fxPass('soft', d.texture, c, 0, 0.007 * wide);
+      }
+    }
+    if (display.blur) {
+      const u = fx.blur.uniforms, [z0, h0, z1, h1] = FX.FAR, [n0, , n1] = FX.NEAR;
+      u.far.value.set(screenV(z0, h0), screenV(z1, h1));
+      u.near.value.set(screenV(n0, 0), screenV(n1, 0));
+      u.wide.value = a.texture;
+      fxPass('blur', fx.copy, null, (H * FX.SIZE) / W, FX.SIZE);
+    }
+    if (display.bloom) fxPass('glow', c.texture, null);
+    renderer.setRenderTarget(null);
+    camera.layers.set(1);
+    renderer.render(scene, camera);
+    renderer.autoClear = true;
+  }
+
   // ---------- 준비 ----------
   api.init = function () {
     // 내 컴퓨터의 파일로 바로 열면(file://) 브라우저가 선수 그림을 그래픽카드로 못 보내게 막아요
@@ -379,7 +489,7 @@ const hd2d = (() => {
     document.getElementById('courtWrap').insertBefore(cv, document.getElementById('court'));
     renderer.outputColorSpace = T.SRGBColorSpace;
     scene = new T.Scene();
-    scene.background = new T.Color('#10162a');
+    renderer.setClearColor('#10162a', 1); // scene.background 를 쓰면 두 번에 나눠 그릴 때(화면 효과) 앞 그림이 지워져요
     camera = new T.PerspectiveCamera(40, 1, 0.5, 200);
     buildFloor();
     buildStands();
@@ -507,6 +617,7 @@ const hd2d = (() => {
     });
     a.under = blobMesh();
 
+    a.body.layers.set(1); a.name.layers.set(1);
     a.root.add(a.tip); a.tip.add(a.body);
     scene.add(a.root, a.name);
     actors.set(id, a);
@@ -604,7 +715,8 @@ const hd2d = (() => {
       ball.under.scale.setScalar(0.5 + up * 0.09);
       ball.under.material.opacity = 0.8 / (1 + up * 0.22);
     }
-    renderer.render(scene, camera);
+    if (display.blur || display.bloom) renderWithEffects();
+    else { camera.layers.enableAll(); renderer.render(scene, camera); }
     warmUp(people);
   };
   api.info = () => renderer.info;

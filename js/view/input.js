@@ -124,6 +124,11 @@ arenaEl.addEventListener('change', () => { display.arena = arenaEl.checked; save
 const lightEl = document.getElementById('lightOn');
 lightEl.checked = display.light;
 lightEl.addEventListener('change', () => { display.light = lightEl.checked; save('vb_light_v1', display.light); lightEl.blur(); });
+for (const key of ['blur', 'bloom']) { // 입체 도트 시점의 화면 효과
+  const el = document.getElementById(key + 'On');
+  el.checked = display[key];
+  el.addEventListener('change', () => { display[key] = el.checked; save('vb_' + key + '_v1', display[key]); el.blur(); });
+}
 const showRecvEl = document.getElementById('showRecv');
 showRecvEl.checked = display.showRecv;
 showRecvEl.addEventListener('change', () => {
