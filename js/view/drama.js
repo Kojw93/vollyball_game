@@ -57,7 +57,7 @@ function ballStreak(n) {
   if (game.phase === 'flight' && s) {
     now0 = Math.min(s.flight * s.flightEnd, now() - game.phaseStart);
     const v = dist(s.from, s.landing) / s.flight;
-    at = (t) => ({ ...ballPath(s, t / s.flight), v });
+    at = (t) => ({ ...flightBallPos(s, t / s.flight), v });
   } else if (game.phase === 'rally') {
     now0 = rallyT();
     const balls = s.tl.balls;

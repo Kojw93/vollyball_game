@@ -100,7 +100,7 @@ function loftBall(from, land, apexRange, rand = Math.random) {
 
 // ---------- 타임라인 ----------
 //  tracks[키] = [{t, x, y}...] 선수 위치 (키 = 'our:3' 처럼 팀:번호)
-//  balls = [{t0, dur, qEnd, from:{x,y,h}, to:{x,y,h}, arc}] 공이 날아가는 구간
+//  balls = [{t0, dur, qEnd, from:{x,y,h}, to:{x,y,h}, arc}] 공이 날아가는 구간. via = 블록에 맞은 공이면 그 블로커 'opp:2' (화면용)
 //  marks = [{type, t0, t1, ...}] 화면에 잠깐 보이는 글자·원·선
 //  calls = 중계 멘트 (js/core/cast.js, 시간 순서)
 //  log = 결과 화면에 나오는 랠리 기록, win = { team, reason } 득점한 팀
@@ -231,7 +231,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const A = otherTeam(D);
     backToBase(A, b.t0 + R.BACK_DELAY);
     const P = teams[D].players;
-    const seg = { t0: b.t0, dur: b.dur, qEnd: 1, from: b.from, to: { x: b.land.x, y: b.land.y, h: 0 }, arc: b.arc, path: b.path };
+    const seg = { t0: b.t0, dur: b.dur, qEnd: 1, from: b.from, to: { x: b.land.x, y: b.land.y, h: 0 }, arc: b.arc, path: b.path, via: b.via };
     const recv = P.map((r, i) => ({ ...r, ...flip(D, pos(D, i, b.t0)), delay: (b.delays && b.delays[i]) || 0 }));
     const descent = b.descent || Math.max(0.15, b.from.h / Math.max(0.5, dist(b.from, b.land)));
     // 서브 리시브: 토스할 세터는 받지 않고 서브가 맞자마자 토스 자리로 뛰어가요 (js/core/formation.js)
@@ -574,7 +574,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
         const lf = { x: a.hit.x + (rand() - 0.5) * 2, y: RULES.NET_Y - (0.5 + rand() * 1.8) };
         const lr = flip(A, lf);
         const outLine = lf.x < 0 || lf.x > RULES.COURT_W;
-        ball({ t0: tHit, dur: 0.45, qEnd: 1, from: { ...hitR, h: 3.2 }, to: { ...lr, h: 0 }, arc: 0.3 });
+        ball({ t0: tHit, dur: 0.45, qEnd: 1, from: { ...hitR, h: 3.2 }, to: { ...lr, h: 0 }, arc: 0.3, via: key(D, touch) });
         if (outLine) {
           mark({ type: 'text', t0: tHit, t1: tHit + 99, x: hitR.x, y: hitR.y + (D === 'our' ? 1.0 : -1.0), box: true, text: '블록 터치아웃!', color: '#7fd3ff' });
           mark({ type: 'x', t0: tHit + 0.45, t1: tHit + 99, x: lr.x, y: lr.y, color: '#ffffff' });
@@ -596,7 +596,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       log(D, '원터치! 블록에 맞고 공이 느려졌어요');
       pendEff = { team: D, i: touch };
       say(tHit + 0.1, D, touch, '블록 원터치!');
-      incoming(D, { t0: tHit, from: { ...hitR, h: 3.3 }, land: flip(A, lf), dur: 1.0, arc: 1.8, power: R.SOFT_POWER, kind: 'soft', delays });
+      incoming(D, { t0: tHit, from: { ...hitR, h: 3.3 }, land: flip(A, lf), dur: 1.0, arc: 1.8, power: R.SOFT_POWER, kind: 'soft', delays, via: key(D, touch) });
       return;
     }
     const power = kind === 'tip' ? R.TIP_POWER : R.SPIKE_POWER_BASE + (P[ai].spike || 5) * R.SPIKE_POWER_PER;

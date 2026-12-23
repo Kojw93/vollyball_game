@@ -753,6 +753,7 @@ const hd2d = (() => {
     if (b) {
       const x = flipped ? 9 - b.x : b.x, y = flipped ? 18 - b.y : b.y;
       ball.position.set(9 - y, Math.max(0.17, b.h * VZ), x - 9);
+      ball.position.addScaledVector(at3.copy(camera.position).sub(ball.position).normalize(), 0.25); // 손 그림에 파묻히지 않게 살짝 앞으로
       const D = 2 * Math.max(0.18, 4 / P(b.x, b.y).k);
       ball.scale.set(D, D, 1);
       ball.quaternion.copy(camera.quaternion);

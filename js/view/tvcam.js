@@ -66,7 +66,7 @@ function tvBallAt(dt) {
   let b = null;
   const s = game.shot;
   if (game.phase === 'rally') b = rallyBallPos(Math.min(rallyT() + dt, s.tl.end));
-  else if (game.phase === 'flight' && s) b = ballPath(s, Math.min(s.flightEnd, (now() - game.phaseStart + dt) / s.flight));
+  else if (game.phase === 'flight' && s) b = flightBallPos(s, Math.min(s.flightEnd, (now() - game.phaseStart + dt) / s.flight));
   else {
     const list = ballView().balls;
     b = list[list.length - 1];

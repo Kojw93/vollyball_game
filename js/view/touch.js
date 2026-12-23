@@ -1,0 +1,194 @@
+// =====================================================================
+//  공과 손 맞추기 파일 (12/23 사용자: 공과 동작이 따로 노는 느낌)
+//  - 계산에서는 공이 바닥 근처에서 받아지거나 손보다 높은 곳에서 토스돼서, 그대로 그리면 공이 손에 안 닿아요.
+//    그래서 보이는 공만, 닿는 순간에 그림 속 손(팔)을 지나가게 길을 살짝 구부려요. 경기 계산과 결과는 그대로예요.
+//  - 블록에 맞은 공은 공격수 손 → 블로커 손 → 튕긴 길로 보여줘요 (공 구간의 via, js/core/rally.js).
+//  - 닿는 순간 앞뒤로는 선수가 보는 방향도 고정해요. 공이 몸 가까이 오면 보는 방향이 휙휙 바뀌어서 손 위치가 달라지거든요.
+//  - js/core/scene.js 의 rallyBallPos · flightBallPos 가 여기 값을 써요. 3D 시점은 선수 모양이 달라서 안 써요.
+// =====================================================================
+
+const TOUCH = {
+  VIA: 0.07,   // 공격수 손에서 블로커 손까지 가는 시간 (초)
+  FACE: 0.25,  // 닿는 순간 앞뒤로 보는 방향을 고정하는 시간 (초)
+  STEP: 0.45,  // 스파이크: 손이 공에 오도록 선수를 뒤로 옮겨 보여주는 시간 (초, 앞뒤로 부드럽게)
+  HIT_H: 2.6,  // 스파이크 공은 적어도 이 높이(m)에서 맞아요 (네트 2.24m 를 넘어가게)
+  NET_H: 2.42, // 네트를 넘어가는 공은 적어도 이 높이(m)로 넘어가요 (네트 2.24m + 공 반지름)
+  FAR: 2.2,    // 공이 선수에게서 이만큼(m)보다 멀면 안 맞춰요
+};
+
+// 그림마다 공이 닿는 자리 [가로, 세로] (그림 왼쪽 위에서 몇 칸). recv = 모은 팔 위, set = 두 손 사이 위, hit = 손끝, block = 네트 쪽 손
+//  그림을 새로 만들면 여기도 재서 넣어요. 없는 그림은 HAND_ANY 를 써요
+const HANDS = {
+  avatar: { side_recv: [66, 53], side_set: [44, 5], side_hit: [90, 23], side_block: [61, 8],
+    front_recv: [28, 78], front_set: [33, 10], front_hit: [84, 18], front_block: [52, 5],
+    back_recv: [23, 66], back_set: [34, 14], back_spike: [48, 14], back_block: [57, 10] },
+  baek: { side_recv: [62, 67], side_set: [48, 0], side_hit: [88, 22], side_block: [68, 4],
+    front_recv: [26, 86], front_set: [35, 9], front_hit: [81, 7], front_block: [78, 7],
+    back_recv: [60, 58], back_set: [34, 4], back_hit: [93, 15], back_block: [60, 3] },
+  ink: { side_recv: [70, 53], side_set: [44, 4], side_hit: [91, 19], side_block: [65, 8],
+    front_recv: [59, 54], front_set: [33, 8], front_hit: [82, 17], front_block: [66, 6],
+    back_recv: [10, 59], back_set: [30, -1], back_hit: [74, 15], back_block: [53, 0] },
+  tsu: { side_recv: [67, 49], side_set: [38, 5], side_hit: [82, 25], side_block: [61, 4],
+    front_recv: [63, 63], front_set: [35, 6], front_hit: [83, 17], front_block: [67, 6],
+    back_recv: [30, 66], back_set: [29, 0], back_hit: [67, 5], back_block: [48, 0] },
+  hwang: { side_recv: [57, 58], side_set: [41, 7], side_hit: [77, 23], side_block: [59, 9],
+    front_recv: [55, 68], front_set: [30, 9], front_hit: [67, 11], front_block: [62, 10],
+    back_recv: [72, 53], back_set: [38, 9], back_hit: [69, 9], back_block: [66, 5] },
+};
+const HAND_ANY = { recv: [0.3, 0.55], set: [0, 1.05], hit: [0.4, 0.95], block: [0.15, 1.08] }; // [앞으로, 높이] 키의 비율
+const HAND_OF = { receive: 'recv', dig: 'recv', over: 'set', overJump: 'set', set: 'set', setJump: 'set', spike: 'hit', tip: 'hit', block: 'block' };
+
+// 닿는 순간 한 번: 선수가 보는 방향과 손 자리(코트 미터). look = 그때 보는 곳
+function touchAt(team, i, kind, pos, look) {
+  const p = game[team][i], e = { team, i, p };
+  const a = P(pos.x, pos.y), b = P(look.x, look.y), net = P(RULES.COURT_W / 2, RULES.NET_Y);
+  const dx = Math.abs(b.X - a.X) > a.k * 0.3 ? b.X - a.X : net.X - a.X;
+  const face = dx < 0 ? -1 : 1;
+  let dir = facingDir(e, pos, look);
+  if (HAND_OF[kind] === 'recv' && dir === 'back') dir = face < 0 ? 'left' : 'right'; // 등을 보이면 모은 팔이 몸에 가려서 공이 등에 붙어 보여요
+  const { s, art, flipX } = spritePick(p, kitOf(team, p), dir, spriteFrame({ kind, q: 0, side: 0 }, null, 0, 0), face, face);
+  const at = art && (HANDS[art.folder] || {})[art.key], any = HAND_ANY[HAND_OF[kind]];
+  const k = heightM(p) / s.H; // 그림 한 칸이 몇 m
+  const side = at ? (at[0] - s.ax) * k * (flipX ? -1 : 1) : any[0] * heightM(p) * face; // 화면 오른쪽으로 몇 m
+  const h = (at ? (s.ay - at[1]) * k : any[1] * heightM(p)) + poseLift({ kind, q: 0 }, p);
+  // 화면 오른쪽 = 옆에서 보는 시점은 코트 y 가 작은 쪽, 나머지는 x 가 큰 쪽 (코트를 뒤집으면 반대)
+  const r = flipped ? -side : side;
+  return { x: pos.x + (CAMS[display.cam].side ? 0 : r), y: pos.y - (CAMS[display.cam].side ? r : 0), h, dir, face };
+}
+
+// 이 랠리에서 공이 닿는 순간들. 공 구간(tl.balls)마다 시작할 때 얼마나 옮길지(add)와 블로커 손(via)
+let touchMemo = { tl: null };
+function rallyTouches(tl) {
+  const view = display.cam + flipped;
+  if (touchMemo.tl === tl && touchMemo.view === view && touchMemo.n === tl.balls.length) return touchMemo;
+  const faces = [], add = [], via = [];
+  const touch = (key, kind, t, look) => {
+    const [team, n] = key.split(':'), i = +n;
+    const pos = tlPos(tl, key, t), h = touchAt(team, i, kind, pos, look);
+    const f = { key, t, dir: h.dir, face: h.face };
+    faces.push(f);
+    if (HAND_OF[kind] !== 'hit') return h;
+    // 스파이크: 팔을 앞으로 뻗은 그림이라, 공을 앞으로 옮기면 네트를 넘어가 버려요. 대신 선수가 공 뒤에서 때리게 해요
+    f.step = { x: pos.x - h.x, y: pos.y - h.y };
+    return { ...pos, h: Math.max(TOUCH.HIT_H, h.h) };
+  };
+  tl.balls.forEach((b, k) => {
+    const q = (tl.poses || []).find((o) => Math.abs(o.t - b.t0) < 0.02 && o.kind !== 'block' && HAND_OF[o.kind]);
+    const from = segAt(b, 0);
+    add[k] = null;
+    if (q) {
+      const pos = tlPos(tl, q.key, b.t0);
+      const turned = tl.marks.find((m) => m.type === 'face' && m.key === q.key && b.t0 >= m.t0 && b.t0 <= m.t1); // 세터가 몸을 돌린 쪽
+      const look = turned ? { x: pos.x + turned.dir.x * 3, y: pos.y + turned.dir.y * 3 }
+        : HAND_OF[q.kind] === 'hit' || /^set/.test(q.kind) ? b.to
+        : k ? tl.balls[k - 1].from : SERVER_SPOT; // 받을 때는 공이 온 쪽
+      if (dist(pos, from) < TOUCH.FAR) add[k] = minus(touch(q.key, q.kind, b.t0, look), from);
+    }
+    via[k] = b.via ? touch(b.via, 'block', b.t0, from) : null;
+  });
+  touchMemo = { tl, view, n: tl.balls.length, faces, add, via, gap: [] };
+  return touchMemo;
+}
+const minus = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, h: a.h - b.h });
+// 공 b 를 u 만큼은 d0, v 만큼은 d1 쪽으로 옮긴 자리
+const shifted = (b, d0, u, d1, v) => {
+  const f = (k) => b[k] + (d0 ? d0[k] * u : 0) + (d1 ? d1[k] * v : 0);
+  return { ...b, x: f('x'), y: f('y'), h: f('h') };
+};
+// 네트를 뚫고 지나가는 것처럼 보이는 공: 네트 위에서 가장 많이, 양 끝은 그대로 들어 올려요
+//  at(u) = 구간의 u(0~1)에서 보이는 공. 돌려주는 값 { u 네트를 넘는 때, up 올릴 높이 m } 또는 null (안 넘거나, 이미 충분히 높거나, 네트에 걸리는 공)
+function netGap(at) {
+  const N = 40, NET = RULES.NET_Y;
+  const end = at(1);
+  if (Math.abs(end.y - NET) < 0.35 && end.h > 1.5) return null; // 네트에 걸려서 끝나는 공
+  let a = at(0);
+  for (let i = 1; i <= N; i++) {
+    const b = at(i / N);
+    if ((a.y - NET) * (b.y - NET) < 0) {
+      const w = (NET - a.y) / (b.y - a.y), h = a.h + (b.h - a.h) * w;
+      return h < TOUCH.NET_H ? { u: (i - 1 + w) / N, up: TOUCH.NET_H - h } : null;
+    }
+    a = b;
+  }
+  return null;
+}
+function overNet(b, gap, u) {
+  if (!gap) return b;
+  const v = Math.max(0, Math.min(1, u < gap.u ? u / gap.u : (1 - u) / (1 - gap.u)));
+  return { ...b, h: b.h + gap.up * Math.sin((v * Math.PI) / 2) };
+}
+const touchOn = () => display.cam !== '3d';
+
+// 랠리 중 t 초에 보이는 공
+ballShow.rally = (t) => {
+  const tl = game.shot.tl, balls = tl.balls;
+  let k = 0;
+  balls.forEach((b, n) => { if (b.t0 <= t) k = n; });
+  const s = balls[k], at = (tt) => segAt(s, Math.max(0, Math.min(s.qEnd, (tt - s.t0) / s.dur)));
+  if (!touchOn()) return at(t);
+  const memo = rallyTouches(tl), len = Math.max(1e-3, segEnd(s) - s.t0);
+  if (memo.gap[k] === undefined) memo.gap[k] = netGap((u) => bentBall(memo, k, s, at, len, s.t0 + u * len));
+  return overNet(bentBall(memo, k, s, at, len, t), memo.gap[k], (t - s.t0) / len);
+};
+// 닿는 자리만 맞춘 공 (네트 높이는 아직)
+function bentBall({ add, via, tl: { balls } }, k, s, at, len, t) {
+  // 끝은 다음 구간이 시작하는 자리(손)에 맞춰요. 계산에서 두 구간이 떨어져 있어도(빗나간 토스) 공이 순간이동하지 않아요
+  const after = balls[k + 1], next = after ? minus(shifted(segAt(after, 0), add[k + 1], 1), at(segEnd(s))) : null;
+  const bend = (u) => (s.path ? u * u * u : u); // 서브는 휘는 모양이 남도록 끝에서만 맞춰요
+  if (via[k] && len > TOUCH.VIA) {
+    const T = TOUCH.VIA, past = t - s.t0;
+    if (past < T) { // 공격수 손 → 블로커 손
+      const a = shifted(at(s.t0), add[k], 1), w = Math.max(0, past / T);
+      return shifted(a, minus(via[k], a), w);
+    }
+    const u = Math.min(1, (past - T) / (len - T));
+    return shifted(at(t), minus(via[k], at(s.t0 + T)), 1 - u, next, u);
+  }
+  const u = Math.max(0, Math.min(1, (t - s.t0) / len));
+  return shifted(at(t), add[k], 1 - u, next, bend(u));
+}
+
+// 우리 서브가 날아가는 동안 (p = 0~1) 보이는 공: 받는 선수 팔에서 끝나요
+let flightMemo = { shot: null };
+function flightTouch(s) {
+  const view = display.cam + flipped, plan = s.rec && s.rec.plan;
+  if (flightMemo.shot === s && flightMemo.view === view) return flightMemo;
+  flightMemo = { shot: s, view, add: null, i: -1 };
+  const kind = plan && plan.touched && recvPoseOf(plan.zone);
+  if (kind && HAND_OF[kind]) {
+    const i = plan.idx, pos = receiverEnd(i), end = ballPath(s, s.flightEnd);
+    if (dist(pos, end) < TOUCH.FAR) {
+      const h = touchAt('opp', i, kind, pos, SERVER_SPOT);
+      Object.assign(flightMemo, { i, dir: h.dir, face: h.face, add: minus(h, end) });
+    }
+  }
+  return flightMemo;
+}
+ballShow.flight = (s, p) => {
+  if (!touchOn()) return ballPath(s, p);
+  const memo = flightTouch(s), end = s.flightEnd, bent = (u) => shifted(ballPath(s, u * end), null, 0, memo.add, u * u * u);
+  if (memo.gap === undefined) memo.gap = s.netCord || s.outcome === 'net' ? null : netGap(bent);
+  const u = Math.max(0, p) / end;
+  return overNet(bent(u), memo.gap, u);
+};
+
+// 지금 이 선수를 얼마나 옮겨 보여줄지 { x, y } (스파이크 때 공 뒤로), 없으면 null
+function touchStep(team, i) {
+  if (!touchOn() || !inRally()) return null;
+  const t = rallyT(), key = team + ':' + i;
+  const f = rallyTouches(game.shot.tl).faces.find((o) => o.step && o.key === key && Math.abs(t - o.t) < TOUCH.STEP);
+  if (!f) return null;
+  const v = 1 - Math.abs(t - f.t) / TOUCH.STEP, w = v * v * (3 - 2 * v);
+  return { x: f.step.x * w, y: f.step.y * w };
+}
+// 지금 이 선수가 공에 닿는 중이면 고정할 방향 { dir, face }, 아니면 null (js/view/draw.js actorState)
+function touchFace(team, i) {
+  if (!touchOn() || !game.shot) return null;
+  if (inRally()) {
+    const t = rallyT(), key = team + ':' + i;
+    return rallyTouches(game.shot.tl).faces.find((f) => f.key === key && Math.abs(t - f.t) <= TOUCH.FACE) || null;
+  }
+  if (game.phase !== 'flight' || team !== 'opp') return null;
+  const f = flightTouch(game.shot), left = game.shot.flight * game.shot.flightEnd - (now() - game.phaseStart);
+  return f.i === i && left <= TOUCH.FACE ? f : null;
+}

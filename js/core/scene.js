@@ -73,7 +73,11 @@ function activeMarks(t) {
 function rallyTags(key, t) {
   return activeMarks(t).filter((m) => m.type === 'tag' && m.key === key).map((m) => m.text);
 }
+// 화면 쪽(js/view/touch.js)이 채워 넣는 "보이는 공" 계산: 공이 그림 속 손에 닿게 길을 살짝 구부려요. 비어 있으면 계산 그대로
+const ballShow = { rally: null, flight: null };
+const flightBallPos = (s, p) => (ballShow.flight ? ballShow.flight(s, p) : ballPath(s, p));
 function rallyBallPos(t) {
+  if (ballShow.rally) return ballShow.rally(t);
   const balls = game.shot.tl.balls;
   let s = balls[0];
   for (const b of balls) if (b.t0 <= t) s = b;
@@ -153,10 +157,10 @@ function ballView() {
     const p = Math.min(s.flightEnd, t / s.flight);
     // 지나온 길(잔상)을 그려서 휘거나 흔들리는 게 보이게
     for (let q = 0.02; q < p - 0.01; q += 0.02) {
-      const b = ballPath(s, q);
+      const b = flightBallPos(s, q);
       add(b.x, b.y, b.h, null, 0.06 + (q / p) * 0.3);
     }
-    const b = ballPath(s, p);
+    const b = flightBallPos(s, p);
     add(b.x, b.y, b.h, ballRotation(s, t));
   } else if (inRally()) {
     // 랠리 중 공: 지금 날아가는 구간 + 지나온 길
@@ -166,10 +170,10 @@ function ballView() {
     for (const b of balls) if (b.t0 <= rt) s = b;
     const q = Math.max(0, Math.min(s.qEnd, (rt - s.t0) / s.dur));
     for (let k = 0.04; k < q - 0.02; k += 0.04) {
-      const b = segAt(s, k);
+      const b = rallyBallPos(s.t0 + k * s.dur);
       add(b.x, b.y, b.h, null, 0.1 + (k / q) * 0.25);
     }
-    const b = segAt(s, q);
+    const b = rallyBallPos(rt);
     add(b.x, b.y, b.h);
   } else if (game.phase === 'receive' || game.phase === 'result') {
     const s = game.shot;
@@ -308,8 +312,9 @@ function poseLift(pose, p) {
   const J = ((p && p.jump) || 50) / 100;
   const arc = (q, t0, t1, k) => { const w = (q - t0) / (t1 - t0); return w > 0 && w < 1 ? J * k * 4 * w * (1 - w) : 0; };
   switch (pose.kind) {
-    case 'spike': case 'tip': return arc(pose.q, -0.42, 0.3, 1);
-    case 'block': return arc(pose.q, -0.3, 0.42, 0.8);
+    // 3등신이라 팔이 짧아서, 손이 네트 위로 올라가도록 실제 점프력보다 높이 뛰어 보여요 (화면만)
+    case 'spike': case 'tip': return arc(pose.q, -0.42, 0.34, 1.7);
+    case 'block': return arc(pose.q, -0.3, 0.42, 1.15);
     case 'setJump': return arc(pose.q, -0.35, 0.3, 0.6);
     case 'overJump': return arc(pose.q, -0.3, 0.3, 0.7);
     case 'serve': return JUMP_SERVES.includes(pose.serve) ? J * (pose.serve === 'jumpSpike' ? 0.9 : 0.5) * Math.max(0, 1 - pose.q / 0.32) : 0;
