@@ -79,8 +79,8 @@ function tvBallAt(dt) {
 const tvDepth = (c) => Math.hypot(c.DIST + 4.5, c.HEIGHT);
 function tvProject(c, { x, y, h }) {
   const F = c.k * tvDepth(c);
-  const { VZ, real, near9 } = CAMS[display.cam];
-  const r = tiltRaw(x, y, real ? h * VZ : 0, { side: true, near9, DIST: c.DIST, HEIGHT: c.HEIGHT, yaw: c.yaw, pan: c.pan });
+  const { VZ, real } = CAMS[display.cam];
+  const r = tiltRaw(x, y, real ? h * VZ : 0, { side: true, DIST: c.DIST, HEIGHT: c.HEIGHT, yaw: c.yaw, pan: c.pan });
   return { X: c.ox + r.u * F, Y: c.oy + r.v * F - (real ? 0 : (h * F * VZ) / r.d) };
 }
 
