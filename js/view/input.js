@@ -52,7 +52,7 @@ document.addEventListener('keydown', (ev) => {
 // ---------- 감독 모드 지시 버튼 ----------
 coachPanelEl.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]');
-  if (el) coachAction(el.dataset.act, el.dataset.val);
+  if (el) coachAction(el.dataset.act);
 });
 
 // ---------- 서브 종류 / 세기 ----------

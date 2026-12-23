@@ -312,7 +312,8 @@ function renderServePick() {
   document.getElementById('serveInfo').textContent =
     `체력 ${p.stamina} · 속도 ${Math.round(pr.speed)} · 정확도 ${Math.round(pr.acc)}` +
     (pr.move ? ` · 볼 변화 ${Math.round(pr.move)}` : '') + (pr.spin ? ` · 회전 ${Math.round(pr.spin)}` : '') + r +
-    ` · 네트 ${Math.round(pr.netChance * 100)}%`;
+    ` · 네트 ${Math.round(pr.netChance * 100)}%` +
+    (isCoach() ? ` · miss ${Math.round(RULES.missChance(pr.acc) * 100)}%` : ''); // 감독 모드: 타이밍 대신 확률
   renderCoach();
 }
 
@@ -357,13 +358,6 @@ function renderTree() {
 
 // ---------- 감독 모드: 선택 버튼 ----------
 const coachPanelEl = document.getElementById('coachPanel');
-const STEP_HINT = {
-  1: '① 서브를 선수에게 맡길까요, 감독이 지시할까요?',
-  2: '② 어떤 지시를 내릴까요?',
-  3: '③ 고르세요 (버튼이나 코트를 눌러도 돼요)',
-  4: '④ 세부 지시 (위험을 감수하는 선택, 안 골라도 돼요)',
-  5: '⑤ 서브 종류와 강도를 고르고 서브!',
-};
 
 // 코트 위 경기 지시 창 두 개 (index.html #serveOverlay · #recvOverlay)
 //  - 우리 서브: 서브 지시 창을 우리 코트 쪽에 (상대 코트를 보면서 고르게)
@@ -400,56 +394,32 @@ function renderCoach() {
   const ordering = coach && game.phase === 'aim' && !ap;
   const waiting = game.phase === 'oppServe' && game.oppWait && !ap; // 상대 서브 전 고르는 중
   placeOverlays();
-  // 우리 서브 지시 창: 서브 고르는 동안만 (감독 모드 ①~⑤, 선수 모드는 서브 종류·강도)
+  // 우리 서브 지시 창: 서브 고르는 동안만 (감독 모드는 지정·자율부터, 선수 모드는 서브 종류·강도)
   serveOvEl.hidden = !(game.phase === 'aim' && !ap);
   coachPanelEl.hidden = !ordering;
-  const showPick = !ap && game.phase === 'aim' && (!coach || o.step === 5);
+  const showPick = !ap && game.phase === 'aim' && (!coach || o.how === 'spot');
   document.getElementById('servePick').hidden = !showPick;
   document.getElementById('powerPick').hidden = !showPick;
   document.getElementById('serveInfo').hidden = !showPick;
-  // 서브 지시 창 ①단계(선수 모드는 늘)에서도 수비 대형을 바꿀 수 있어요 (서브 다음에 우리가 수비하니까)
+  // 서브 지시 창 첫 단계(선수 모드는 늘)에서도 수비 대형을 바꿀 수 있어요 (서브 다음에 우리가 수비하니까)
   const defEl = document.getElementById('serveDef');
-  defEl.hidden = !(game.phase === 'aim' && !ap && (!coach || o.step === 1));
+  defEl.hidden = !(game.phase === 'aim' && !ap && (!coach || !o.how));
   if (!defEl.hidden) defEl.innerHTML = defRow(false);
   // 상대 서브 전 창
   renderAtkOrder(waiting);
-  btn.hidden = ap || coach && !(ordering && o.step === 5) && game.phase !== 'result' && game.phase !== 'lineup' && game.phase !== 'swap' && !waiting;
-  if (!coach) return;
-  if (ordering && o.step === 5) setButton('서브 지시!', false);
+  btn.hidden = ap || coach && !(ordering && o.how === 'spot') && game.phase !== 'result' && game.phase !== 'lineup' && game.phase !== 'swap' && !waiting;
   if (!ordering) return;
-
-  const b = (act, val, text, on = false, small = '') =>
-    `<button class="pick${on ? ' on' : ''}" data-act="${act}" data-val="${val}">${small ? `<small>${small}</small>` : ''}${text}</button>`;
-  let path = '';
-  if (o.how === 'coach') {
-    const parts = ['감독 지시'];
-    if (o.kind) parts.push(o.kind === 'target' ? '목적타' : '구역 지정');
-    if (o.player != null) parts.push(`${game.opp[o.player].num}번 ${game.opp[o.player].name}`);
-    if (o.zone) parts.push(`${o.zone}번 구역`);
-    if (o.step === 5) {
-      const ds = DETAILS.filter((d) => o.detail[d.id]).map((d) => d.name);
-      parts.push(ds.length ? ds.join(', ') : '세부 지시 없음');
-    }
-    path = `<p class="coach-path">${parts.join(' › ')} <button class="link" data-act="restart">처음부터</button></p>`;
+  const who = `🎯 ${server().num}번 ${escapeHtml(server().name)} 서브`;
+  const b = (act, text, small) => `<button class="pick" data-act="${act}"><small>${small}</small>${text}</button>`;
+  if (o.how === 'spot') {
+    coachPanelEl.innerHTML = `<p class="coach-path">${who} › 지정 <button class="link" data-act="back">뒤로</button></p>`;
+    setButton('서브 지시!', !game.target);
+    setHint(game.target ? '서브 종류와 강도를 고르고 서브 지시! (다시 누르면 원을 옮겨요)' : '상대 코트를 눌러 서브할 곳을 원으로 지정하세요');
   } else {
-    path = `<p class="coach-path">🎯 ${server().num}번 ${escapeHtml(server().name)} 서브</p>`;
+    coachPanelEl.innerHTML = `<p class="coach-path">${who}</p>
+      <div class="pick-row">${b('spot', '지정', '원으로 위치 정하기')}${b('auto', '자율', '선수가 알아서')}</div>`;
+    setHint('서브할 곳을 지정할까요, 선수에게 맡길까요?');
   }
-  let rows = '';
-  if (o.step === 1) {
-    rows = `<div class="pick-row">${b('auto', '', '선수 자율', false, '선수가 알아서')}${b('coach', '', '감독 지시', false, '내가 정함')}</div>`;
-  } else if (o.step === 2) {
-    rows = `<div class="pick-row">${b('kind', 'target', '목적타 지시', false, '선수 노리기')}${b('kind', 'zone', '구역 지정', false, '9구역')}</div>`;
-  } else if (o.step === 3 && o.kind === 'target') {
-    rows = `<div class="pick-grid three">${game.opp.map((r, i) => b('player', i, r.name, false, r.num + '번')).join('')}</div>`;
-  } else if (o.step === 3) {
-    rows = `<div class="pick-grid three">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((z) => b('zone', z, z + '번', false,
-      z <= 3 ? '네트 쪽' : z <= 6 ? '가운데' : '뒷라인 쪽')).join('')}</div>`;
-  } else if (o.step === 4) {
-    rows = `<div class="pick-grid two">${DETAILS.map((d) => b('detail', d.id, d.name, !!o.detail[d.id], d.tip)).join('')}</div>
-      <div class="pick-row">${b('next', '', Object.keys(o.detail).length ? '다음 ▶' : '세부 지시 없이 다음 ▶')}</div>`;
-  }
-  coachPanelEl.innerHTML = path + rows;
-  setHint(STEP_HINT[o.step]);
 }
 
 // ---------- 상대 서브 전: 리시브 후 공격 지시 (js/core/attacks.js PLAYS) · 수비 대형 ----------

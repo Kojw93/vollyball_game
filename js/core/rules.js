@@ -40,8 +40,9 @@ const RULES = {
   AUTO_MISS_BASE: 0.05,
   AUTO_MISS_PER_ACC: 0.003,
   AUTO_PERFECT_PER_ACC: 0.003,
+  missChance(acc) { return this.AUTO_MISS_BASE + (100 - acc) * this.AUTO_MISS_PER_ACC; },
   autoTiming(acc, rand = Math.random) {
-    const miss = this.AUTO_MISS_BASE + (100 - acc) * this.AUTO_MISS_PER_ACC;
+    const miss = this.missChance(acc);
     const perfect = acc * this.AUTO_PERFECT_PER_ACC;
     const roll = rand();
     const sign = rand() < 0.5 ? -1 : 1;
