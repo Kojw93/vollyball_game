@@ -164,9 +164,10 @@ const hd2d = (() => {
       quad(group.get(o.art), [[x - w, 0, z], [x + w, 0, z], [x + w, h, z], [x - w, h, z]], [[l, 0], [1 - l, 0], [1 - l, 1], [l, 1]]);
     }
     for (const [name, g] of group) {
-      const m = meshOf(g, { map: texture(art[name]), alphaTest: 0.5 });
+      const m = meshOf(g, { map: texture(art[name]), alphaTest: 0.5 }), at = arenaProps().filter((o) => o.art === name);
+      const mid = (k) => at.reduce((n, o) => n + o[k], 0) / at.length;
       m.userData.prop = true;
-      stands.add(m, castShadow(m, 0.28));
+      stands.add(m, castShadow(m, 0.28, 9 - mid('y'), -mid('x')));
     }
     scene.add(stands);
   }
@@ -246,15 +247,30 @@ const hd2d = (() => {
   // ---------- 조명과 그림자 ----------
   //  천장 조명이 카메라 왼쪽 위에서 비춰요. 그림자는 물건을 바닥에 눕혀서 검게 칠한 거라, 높이 뜰수록 몸에서 멀어져요
   const SHADOW = { X: 0.38, Z: -0.42, ALPHA: 0.36 }; // 높이 1m 마다 그림자가 옆·뒤로 몇 m 밀리는지, 진하기
-  const shear = new T.Matrix4().set(1, SHADOW.X, 0, 0, 0, 0, 0, 0.004, 0, SHADOW.Z, 1, 0, 0, 0, 0, 1);
+  //  GYM = 실제 체육관처럼 천장에 조명 네 개 (X, Z 자리와 높이 m). 그림자는 조명 반대쪽으로 생기고, 네 개가 옅게 겹쳐요
+  const GYM = { H: 14, ALPHA: 0.15, AT: [[-7, 1.5], [7, 1.5], [-7, -10.5], [7, -10.5]] };
+  const shearTo = (m, x, z) => m.set(1, x, 0, 0, 0, 0, 0, 0.004, 0, z, 1, 0, 0, 0, 0, 1);
+  // 자리 (x, z) 에 선 물건의 그림자들: [{ m 눕히는 행렬, alpha 진하기 }]
+  const casts = GYM.AT.map(() => ({ m: new T.Matrix4(), alpha: 0 }));
+  function shadowsAt(style, x, z) {
+    if (style !== 'gym') { shearTo(casts[0].m, SHADOW.X, SHADOW.Z); casts[0].alpha = 1; return casts.slice(0, 1); }
+    GYM.AT.forEach(([lx, lz], i) => { shearTo(casts[i].m, (x - lx) / GYM.H, (z - lz) / GYM.H); casts[i].alpha = GYM.ALPHA / SHADOW.ALPHA; });
+    return casts;
+  }
   const lights = new T.Group(); // 조명을 켰을 때만 보이는 것들
   const glow = { value: 1 };    // 선수 머리·어깨의 빛 세기 (0 = 끔)
   const tinted = [];            // 조명을 켜면 어두워지는 것들: [재질, 원래 색, 어두운 색]
   // 움직이지 않는 물건의 그림자
-  function castShadow(mesh, alpha) {
+  function castShadow(mesh, alpha, x = 0, z = -4.5) {
+    const all = new T.Group();
+    for (const style of ['one', 'gym']) for (const c of shadowsAt(style, x, z)) all.add(oneShadow(mesh, alpha * c.alpha, c.m, style));
+    return all;
+  }
+  function oneShadow(mesh, alpha, matrix, style) {
     const m = new T.Mesh(mesh.geometry, new T.MeshBasicMaterial({ map: mesh.material.map, color: '#0a1024', transparent: true, opacity: alpha, depthWrite: false, side: T.DoubleSide }));
     m.matrixAutoUpdate = false;
-    m.matrix.copy(shear);
+    m.matrix.copy(matrix);
+    m.userData.style = style;
     m.renderOrder = 1;
     m.name = 'shadow';
     return m;
@@ -338,13 +354,13 @@ const hd2d = (() => {
     });
     scene.add(lights);
   }
-  let lightOn = null;
+  let lightOn = null, shadowOn = null;
   function setLight(on) {
-    if (on === lightOn) return;
-    lightOn = on;
+    if (on === lightOn && display.shadow === shadowOn) return;
+    lightOn = on; shadowOn = display.shadow;
     glow.value = on ? 1 : 0;
     lights.visible = on;
-    stands.traverse((o) => { if (o.name === 'shadow') o.visible = on; });
+    for (const g of [stands, lights]) g.traverse((o) => { if (o.name === 'shadow') o.visible = on && o.userData.style === shadowOn; });
     for (const [m, day, dark] of tinted) m.color.copy(on ? dark : day);
   }
 
@@ -449,11 +465,16 @@ const hd2d = (() => {
     if (!unit) { unit = new T.PlaneGeometry(1, 1); unit.translate(0.5, 0.5, 0); }
     a = { root: new T.Group(), tip: new T.Group(), body: new T.Mesh(unit), name: new T.Mesh(new T.PlaneGeometry(1, 1)) };
     a.dark = shadowMaterial();
-    a.shade = new T.Mesh(unit, a.dark.mat);
-    a.shade.matrixAutoUpdate = false;
-    a.shade.renderOrder = 1;
+    a.shades = GYM.AT.map(() => {
+      const m = new T.Mesh(unit, a.dark.mat);
+      m.matrixAutoUpdate = false;
+      m.renderOrder = 1;
+      m.visible = false;
+      lights.add(m);
+      return m;
+    });
     a.under = blobMesh();
-    lights.add(a.shade);
+
     a.root.add(a.tip); a.tip.add(a.body);
     scene.add(a.root, a.name);
     actors.set(id, a);
@@ -466,7 +487,7 @@ const hd2d = (() => {
     const pick = spritePick(e.p, e.kit, facingDir(e, e.pos, e.look), e.fr, face, face);
     const { s, flipX } = pick, fr = e.fr;
     const x = flipped ? 9 - e.pos.x : e.pos.x, y = flipped ? 18 - e.pos.y : e.pos.y;
-    a.root.visible = a.name.visible = a.shade.visible = a.under.visible = true;
+    a.root.visible = a.name.visible = a.under.visible = true;
     a.root.position.set(9 - y, e.lift * VZ, x - 9);
     a.root.rotation.y = -view.yaw;
     a.root.scale.x = view.c; // 내려다보면 키가 조금 눌려 보이는 만큼 너비도 맞춰요 (그림 비율 그대로)
@@ -488,9 +509,10 @@ const hd2d = (() => {
     if (display.light) {
       const lift = Math.max(0, e.lift);
       a.root.updateMatrixWorld(true);
-      a.shade.matrix.multiplyMatrices(shear, a.body.matrixWorld);
+      const list = shadowsAt(display.shadow, 9 - y, x - 9);
+      list.forEach((o, i) => { a.shades[i].visible = true; a.shades[i].matrix.multiplyMatrices(o.m, a.body.matrixWorld); });
       a.dark.mat.map = a.body.material.map;
-      a.dark.mat.opacity = SHADOW.ALPHA * (1 - Math.min(0.5, lift * 0.55));
+      a.dark.mat.opacity = SHADOW.ALPHA * list[0].alpha * (1 - Math.min(0.5, lift * 0.55));
       a.dark.soft.value = 1 + Math.min(2.5, lift * 2.6);
       // 발밑 그림자: 땅에 붙어 있을 때 진하고, 뜨면 넓고 옅게
       a.under.position.set(9 - y, 0.003, x - 9);
@@ -522,7 +544,7 @@ const hd2d = (() => {
     }
     decal.material.map.needsUpdate = true;
     setLight(display.light);
-    for (const a of actors.values()) a.root.visible = a.name.visible = a.shade.visible = a.under.visible = false;
+    for (const a of actors.values()) a.root.visible = a.name.visible = a.under.visible = a.shades[0].visible = a.shades[1].visible = a.shades[2].visible = a.shades[3].visible = false;
     // 먼 선수부터 그려요 (이름이 앞 선수에게 가려지게)
     // 선발을 고르는 첫 화면에서는 상대 선수 자리가 아직 없을 수 있어요 (그때는 안 그려요)
     const order = people.filter((e) => Number.isFinite(e.pos.x) && Number.isFinite(e.pos.y)).map((e) => ({ e, Y: P(e.pos.x, e.pos.y).Y })).sort((a, b) => a.Y - b.Y);

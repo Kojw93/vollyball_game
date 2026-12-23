@@ -52,6 +52,7 @@ const display = {
   flip: load('vb_flip_v1', false),
   turn: load('vb_turn_v1', false), // 코트 뒤집어 보기 (🔄 버튼, 키보드 F): 언제든 반대쪽에서 봐요
   tvZoom: load('vb_tvzoom_v1', true), // 중계 시점에서 실제 중계처럼 줌인 (js/view/tvcam.js)
+  shadow: load('vb_shadow_v1', 'one'), // 그림자 방식: 'one' 한 방향으로 또렷하게 | 'gym' 실제 체육관처럼 여러 방향으로 옅게
   light: load('vb_light_v1', true), // 입체 도트 시점의 조명과 그림자 (js/view/hd2d.js)
   arena: load('vb_arena_v1', true), // 도트 경기장 배경 (js/view/arena.js). 끄면 단색 코트
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
