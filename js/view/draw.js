@@ -520,9 +520,11 @@ function drawPosBadge(pos, n, p) {
 }
 
 // ---------- 랠리 그리기 (js/core/rally.js 의 타임라인) ----------
+const TAG_BLOCK_H = 3.45; // m
 function drawTags(p, tags, player) {
   if (!tags.length) return;
-  const c = P(p.x, p.y, heightM(player) + 0.55);
+  const block = tags.some((s) => s.includes('🙌')); // 블록 글자는 뻗은 손 위로: 손에 맞는 공을 가리지 않게
+  const c = P(p.x, p.y, block ? TAG_BLOCK_H : heightM(player) + 0.55);
   ctx.fillStyle = '#ffd23f';
   ctx.font = `700 ${Math.max(9, c.k * 0.36)}px sans-serif`;
   ctx.textAlign = 'center';
