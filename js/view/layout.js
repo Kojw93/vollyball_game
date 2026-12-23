@@ -47,7 +47,7 @@ function applyLayout() {
   // 가로 · 세로 화면은 시점을 따로 기억해요 (가로는 처음에 중계 시점)
   const saved = load(land ? 'vb_cam_land_v1' : 'vb_cam_v1', land ? 'tv' : 'top');
   display.cam = CAMS[saved] ? saved : 'top';
-  if (display.cam === '3d') load3d();
+  loadGl(display.cam);
   if (typeof renderCam === 'function') renderCam();
   swapViewChanged();
   if (land) window.scrollTo(0, 0);

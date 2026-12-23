@@ -5,7 +5,7 @@
 //  - 처음 판(PR 39)은 공을 계속 따라다녀서 멀미가 났어요. 다시 많이 움직이게 만들지 않도록 조심해요.
 //  - 지시를 고르는 동안(서브 지시, 상대 서브 받기 전, 선발 고르기)과 선수 모드의 타이밍 맞추기 때는 코트 전체를 보여줘요.
 //  - 전체 보기나 서버 쪽으로 갈 때는 미끄러지지 않고 화면이 바로 바뀌어요 (중계에서 카메라를 바꾸는 것처럼).
-//  - 게임 상태는 읽기만 해요. 카메라 값(CAMS.tv 의 DIST·HEIGHT·yaw, tilt)만 바꾸고, 그리는 건 js/view/draw.js 가 해요.
+//  - 게임 상태는 읽기만 해요. 카메라 값(CAMS.tv · CAMS.hd 의 DIST·HEIGHT·yaw, tilt)만 바꾸고, 그리는 건 js/view/draw.js 가 해요.
 //  - 카메라가 멈춰 있으면 경기장 배경(js/view/arena.js)을 다시 안 그려도 돼서 화면도 가벼워요.
 //  - 끄고 켜기: "코트에 보일 것"의 "실제 중계처럼 줌인" (display.tvZoom). 끄면 늘 코트 전체
 // =====================================================================
@@ -59,8 +59,9 @@ function tvBallAt(dt) {
 const tvDepth = (c) => Math.hypot(c.DIST + 4.5, c.HEIGHT);
 function tvProject(c, { x, y, h }) {
   const F = c.k * tvDepth(c);
-  const r = tiltRaw(x, y, 0, { side: true, DIST: c.DIST, HEIGHT: c.HEIGHT, yaw: c.yaw });
-  return { X: c.ox + r.u * F, Y: c.oy + r.v * F - (h * F * CAMS.tv.VZ) / r.d };
+  const { VZ, real, near9 } = CAMS[display.cam];
+  const r = tiltRaw(x, y, real ? h * VZ : 0, { side: true, near9, DIST: c.DIST, HEIGHT: c.HEIGHT, yaw: c.yaw });
+  return { X: c.ox + r.u * F, Y: c.oy + r.v * F - (real ? 0 : (h * F * VZ) / r.d) };
 }
 
 // 공이나 서버가 화면 왼쪽에서 X 픽셀 자리에 보이도록 카메라를 돌려요
@@ -92,7 +93,7 @@ function tvTarget(shot, W, H) {
 }
 
 function tvApply(c) {
-  const C = CAMS.tv;
+  const C = CAMS[display.cam];
   C.DIST = c.DIST; C.HEIGHT = c.HEIGHT; C.yaw = c.yaw;
   tilt.F = c.k * tvDepth(c); tilt.ox = c.ox; tilt.oy = c.oy;
   scale = c.k;
@@ -100,7 +101,7 @@ function tvApply(c) {
 
 // draw.js resize 가 코트 전체 화면을 맞춘 다음에 불러요: 그 값을 "전체 보기"로 기억해요
 function tvCamFit() {
-  const C = CAMS.tv;
+  const C = CAMS[display.cam];
   tvCam.wide = { DIST: C.DIST, HEIGHT: C.HEIGHT, yaw: 0, k: scale, ox: tilt.ox, oy: tilt.oy };
   tvCam.cur = null; // 화면 크기가 바뀌면 부드럽게 옮기지 않고 바로 맞춰요
 }

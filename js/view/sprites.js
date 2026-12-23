@@ -827,12 +827,9 @@ function numberedArt(art, folder, num, color, flipX) {
   return c;
 }
 
-// 코트 위에 선수 한 명 붙이기
-//  X, Y = 발 위치(화면 픽셀), pxPerM = 키 방향으로 1미터가 몇 픽셀인지, dir = 'front'|'back'|'left'|'right',
-//  fr = spriteFrame 결과, sideScreen = 공이 화면에서 어느 쪽인지(+ 오른쪽, 몸 눕히기·옆 리시브 방향)
-//  faceScreen = 얼굴을 화면 어느 쪽으로 돌릴지(+ 오른쪽). AI 그림은 모두 화면 오른쪽을 보고 있어서, 왼쪽이면 좌우로 뒤집어요
-//  돌려주는 값: 화면에서 그림이 차지한 네모 (마우스로 선수를 고를 때 써요)
-function blitSprite(p, kit, X, Y, pxPerM, dir, fr, sideScreen = 1, faceScreen = 1) {
+// 지금 동작에 맞는 그림 고르기 (2D blitSprite 와 입체 도트 시점 js/view/hd2d.js 가 같이 써요)
+//  돌려주는 값: s = { canvas 그림, H 선수 키 칸 수, ax·ay 발 위치 }, flipX = 좌우로 뒤집을지
+function spritePick(p, kit, dir, fr, sideScreen, faceScreen) {
   const d = dir === 'left' || dir === 'right' ? 'side' : dir;
   // 옆 리시브 그림은 선수의 왼쪽으로 팔을 뻗어요: 앞모습이면 화면 오른쪽, 뒷모습이면 화면 왼쪽
   const mirror = fr.reach ? (d === 'front' ? sideScreen < 0 : d === 'back' ? sideScreen > 0 : false) : false;
@@ -842,6 +839,16 @@ function blitSprite(p, kit, X, Y, pxPerM, dir, fr, sideScreen = 1, faceScreen = 
   const s = art
     ? { canvas: num != null ? numberedArt(art, art.folder, num, kit.text, flipX) : art.im, H: art.H, ax: art.ax, ay: art.h }
     : spriteImage(p, kit, d, fr, mirror);
+  return { s, art, flipX };
+}
+
+// 코트 위에 선수 한 명 붙이기
+//  X, Y = 발 위치(화면 픽셀), pxPerM = 키 방향으로 1미터가 몇 픽셀인지, dir = 'front'|'back'|'left'|'right',
+//  fr = spriteFrame 결과, sideScreen = 공이 화면에서 어느 쪽인지(+ 오른쪽, 몸 눕히기·옆 리시브 방향)
+//  faceScreen = 얼굴을 화면 어느 쪽으로 돌릴지(+ 오른쪽). AI 그림은 모두 화면 오른쪽을 보고 있어서, 왼쪽이면 좌우로 뒤집어요
+//  돌려주는 값: 화면에서 그림이 차지한 네모 (마우스로 선수를 고를 때 써요)
+function blitSprite(p, kit, X, Y, pxPerM, dir, fr, sideScreen = 1, faceScreen = 1) {
+  const { s, art, flipX } = spritePick(p, kit, dir, fr, sideScreen, faceScreen);
   const heightM = (p.height || 180) / 100;
   const k = (heightM * pxPerM) / s.H; // 작은 그림 1픽셀 → 화면 픽셀
   const rot = (fr.rot || 0) * (sideScreen < 0 ? -1 : 1);
