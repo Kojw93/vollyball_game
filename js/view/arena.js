@@ -313,7 +313,11 @@ const arenaCanvas = document.createElement('canvas');
 let arenaKey = '', arenaBuf = null, boardKey = '';
 
 // 경기장 좌표 → 화면 (코트를 뒤집어 봐도 경기장은 그대로라서, 뒤집기를 한 번 더 해서 없애요)
-const arenaP = (x, y, h) => (flipped ? P(9 - x, 18 - y, h) : P(x, y, h));
+//  중계 시점: 경기장 x 는 카메라 쪽이 0 이에요 (벤치·기록석이 가까운 쪽, 심판대가 먼 쪽). 코트는 x=9 쪽이 카메라에 가까우니 x 를 바꿔서 넣어요
+function arenaP(x, y, h) {
+  if (tiltOn() && CAMS[display.cam].side) x = 9 - x;
+  return flipped ? P(9 - x, 18 - y, h) : P(x, y, h);
+}
 
 // 바닥 · 광고판 · 관중석. 카메라가 그대로면 지난번에 찍은 그림을 다시 써요
 function drawArena(W, H) {
@@ -353,7 +357,7 @@ function arenaRay(X, C, out) {
   }
   const phi = camPitch(C), c = Math.cos(phi), s = Math.sin(phi);
   const u = (X - tilt.ox) / tilt.F, a = u * c, b = u * C.HEIGHT * s; // 옆으로 간 거리 = a·r + b
-  if (C.side) {
+  if (C.side) { // 경기장 좌표 (카메라 쪽이 x 0, arenaP 참고)
     const cy = Math.cos(C.yaw || 0), sy = Math.sin(C.yaw || 0);
     out.dx = cy - a * sy; out.ax = -b * sy - C.DIST;
     out.dy = -(sy + a * cy); out.ay = 9 - b * cy;

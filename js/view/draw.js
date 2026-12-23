@@ -24,14 +24,14 @@ const VIEW = { x0: -2.2, x1: 11.2, y0: -3, y1: 21.4 };
 const CAMS = {
   top: { label: '탑뷰', VZ: 0.85 }, // 12/20 사용자: 탑뷰 선수가 조금 작은 느낌 (0.7 → 0.85)
   tilt: { label: '비스듬히', VZ: 1.0, DIST: 10, HEIGHT: 30 }, // 12/19 사용자: 3등신은 머리가 커서 더 커 보여 조금 줄였어요 (1.2 → 1.0)
-  // 12/21 사용자: TV 중계 화면처럼 가로로. 카메라가 왼쪽 사이드라인(x=0) 바깥 DIST m, 높이 HEIGHT m 에서 코트 가운데를 봐요.
-  //  네트가 화면 가운데에 세로로 서고, 우리 팀(y 9~18)이 화면 왼쪽이에요
+  // 12/21 사용자: TV 중계 화면처럼 가로로. 카메라가 x=9 쪽 사이드라인 바깥 DIST m, 높이 HEIGHT m 에서 코트 가운데를 봐요.
+  //  네트가 화면 가운데에 세로로 서고, 우리 팀(y 9~18)이 화면 왼쪽이에요.
+  //  왼쪽 팀이 오른쪽을 볼 때 그 팀의 오른쪽(1번 자리)이 카메라에 가까운 게 실제와 맞아요 (12/23 사용자: 전에는 x=0 쪽에서 봐서 앞뒤가 거울처럼 뒤집혀 있었어요)
   //  yaw = 카메라를 좌우로 돌린 각도. DIST·HEIGHT·yaw 는 공을 따라갈 때 js/view/tvcam.js 가 매 프레임 바꿔요
   tv: { label: '중계', VZ: 1.0, DIST: 8, HEIGHT: 8, yaw: 0, side: true },
   // 12/23 옥토패스식 2.5D 시험판 (js/view/hd2d.js, Three.js): 진짜 입체 경기장에 도트 선수를 세워요. 구도는 중계 시점과 같아요
   //  slide = 카메라가 고개를 돌리지(yaw) 않고 레일을 타듯 좌우로 pan m 미끄러져요. 그래서 사이드라인이 늘 수평이에요 (12/23 사용자)
-  //  near9 = 카메라가 x=9 쪽 사이드라인 밖에 있어요. 왼쪽 팀이 오른쪽을 볼 때 그 팀의 오른쪽(1번 자리)이 카메라에 가까운 게 실제와 맞아요
-  hd: { label: '입체 도트', VZ: 1.12, DIST: 8, HEIGHT: 8, yaw: 0, pan: 0, slide: true, side: true, near9: true, real: true },
+  hd: { label: '입체 도트', VZ: 1.12, DIST: 8, HEIGHT: 8, yaw: 0, pan: 0, slide: true, side: true, real: true },
   '3d': { label: '3D', VZ: 1.3, DIST: 10, HEIGHT: 20, real: true },
 };
 const CAM_IDS = Object.keys(CAMS);
@@ -139,12 +139,11 @@ const tilt = { F: 1, ox: 0, oy: 0 }; // 비스듬한 시점: 화면 맞추기 �
 // 원근 시점: 한 점(m, 돌린 뒤, hw = 높이 m) → 카메라 기준 (u, v, 거리)
 //  카메라는 (4.5, 18 + DIST) 위 HEIGHT m 에서 코트 가운데 바닥을 내려다봐요
 //  중계(side) 카메라는 (-DIST, 9) 위 HEIGHT m 에서 코트 가운데를 봐요 (앞 = +x, 화면 오른쪽 = 상대 코트 쪽 -y)
-//  near9 이면 반대쪽(x=9) 사이드라인 바깥에서 봐요
 function camPitch(C = CAMS[display.cam]) { return Math.atan2(C.HEIGHT, (C.side ? 4.5 : 9) + C.DIST); }
 function tiltRaw(x, y, hw = 0, C = CAMS[display.cam]) {
   const phi = camPitch(C);
   const c = Math.cos(phi), s = Math.sin(phi);
-  let rf = C.side ? (C.near9 ? 9 - x : x) + C.DIST : 18 + C.DIST - y; // 카메라에서 앞으로 떨어진 거리
+  let rf = C.side ? 9 - x + C.DIST : 18 + C.DIST - y; // 카메라에서 앞으로 떨어진 거리
   let lat = C.side ? 9 - y : x - 4.5; // 화면 오른쪽으로 떨어진 거리
   if (C.pan) lat -= C.pan; // 카메라가 옆으로 미끄러졌으면
   if (C.yaw) { // 카메라를 좌우로 돌렸으면 (중계 줌인)
@@ -280,8 +279,7 @@ function toCourt(clientX, clientY) {
     const d = rf * c + C.HEIGHT * s;
     if (C.side) {
       const cy = Math.cos(C.yaw), sy = Math.sin(C.yaw), lat = u * d + (C.pan || 0);
-      x = rf * cy - lat * sy - C.DIST;
-      if (C.near9) x = 9 - x;
+      x = 9 + C.DIST - (rf * cy - lat * sy);
       y = 9 - (rf * sy + lat * cy);
     }
     else { x = 4.5 + u * d; y = 18 + C.DIST - rf; }
