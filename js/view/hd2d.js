@@ -1,7 +1,8 @@
 // =====================================================================
 //  입체 도트 시점 파일 (옥토패스식 2.5D, Three.js = 그래픽카드로 그려요) — 그림만, 게임 상태는 읽기만 해요
 //  - 진짜 입체 공간에 도트 경기장을 세우고, 도트 선수 그림을 종이 인형처럼 세워요. 12/23 1단계 시험판
-//    다음 단계(조명·그림자 → 화면 흐림·빛 번짐 → 연출)도 이 파일에 넣으면 돼요.
+//    2단계: 조명과 그림자 ("조명과 그림자" 부분, display.light 로 끄고 켜요)
+//    다음 단계(화면 흐림·빛 번짐 → 연출)도 이 파일에 넣으면 돼요.
 //  - 이 시점을 처음 고를 때 불러와요 (js/view/draw.js loadGl).
 //  - 도트 무늬(바닥·광고판·벽·소품)는 js/view/arena.js 것을, 선수 그림은 js/view/sprites.js spritePick 을 같이 써요.
 //  - 바닥에 그리는 원·선은 draw.js 가 작은 캔버스(floorPass)에 그려 주고, 여기서 바닥에 붙여요. 글자는 맨 위 2D 캔버스에 그려요.
@@ -162,7 +163,11 @@ const hd2d = (() => {
       const x = 9 - o.y, z = -o.x, l = o.flip ? 1 : 0;
       quad(group.get(o.art), [[x - w, 0, z], [x + w, 0, z], [x + w, h, z], [x - w, h, z]], [[l, 0], [1 - l, 0], [1 - l, 1], [l, 1]]);
     }
-    for (const [name, g] of group) stands.add(meshOf(g, { map: texture(art[name]), alphaTest: 0.5 }));
+    for (const [name, g] of group) {
+      const m = meshOf(g, { map: texture(art[name]), alphaTest: 0.5 });
+      m.userData.prop = true;
+      stands.add(m, castShadow(m, 0.28));
+    }
     scene.add(stands);
   }
 
@@ -217,7 +222,9 @@ const hd2d = (() => {
     quad(b, [[0, BOT, 0.5], [0, BOT, -9.5], [0, TOP, -9.5], [0, TOP, 0.5]], UNIT);
     const mesh = meshOf(b, { map: texture(cords), transparent: true, depthWrite: false });
     mesh.renderOrder = 1000; // 선수보다 나중에: 그물 뒤에 선 선수가 비쳐 보여요
-    scene.add(meshOf(solid), mesh);
+    const frame = meshOf(solid);
+    scene.add(frame, mesh);
+    lights.add(castShadow(frame, 0.22), castShadow(mesh, 0.16));
   }
 
   // ---------- 공 (도트 공 한 장, 회전하면 그림을 돌려요) ----------
@@ -232,7 +239,113 @@ const hd2d = (() => {
     });
     ball = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: texture(c), transparent: true, alphaTest: 0.3 }));
     ball.renderOrder = 900;
+    ball.under = blobMesh();
     scene.add(ball);
+  }
+
+  // ---------- 조명과 그림자 ----------
+  //  천장 조명이 카메라 왼쪽 위에서 비춰요. 그림자는 물건을 바닥에 눕혀서 검게 칠한 거라, 높이 뜰수록 몸에서 멀어져요
+  const SHADOW = { X: 0.38, Z: -0.42, ALPHA: 0.36 }; // 높이 1m 마다 그림자가 옆·뒤로 몇 m 밀리는지, 진하기
+  const shear = new T.Matrix4().set(1, SHADOW.X, 0, 0, 0, 0, 0, 0.004, 0, SHADOW.Z, 1, 0, 0, 0, 0, 1);
+  const lights = new T.Group(); // 조명을 켰을 때만 보이는 것들
+  const glow = { value: 1 };    // 선수 머리·어깨의 빛 세기 (0 = 끔)
+  const tinted = [];            // 조명을 켜면 어두워지는 것들: [재질, 원래 색, 어두운 색]
+  // 움직이지 않는 물건의 그림자
+  function castShadow(mesh, alpha) {
+    const m = new T.Mesh(mesh.geometry, new T.MeshBasicMaterial({ map: mesh.material.map, color: '#0a1024', transparent: true, opacity: alpha, depthWrite: false, side: T.DoubleSide }));
+    m.matrixAutoUpdate = false;
+    m.matrix.copy(shear);
+    m.renderOrder = 1;
+    m.name = 'shadow';
+    return m;
+  }
+  // 선수 그림자 재질: 뜰수록 흐릿하게 (작게 줄인 그림을 골라 써서 흐리게 보여요)
+  function shadowMaterial() {
+    const mat = new T.MeshBasicMaterial({ color: '#0a1024', transparent: true, depthWrite: false, side: T.DoubleSide });
+    const soft = { value: 1 };
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.soft = soft;
+      sh.fragmentShader = 'uniform float soft;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+        'diffuseColor.a *= texture2D( map, vMapUv, soft ).a;');
+    };
+    return { mat, soft };
+  }
+  // 선수 그림 재질: 위에서 오는 빛이 머리·어깨 윗부분을 밝히고, 다리 쪽은 살짝 어두워요
+  function lit(mat) {
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.glow = glow;
+      sh.fragmentShader = 'uniform float glow;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 cell = 1.0 / vec2( textureSize( map, 0 ) );
+        // 맨 바깥 검은 테두리는 그대로 두고, 그 바로 안쪽 칸만 밝혀요
+        float open = texture2D( map, vMapUv + vec2( 0.0, 1.5 ) * cell ).a * ( 1.0 - texture2D( map, vMapUv + vec2( 0.0, 4.5 ) * cell ).a );
+        diffuseColor.rgb *= mix( 1.0, mix( 0.74, 1.08, smoothstep( 0.0, 0.6, vMapUv.y ) ), glow );
+        diffuseColor.rgb += ( diffuseColor.rgb * 0.9 + vec3( 0.13, 0.10, 0.06 ) ) * open * glow;`);
+    };
+    return mat;
+  }
+  let blob = null; // 발밑·공 밑의 둥근 그림자
+  function blobMesh() {
+    if (!blob) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+      r.addColorStop(0, 'rgba(0,0,0,1)'); r.addColorStop(0.5, 'rgba(0,0,0,0.6)'); r.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+      blob = { geo: new T.PlaneGeometry(1, 1), map: texture(c) };
+    }
+    const m = new T.Mesh(blob.geo, new T.MeshBasicMaterial({ map: blob.map, color: '#0a1024', transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.renderOrder = 1;
+    lights.add(m);
+    return m;
+  }
+  function buildLights() {
+    // 코트에서 멀어질수록 어두운 바닥 (도트 점묘로 번져요)
+    const F = FLOOR_BOX, S = 10, W = F.w * S, H = F.h * S;
+    const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const im = new ImageData(W, H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const x = F.x + (i + 0.5) / S, y = F.y + (j + 0.5) / S;
+      const d = Math.hypot(Math.max(0, -1 - x, x - 10), Math.max(0, -1 - y, y - 19)); // 코트 밖으로 몇 m
+      const v = Math.min(1, d / 7) * 6 + (BAYER[(j & 3) * 4 + (i & 3)] + 0.5) / 16 - 0.5;
+      im.data.set([8, 12, 34, Math.round((Math.max(0, Math.round(v)) / 6) * 125)], (j * W + i) * 4);
+    }
+    c.getContext('2d').putImageData(im, 0, 0);
+    const dim = meshOf(floorQuad(F.x, F.y, F.x + F.w, F.y + F.h, 0, true), { map: texture(c), transparent: true, depthWrite: false });
+    dim.renderOrder = -5;
+    lights.add(dim);
+    // 천장에서 내려오는 은은한 빛줄기
+    const beam = document.createElement('canvas');
+    beam.width = 64; beam.height = 64;
+    const px = beam.getContext('2d').createImageData(64, 64);
+    for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) {
+      const half = 8 + j * 0.36, side = Math.max(0, 1 - Math.abs(i - 31.5) / half); // 아래로 갈수록 넓게
+      px.data.set([255, 240, 205, Math.round(255 * Math.min(1, side * 1.6) * Math.pow(1 - j / 64, 0.8))], (j * 64 + i) * 4);
+    }
+    beam.getContext('2d').putImageData(px, 0, 0);
+    const b = batch();
+    for (const x of [-11, -4, 4, 11]) quad(b, [[x - 4, 0.5, -11.5], [x + 4, 0.5, -11.5], [x + 4, 13, -11.5], [x - 4, 13, -11.5]], UNIT);
+    const rays = meshOf(b, { map: texture(beam), transparent: true, opacity: 0.2, depthWrite: false, blending: 2 }); // 2 = 더하기 (빛)
+    rays.renderOrder = 2;
+    lights.add(rays);
+    // 관중석은 어둑하게. 광고판은 스스로 빛나니까 그대로
+    stands.traverse((o) => {
+      if (!o.material || o === boards || o.name === 'shadow') return;
+      const base = o.material.color.clone();
+      tinted.push([o.material, base, base.clone().multiply(new T.Color(o.userData.prop ? '#dfe3f2' : '#8d96bd'))]);
+    });
+    scene.add(lights);
+  }
+  let lightOn = null;
+  function setLight(on) {
+    if (on === lightOn) return;
+    lightOn = on;
+    glow.value = on ? 1 : 0;
+    lights.visible = on;
+    stands.traverse((o) => { if (o.name === 'shadow') o.visible = on; });
+    for (const [m, day, dark] of tinted) m.color.copy(on ? dark : day);
   }
 
   // ---------- 준비 ----------
@@ -253,6 +366,7 @@ const hd2d = (() => {
     buildStands();
     buildNet();
     buildBall();
+    buildLights();
     api.ready = true;
     return true;
   };
@@ -294,11 +408,12 @@ const hd2d = (() => {
   // 그림(캔버스)마다 텍스처 하나. 오래 안 쓴 것부터 지워서 그래픽 메모리가 넘치지 않게 해요
   const skins = new Map(), MAX_SKINS = 400;
   let frameNo = 0;
-  function skin(source, opt) {
+  function skin(source, opt, setup) {
     let s = skins.get(source);
     if (s) skins.delete(source); // 다시 넣어서 "방금 쓴 것"으로
     else {
       s = { mat: new T.MeshBasicMaterial({ map: texture(source), transparent: true, side: T.DoubleSide, ...opt }) };
+      if (setup) setup(s.mat);
       if (skins.size >= MAX_SKINS) for (const [k, o] of skins) {
         if (o.at >= frameNo - 1) break; // 지금 화면에 쓰는 건 남겨요
         o.mat.map.dispose(); o.mat.dispose(); skins.delete(k);
@@ -333,6 +448,12 @@ const hd2d = (() => {
     if (a) return a;
     if (!unit) { unit = new T.PlaneGeometry(1, 1); unit.translate(0.5, 0.5, 0); }
     a = { root: new T.Group(), tip: new T.Group(), body: new T.Mesh(unit), name: new T.Mesh(new T.PlaneGeometry(1, 1)) };
+    a.dark = shadowMaterial();
+    a.shade = new T.Mesh(unit, a.dark.mat);
+    a.shade.matrixAutoUpdate = false;
+    a.shade.renderOrder = 1;
+    a.under = blobMesh();
+    lights.add(a.shade);
     a.root.add(a.tip); a.tip.add(a.body);
     scene.add(a.root, a.name);
     actors.set(id, a);
@@ -345,7 +466,7 @@ const hd2d = (() => {
     const pick = spritePick(e.p, e.kit, facingDir(e, e.pos, e.look), e.fr, face, face);
     const { s, flipX } = pick, fr = e.fr;
     const x = flipped ? 9 - e.pos.x : e.pos.x, y = flipped ? 18 - e.pos.y : e.pos.y;
-    a.root.visible = a.name.visible = true;
+    a.root.visible = a.name.visible = a.shade.visible = a.under.visible = true;
     a.root.position.set(9 - y, e.lift * VZ, x - 9);
     a.root.rotation.y = -view.yaw;
     a.root.scale.x = view.c; // 내려다보면 키가 조금 눌려 보이는 만큼 너비도 맞춰요 (그림 비율 그대로)
@@ -362,8 +483,20 @@ const hd2d = (() => {
     const w = s.canvas.width, h = s.canvas.height;
     a.body.position.set(-s.ax * kx, -(h - s.ay) * ky - pivot, 0);
     a.body.scale.set(w * kx, h * ky, 1);
-    a.body.material = skin(s.canvas, { alphaTest: 0.08 });
+    a.body.material = skin(s.canvas, { alphaTest: 0.08 }, lit);
     a.body.renderOrder = order;
+    if (display.light) {
+      const lift = Math.max(0, e.lift);
+      a.root.updateMatrixWorld(true);
+      a.shade.matrix.multiplyMatrices(shear, a.body.matrixWorld);
+      a.dark.mat.map = a.body.material.map;
+      a.dark.mat.opacity = SHADOW.ALPHA * (1 - Math.min(0.5, lift * 0.55));
+      a.dark.soft.value = 1 + Math.min(2.5, lift * 2.6);
+      // 발밑 그림자: 땅에 붙어 있을 때 진하고, 뜨면 넓고 옅게
+      a.under.position.set(9 - y, 0.003, x - 9);
+      a.under.scale.set(0.8 + lift * 0.5, 0.6 + lift * 0.4, 1);
+      a.under.material.opacity = 0.55 / (1 + lift * 2.5);
+    }
     // 이름: 카메라를 똑바로 보게, 화면에서 발 바로 아래
     const px = base.k, size = Math.max(9, Math.round(px * 0.26)), R = Math.min(2, dpr);
     const tag = nameTag(`${e.p.num} ${e.p.name}`, Math.round(size * R));
@@ -388,13 +521,14 @@ const hd2d = (() => {
       boards.material.needsUpdate = true;
     }
     decal.material.map.needsUpdate = true;
-    for (const a of actors.values()) a.root.visible = a.name.visible = false;
+    setLight(display.light);
+    for (const a of actors.values()) a.root.visible = a.name.visible = a.shade.visible = a.under.visible = false;
     // 먼 선수부터 그려요 (이름이 앞 선수에게 가려지게)
     // 선발을 고르는 첫 화면에서는 상대 선수 자리가 아직 없을 수 있어요 (그때는 안 그려요)
     const order = people.filter((e) => Number.isFinite(e.pos.x) && Number.isFinite(e.pos.y)).map((e) => ({ e, Y: P(e.pos.x, e.pos.y).Y })).sort((a, b) => a.Y - b.Y);
     order.forEach((o, i) => placeActor(o.e, view, 10 + i));
     const b = balls[balls.length - 1];
-    ball.visible = !!b;
+    ball.visible = ball.under.visible = !!b;
     if (b) {
       const x = flipped ? 9 - b.x : b.x, y = flipped ? 18 - b.y : b.y;
       ball.position.set(9 - y, Math.max(0.17, b.h * VZ), x - 9);
@@ -402,6 +536,11 @@ const hd2d = (() => {
       ball.scale.set(D, D, 1);
       ball.quaternion.copy(camera.quaternion);
       ball.rotateZ(-(b.rot || 0));
+      // 공 그림자는 바로 아래에: 어디쯤 떨어질지 보기 쉽게
+      const up = Math.max(0, b.h);
+      ball.under.position.set(9 - y, 0.003, x - 9);
+      ball.under.scale.setScalar(0.5 + up * 0.09);
+      ball.under.material.opacity = 0.8 / (1 + up * 0.22);
     }
     renderer.render(scene, camera);
   };

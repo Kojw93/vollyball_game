@@ -52,6 +52,7 @@ const display = {
   flip: load('vb_flip_v1', false),
   turn: load('vb_turn_v1', false), // 코트 뒤집어 보기 (🔄 버튼, 키보드 F): 언제든 반대쪽에서 봐요
   tvZoom: load('vb_tvzoom_v1', true), // 중계 시점에서 실제 중계처럼 줌인 (js/view/tvcam.js)
+  light: load('vb_light_v1', true), // 입체 도트 시점의 조명과 그림자 (js/view/hd2d.js)
   arena: load('vb_arena_v1', true), // 도트 경기장 배경 (js/view/arena.js). 끄면 단색 코트
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
 };
@@ -394,13 +395,13 @@ function draw() {
   // 바닥: 리시브 원, 그림자, 전위/후위 고리, 서버·공 다루는 선수 노란 고리, 보는 방향
   for (const e of people) {
     if (e.ranges) drawRanges(e.pos, e.p, e.active);
-    drawFloorMarks(e, three && !hd);
+    drawFloorMarks(e, three && (!hd || display.light)); // 입체 도트에서 조명을 켜면 선수 모양 그림자가 따로 있어요
     if (e.facing != null) drawFacing(e.pos, e.facing);
   }
   const mainBalls = three ? ballView().balls.filter((b) => b.alpha === 1) : [];
   if (hd) {
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    for (const b of mainBalls) circle(b.x, b.y, 0.16, true); // 공 그림자
+    if (!display.light) for (const b of mainBalls) circle(b.x, b.y, 0.16, true); // 공 그림자
     floorEnd();
   }
   spriteBoxes = [];
