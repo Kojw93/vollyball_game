@@ -74,7 +74,7 @@ function rallyTags(key, t) {
   return activeMarks(t).filter((m) => m.type === 'tag' && m.key === key).map((m) => m.text);
 }
 // 화면 쪽(js/view/touch.js)이 채워 넣는 "보이는 공" 계산: 공이 그림 속 손에 닿게 길을 살짝 구부려요. 비어 있으면 계산 그대로
-const ballShow = { rally: null, flight: null };
+const ballShow = { rally: null, flight: null, serve: null };
 const flightBallPos = (s, p) => (ballShow.flight ? ballShow.flight(s, p) : ballPath(s, p));
 function rallyBallPos(t) {
   if (ballShow.rally) return ballShow.rally(t);
@@ -137,21 +137,33 @@ function ballRotation(s, t) {
   return t * (4 + s.spin * 0.35) * (f === 'banana' ? -1 : 1);
 }
 
+// 서브 전 서버: { team, i, serve 서브 종류, q 0(공을 들고 있음)~1(때리는 순간), T 띄우는 데 걸리는 시간(초) }, 서브 전이 아니면 null
+function servingNow() {
+  const t = now() - game.phaseStart, ph = game.phase;
+  if (ph === 'oppServe') {
+    const T = MATCH_RULES.OPP_ANNOUNCE;
+    return { team: 'opp', i: match.rot.opp[0], serve: game.pending && game.pending.prof && game.pending.prof.id, q: game.oppWait ? 0 : Math.min(1, t / T), T };
+  }
+  if (ph !== 'aim' && ph !== 'announce' && ph !== 'toss') return null;
+  // 링이 다 줄어들기 전에, 노란 원과 겹칠 때(감독 모드는 정해진 순간) 때려요. 그 순간에 공이 손에 오게 맞춰요
+  const at = isCoach() && game.auto ? 1 + game.auto.e : 1;
+  const T = (game.ringTime || 1) * Math.max(0.1, 1 - at / RULES.RING_START);
+  return { team: 'our', i: game.serverIdx, serve: game.serveId, q: ph === 'toss' ? Math.min(1, t / T) : 0, T };
+}
+
 // 지금 공 모습: cross = 낙하 지점 X 표시 (없으면 null)
 //  balls = 그릴 공들 (지나온 길 잔상 → 지금 공 순서). rot = 줄무늬 회전 (null 이면 줄무늬 없음), alpha = 진하기
 function ballView() {
   const out = { cross: null, balls: [] };
   const add = (x, y, h, rot = null, alpha = 1) => out.balls.push({ x, y, h, rot, alpha });
   const t = now() - game.phaseStart;
-  if (game.phase === 'aim') {
-    add(SERVER_SPOT.x - 0.3, SERVER_SPOT.y - 0.3, 1.2);
-  } else if (game.phase === 'oppServe') {
-    // 상대 서버가 공을 띄워요
-    const p = Math.min(1, t / MATCH_RULES.OPP_ANNOUNCE);
-    add(OPP_SERVE_SPOT.x + 0.3, OPP_SERVE_SPOT.y + 0.3, 1.2 + Math.sin(p * Math.PI * 0.85) * 3);
-  } else if (game.phase === 'toss') {
-    const p = Math.min(1, t / game.ringTime);
-    add(SERVER_SPOT.x - 0.3, SERVER_SPOT.y - 0.3, 1.2 + Math.sin(p * Math.PI * 0.85) * 3);
+  const held = servingNow();
+  if (held) {
+    // 서버가 공을 들고 있거나 띄우는 중
+    const b = ballShow.serve && ballShow.serve(held);
+    const S = held.team === 'our' ? SERVER_SPOT : OPP_SERVE_SPOT, d = held.team === 'our' ? -0.3 : 0.3;
+    if (b) add(b.x, b.y, b.h);
+    else add(S.x + d, S.y + d, 1.2 + Math.sin(held.q * Math.PI * 0.85) * 3);
   } else if (game.phase === 'flight') {
     const s = game.shot;
     const p = Math.min(s.flightEnd, t / s.flight);
@@ -257,6 +269,7 @@ const POSE_WIN = {
   block: [-0.45, 0.5], serve: [-0.05, 0.45], fall: [0, 1.6],
 };
 const JUMP_SERVES = ['jumpFloat', 'jumpSpike'];
+const UNDER_SERVES = ['under', 'side', 'highBall', 'banana']; // 아래나 옆에서 치는 서브 (js/core/serves.js FLIGHT 의 contact 가 낮은 것)
 
 function poseAt(team, i) {
   const key = team + ':' + i;
@@ -276,14 +289,10 @@ function poseAt(team, i) {
   }
   const t = now() - game.phaseStart;
   // 서버
+  const sv = servingNow();
+  if (sv && sv.team === team && sv.i === i) return sv.q > 0 ? { kind: 'serveToss', q: sv.q, serve: sv.serve } : { kind: 'serveHold', q: 0 };
   if (team === 'our' && i === game.serverIdx) {
-    if (game.phase === 'aim' || game.phase === 'announce') return { kind: 'serveHold', q: 0 };
-    if (game.phase === 'toss') return { kind: 'serveToss', q: Math.min(1, t / (game.ringTime || 1)), serve: game.serveId };
     if (game.phase === 'flight' && t <= POSE_WIN.serve[1] && game.shot) return { kind: 'serve', q: t, serve: game.shot.serveId };
-  }
-  if (team === 'opp' && game.phase === 'oppServe' && i === match.rot.opp[0]) {
-    if (game.oppWait) return { kind: 'serveHold', q: 0 };
-    return { kind: 'serveToss', q: Math.min(1, t / MATCH_RULES.OPP_ANNOUNCE), serve: game.pending && game.pending.prof && game.pending.prof.id };
   }
   // 우리 서브를 받는 상대 리시버 (랠리 전)
   const plan = team === 'opp' && game.shot && !game.shot.oppServe && game.shot.rec && game.shot.rec.plan;
@@ -317,8 +326,8 @@ function poseLift(pose, p) {
     case 'block': return arc(pose.q, -0.3, 0.42, 1.15);
     case 'setJump': return arc(pose.q, -0.35, 0.3, 0.6);
     case 'overJump': return arc(pose.q, -0.3, 0.3, 0.7);
-    case 'serve': return JUMP_SERVES.includes(pose.serve) ? J * (pose.serve === 'jumpSpike' ? 0.9 : 0.5) * Math.max(0, 1 - pose.q / 0.32) : 0;
-    case 'serveToss': return JUMP_SERVES.includes(pose.serve) && pose.q > 0.85 ? J * (pose.serve === 'jumpSpike' ? 0.9 : 0.5) * (pose.q - 0.85) / 0.15 : 0;
+    case 'serve': return JUMP_SERVES.includes(pose.serve) ? J * (pose.serve === 'jumpSpike' ? 1.3 : 0.8) * Math.max(0, 1 - Math.pow(Math.max(0, pose.q) / 0.34, 2)) : 0;
+    case 'serveToss': return JUMP_SERVES.includes(pose.serve) && pose.q > 0.85 ? J * (pose.serve === 'jumpSpike' ? 1.3 : 0.8) * Math.sin(((pose.q - 0.85) / 0.15) * Math.PI / 2) : 0;
     default: return 0;
   }
 }

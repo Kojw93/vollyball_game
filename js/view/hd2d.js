@@ -274,12 +274,18 @@ const hd2d = (() => {
     streak.layers.set(1);
     scene.add(streak);
   }
+  // 공이 보일 자리 (v 에 담아요). 선수를 화면 끝에서도 똑바로 세우니까(placeActor), 공도 같은 만큼 세워야 손에 맞아요
+  function ballSpot(v, o) {
+    const base = P(o.x, o.y), top = P(o.x, o.y, 1), lean = Math.atan2(top.X - base.X, base.Y - top.Y);
+    const h = Math.max(0.17, o.h * VZ);
+    return v.set(9 - (flipped ? 18 - o.y : o.y) - Math.sin(lean) * h, Math.cos(lean) * h, (flipped ? 9 - o.x : o.x) - 9);
+  }
   const at3 = new T.Vector3(), way = new T.Vector3(), side3 = new T.Vector3();
   function placeStreak(D) { // D = 공 지름
     const list = display.streak ? ballStreak(STREAK_N) : [];
     streak.visible = list.length > 1;
     if (!streak.visible) return;
-    const pts = list.map((o) => ({ ...o, X: 9 - (flipped ? 18 - o.y : o.y), Y: Math.max(0.17, o.h * VZ), Z: (flipped ? 9 - o.x : o.x) - 9 }));
+    const pts = list.map((o) => { ballSpot(at3, o); return { ...o, X: at3.x, Y: at3.y, Z: at3.z }; });
     const pos = streak.geometry.attributes.position, col = streak.geometry.attributes.color;
     for (let i = 0; i < STREAK_N; i++) {
       const k = Math.min(i, pts.length - 1), o = pts[k], a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
@@ -752,7 +758,7 @@ const hd2d = (() => {
     placeStreak(b ? 2 * Math.max(0.18, 4 / P(b.x, b.y).k) : 0.36);
     if (b) {
       const x = flipped ? 9 - b.x : b.x, y = flipped ? 18 - b.y : b.y;
-      ball.position.set(9 - y, Math.max(0.17, b.h * VZ), x - 9);
+      ballSpot(ball.position, b);
       ball.position.addScaledVector(at3.copy(camera.position).sub(ball.position).normalize(), 0.25); // 손 그림에 파묻히지 않게 살짝 앞으로
       const D = 2 * Math.max(0.18, 4 / P(b.x, b.y).k);
       ball.scale.set(D, D, 1);

@@ -39,22 +39,55 @@ const HAND_ANY = { recv: [0.3, 0.55], set: [0, 1.05], hit: [0.4, 0.95], block: [
 const HAND_OF = { receive: 'recv', dig: 'recv', over: 'set', overJump: 'set', set: 'set', setJump: 'set', spike: 'hit', tip: 'hit', block: 'block' };
 
 // 닿는 순간 한 번: 선수가 보는 방향과 손 자리(코트 미터). look = 그때 보는 곳
-function touchAt(team, i, kind, pos, look) {
+//  pose = 그 순간 동작, hand = 손 종류 (HAND_ANY)
+function touchAt(...a) {
+  const pass = floorPass; // 입체 도트에서 바닥을 그리는 중이면 화면 좌표(P)가 바닥 그림판 것이라, 잠깐 끄고 재요
+  floorPass = false;
+  try { return measureTouch(...a); } finally { floorPass = pass; }
+}
+function measureTouch(team, i, kind, pos, look, pose = { kind, q: 0, side: 0 }, hand = HAND_OF[kind]) {
   const p = game[team][i], e = { team, i, p };
   const a = P(pos.x, pos.y), b = P(look.x, look.y), net = P(RULES.COURT_W / 2, RULES.NET_Y);
   const dx = Math.abs(b.X - a.X) > a.k * 0.3 ? b.X - a.X : net.X - a.X;
   const face = dx < 0 ? -1 : 1;
   let dir = facingDir(e, pos, look);
   if (HAND_OF[kind] === 'recv' && dir === 'back') dir = face < 0 ? 'left' : 'right'; // 등을 보이면 모은 팔이 몸에 가려서 공이 등에 붙어 보여요
-  const { s, art, flipX } = spritePick(p, kitOf(team, p), dir, spriteFrame({ kind, q: 0, side: 0 }, null, 0, 0), face, face);
-  const at = art && (HANDS[art.folder] || {})[art.key], any = HAND_ANY[HAND_OF[kind]];
+  const { s, art, flipX } = spritePick(p, kitOf(team, p), dir, spriteFrame(pose, null, 0, 0), face, face);
+  const at = art && (HANDS[art.folder] || {})[art.key], any = HAND_ANY[hand];
   const k = heightM(p) / s.H; // 그림 한 칸이 몇 m
   const side = at ? (at[0] - s.ax) * k * (flipX ? -1 : 1) : any[0] * heightM(p) * face; // 화면 오른쪽으로 몇 m
-  const h = (at ? (s.ay - at[1]) * k : any[1] * heightM(p)) + poseLift({ kind, q: 0 }, p);
+  const h = (at ? (s.ay - at[1]) * k : any[1] * heightM(p)) + poseLift(pose, p);
   // 화면 오른쪽 = 옆에서 보는 시점은 코트 y 가 작은 쪽, 나머지는 x 가 큰 쪽 (코트를 뒤집으면 반대)
   const r = flipped ? -side : side;
   return { x: pos.x + (CAMS[display.cam].side ? 0 : r), y: pos.y - (CAMS[display.cam].side ? r : 0), h, dir, face };
 }
+
+// ---------- 서브: 들고 있기 → 띄우기 → 때리기 ----------
+const SERVE_BALL = {
+  LIFT: 0.1, UP: 0.2,          // 위에서 치는 서브: 이때부터 공 든 손을 올려서, 이때 손을 떠나요 (띄우는 시간의 비율)
+  UNDER_UP: 0.55, UNDER_H: 0.4, // 아래에서 치는 서브: 이때 살짝 띄워요, 띄우는 높이(m)
+  G: 9.8, MAX: 2.2,            // 띄운 공이 떨어지는 빠르기(m/초²), 손보다 이만큼(m)까지만 높이
+};
+const serveHand = (id) => (UNDER_SERVES.includes(id) ? 'recv' : 'hit');
+const serverAt = (team) => (team === 'our' ? SERVER_SPOT : OPP_SERVE_SPOT);
+// 서버의 손 자리. pose = 서브 동작. 서브하는 내내 네트 쪽 앞을 봐요
+function serverHand(team, i, pose, hand) {
+  const S = serverAt(team);
+  return touchAt(team, i, pose.kind, S, { x: S.x, y: S.y + (team === 'our' ? -5 : 5) }, pose, hand);
+}
+const serveHit = (team, i, serve) => serverHand(team, i, { kind: 'serve', q: 0, serve }, serveHand(serve));
+// 서브 전에 보이는 공 (sv = js/core/scene.js servingNow)
+ballShow.serve = ({ team, i, serve, q, T }) => {
+  if (!touchOn()) return null;
+  const B = SERVE_BALL, under = UNDER_SERVES.includes(serve), hold = serverHand(team, i, { kind: 'serveHold', q: 0 }, 'recv');
+  const from = under ? B.UNDER_UP : B.UP;
+  if (q <= (under ? from : B.LIFT)) return hold;
+  const up = under ? hold : serverHand(team, i, { kind: 'serveToss', q: 0.25, serve }, 'set');
+  if (q < from) return shifted(hold, minus(up, hold), (q - B.LIFT) / (from - B.LIFT));
+  const u = (q - from) / (1 - from), high = under ? B.UNDER_H : Math.min(B.MAX, (B.G * Math.pow((1 - from) * T, 2)) / 8);
+  const b = shifted(up, minus(serveHit(team, i, serve), up), u);
+  return { ...b, h: b.h + high * 4 * u * (1 - u) };
+};
 
 // 이 랠리에서 공이 닿는 순간들. 공 구간(tl.balls)마다 시작할 때 얼마나 옮길지(add)와 블로커 손(via)
 let touchMemo = { tl: null };
@@ -73,10 +106,14 @@ function rallyTouches(tl) {
     return { ...pos, h: Math.max(TOUCH.HIT_H, h.h) };
   };
   tl.balls.forEach((b, k) => {
-    const q = (tl.poses || []).find((o) => Math.abs(o.t - b.t0) < 0.02 && o.kind !== 'block' && HAND_OF[o.kind]);
+    const q = (tl.poses || []).find((o) => Math.abs(o.t - b.t0) < 0.02 && (o.kind === 'serve' || (o.kind !== 'block' && HAND_OF[o.kind])));
     const from = segAt(b, 0);
     add[k] = null;
-    if (q) {
+    if (q && q.kind === 'serve') {
+      const [team, n] = q.key.split(':'), h = serveHit(team, +n, q.serve);
+      faces.push({ key: q.key, t: b.t0, dir: h.dir, face: h.face });
+      add[k] = minus(h, from);
+    } else if (q) {
       const pos = tlPos(tl, q.key, b.t0);
       const turned = tl.marks.find((m) => m.type === 'face' && m.key === q.key && b.t0 >= m.t0 && b.t0 <= m.t1); // 세터가 몸을 돌린 쪽
       const look = turned ? { x: pos.x + turned.dir.x * 3, y: pos.y + turned.dir.y * 3 }
@@ -148,12 +185,13 @@ function bentBall({ add, via, tl: { balls } }, k, s, at, len, t) {
   return shifted(at(t), add[k], 1 - u, next, bend(u));
 }
 
-// 우리 서브가 날아가는 동안 (p = 0~1) 보이는 공: 받는 선수 팔에서 끝나요
+// 우리 서브가 날아가는 동안 (p = 0~1) 보이는 공: 서버 손에서 시작해서 받는 선수 팔에서 끝나요
 let flightMemo = { shot: null };
 function flightTouch(s) {
   const view = display.cam + flipped, plan = s.rec && s.rec.plan;
   if (flightMemo.shot === s && flightMemo.view === view) return flightMemo;
-  flightMemo = { shot: s, view, add: null, i: -1 };
+  const hit = serveHit('our', game.serverIdx, s.serveId);
+  flightMemo = { shot: s, view, add: null, i: -1, hit, start: minus(hit, ballPath(s, 0)) };
   const kind = plan && plan.touched && recvPoseOf(plan.zone);
   if (kind && HAND_OF[kind]) {
     const i = plan.idx, pos = receiverEnd(i), end = ballPath(s, s.flightEnd);
@@ -166,7 +204,7 @@ function flightTouch(s) {
 }
 ballShow.flight = (s, p) => {
   if (!touchOn()) return ballPath(s, p);
-  const memo = flightTouch(s), end = s.flightEnd, bent = (u) => shifted(ballPath(s, u * end), null, 0, memo.add, u * u * u);
+  const memo = flightTouch(s), end = s.flightEnd, bent = (u) => shifted(ballPath(s, u * end), memo.start, 1 - u, memo.add, u * u * u);
   if (memo.gap === undefined) memo.gap = s.netCord || s.outcome === 'net' ? null : netGap(bent);
   const u = Math.max(0, p) / end;
   return overNet(bent(u), memo.gap, u);
@@ -183,12 +221,16 @@ function touchStep(team, i) {
 }
 // 지금 이 선수가 공에 닿는 중이면 고정할 방향 { dir, face }, 아니면 null (js/view/draw.js actorState)
 function touchFace(team, i) {
-  if (!touchOn() || !game.shot) return null;
+  if (!touchOn()) return null;
+  const sv = servingNow();
+  if (sv) return sv.team === team && sv.i === i ? serverHand(team, i, { kind: 'serveHold', q: 0 }, 'recv') : null;
+  if (!game.shot) return null;
   if (inRally()) {
     const t = rallyT(), key = team + ':' + i;
     return rallyTouches(game.shot.tl).faces.find((f) => f.key === key && Math.abs(t - f.t) <= TOUCH.FACE) || null;
   }
-  if (game.phase !== 'flight' || team !== 'opp') return null;
+  if (game.phase !== 'flight') return null;
+  if (team === 'our') return i === game.serverIdx && now() - game.phaseStart <= POSE_WIN.serve[1] ? flightTouch(game.shot).hit : null;
   const f = flightTouch(game.shot), left = game.shot.flight * game.shot.flightEnd - (now() - game.phaseStart);
   return f.i === i && left <= TOUCH.FACE ? f : null;
 }

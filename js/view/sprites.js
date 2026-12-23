@@ -155,10 +155,11 @@ const ANIM = {
   block: [[-0.45, 'blockPrep'], [-0.3, 'blockPrep'], [-0.15, 'blockUp'], [0.3, 'blockUp'], [0.42, 'land'], [0.5, 'ready0']],
   dive: [[-0.35, 'recvPrep', 0], [-0.12, 'recvSide', 0.5], [0.05, 'stretch', 1.45], [0.75, 'stretch', 1.5], [0.95, 'land', 0.3], [1.1, 'ready0', 0]],
   fall: [[0, 'stand', 0], [0.15, 'stand', 0.8], [0.3, 'stretch', 1.55], [1.2, 'stretch', 1.55], [1.4, 'land', 0.3], [1.6, 'ready0', 0]],
-  serveOver: [[0, 'cock'], [0.06, 'hit'], [0.2, 'follow'], [0.45, 'stand']],
-  serveUnder: [[0, 'serveHold'], [0.08, 'underHit'], [0.3, 'underHit'], [0.45, 'stand']],
+  serveOver: [[0, 'hit'], [0.08, 'hit'], [0.2, 'follow'], [0.45, 'stand']],
+  serveUnder: [[0, 'underHit'], [0.3, 'underHit'], [0.45, 'stand']],
   tossOver: [[0, 'serveHold'], [0.25, 'tossUp'], [0.5, 'tossCock'], [1, 'tossCock']],
-  tossJump: [[0, 'serveHold'], [0.25, 'tossUp'], [0.55, 'approach2'], [0.82, 'approach'], [1, 'rise']],
+  tossJump: [[0, 'serveHold'], [0.25, 'tossUp'], [0.55, 'approach2'], [0.8, 'approach'], [0.9, 'rise'], [1, 'cock']],
+  tossUnder: [[0, 'serveHold'], [0.5, 'serveHold'], [0.62, 'ready0'], [1, 'ready0']], // 팔을 내렸다가, 때리는 순간 앞으로 들어 올려요
 };
 function animTrack(keys, q) {
   if (q <= keys[0][0]) return { a: keys[0][1], b: keys[0][1], w: 0, rot: keys[0][2] || 0 };
@@ -208,10 +209,10 @@ function spriteFrame(pose, move, clock, seed) {
     case 'fall': return done(animTrack(ANIM.fall, q));
     case 'serveHold': return done({ a: 'serveHold', b: 'serveHold', w: 0, rot: 0 });
     case 'serveToss':
-      if (pose.serve === 'under' || pose.serve === 'side') return done({ a: 'serveHold', b: 'serveHold', w: 0, rot: 0 });
+      if (UNDER_SERVES.includes(pose.serve)) return done(animTrack(ANIM.tossUnder, q));
       return done(animTrack(JUMP_SERVES.includes(pose.serve) ? ANIM.tossJump : ANIM.tossOver, q));
     case 'serve':
-      return done(animTrack(pose.serve === 'under' || pose.serve === 'side' ? ANIM.serveUnder : ANIM.serveOver, q));
+      return done(animTrack(UNDER_SERVES.includes(pose.serve) ? ANIM.serveUnder : ANIM.serveOver, q));
     case 'cheer': {
       const b = Math.abs(Math.sin(clock * 6 + seed * 3));
       return done(animCycle(['cheer0', 'cheer1'], clock * 3 + seed * 2), { hop: 0.15 * b, sy: b < 0.15 ? 0.9 : 1 + 0.06 * b });
@@ -710,7 +711,7 @@ function tintedArt(im, folder, key, color) {
 }
 // 장면 이름(SKEL) → 그림 동작
 const ART_POSE = {
-  stand: 'ready', ready0: 'ready', ready1: 'ready', serveHold: 'ready',
+  stand: 'ready', ready0: 'ready', ready1: 'ready', serveHold: 'recv', // 서브 전: 앞으로 뻗은 손 위에 공을 들고 있어요
   shuffle0: 'fists', shuffle1: 'ready', run0: 'fists', run1: 'ready', run2: 'fists', run3: 'ready',
   recvPrep: 'recvPrep', recv: 'recv', recvSide: 'recv', dig: 'recv', underHit: 'recv', stretch: 'recv',
   setPrep: 'setPrep', set: 'set', setOut: 'setOut', tossUp: 'set',
