@@ -176,7 +176,7 @@ const hd2d = (() => {
     const k = (R.HEIGHT * VZ) / R.TALL;
     if (!referee.material.map) referee.material.needsUpdate = true;
     referee.material.map = skin(pick.canvas);
-    referee.position.set(9 - refY(), R.STAND * VZ + (R.FOOT - R.H / 2) * k, -R.X + 0.15);
+    referee.position.set(9 - R.Y, R.STAND * VZ + (R.FOOT - R.H / 2) * k, -R.X + 0.15);
     referee.scale.set(R.W * k * (pick.flip ? -1 : 1), R.H * k, 1);
   }
 

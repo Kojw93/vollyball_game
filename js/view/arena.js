@@ -255,14 +255,14 @@ function propSprite(w, h, paint) {
 function propArt() {
   return {
     // 주심이 올라서는 심판대 (사다리 + 발판 + 등받이 난간)
-    refStand: propSprite(34, 74, (r) => {
+    refStand: propSprite(34, 93, (r) => { // 발판 = 38번째 줄 (바닥에서 55칸 = 1.7m, js/view/people.js REFEREE.STAND)
       r('#8b95a8', 4, 2, 3, 40); r('#8b95a8', 27, 2, 3, 40); r('#c3cbd8', 4, 2, 1, 40); r('#c3cbd8', 27, 2, 1, 40);
       r('#aeb7c6', 4, 2, 26, 3); r('#8b95a8', 4, 16, 26, 2);
       r('#dfe5ee', 1, 38, 32, 3); r('#7a8498', 1, 41, 32, 3);
-      r(NET_PAD, 3, 44, 7, 28); r(NET_PAD, 24, 44, 7, 28);
-      r('#4f86d8', 3, 44, 2, 28); r('#4f86d8', 24, 44, 2, 28);
-      for (let y = 48; y < 72; y += 7) { r('#c3cbd8', 10, y, 14, 2); r('#69748a', 10, y + 2, 14, 1); }
-      r('#2b3145', 1, 71, 11, 3); r('#2b3145', 22, 71, 11, 3);
+      r(NET_PAD, 3, 44, 7, 47); r(NET_PAD, 24, 44, 7, 47);
+      r('#4f86d8', 3, 44, 2, 47); r('#4f86d8', 24, 44, 2, 47);
+      for (let y = 48; y < 91; y += 7) { r('#c3cbd8', 10, y, 14, 2); r('#69748a', 10, y + 2, 14, 1); }
+      r('#2b3145', 1, 90, 11, 3); r('#2b3145', 22, 90, 11, 3);
     }),
     // 방송 카메라 (삼각대)
     camera: propSprite(34, 56, (r) => {
@@ -297,7 +297,7 @@ function arenaProps() {
   const list = [];
   const side = tiltOn() && CAMS[display.cam].side;
   const top = !tiltOn();
-  list.push({ art: 'refStand', x: refX(), y: refY() }); // 주심은 그 위에 (js/view/people.js)
+  list.push({ art: 'refStand', x: refX(), y: REFEREE.Y }); // 주심은 그 위에 (js/view/people.js)
   if (top) return list;
   for (const y of side ? [-6, 24] : [-2.9]) list.push({ art: 'camera', x: 12.4, y, flip: y > 9 });
   // 가까운 쪽: 양 팀 벤치와 기록석

@@ -30,7 +30,7 @@ const REFEREE = {
   SRC: 'img/referee/referee.png', W: 124, H: 128, FOOT: 126, TALL: 115, // 한 칸 크기, 발바닥 줄, 키 (칸)
   FRAMES: ['f_idle', 'f_whistle', 'f_point', 'f_swing', 'f_in', 'f_out', 'f_touch', 'f_cross',
     'q_idle', 'q_whistle', 'q_pointUp', 'q_pointDown', 'q_swing', 'q_in', 'q_out', 'q_touch', 'q_cross'],
-  X: 10.75, Y: 9, ASIDE: 0.55, STAND: 1.1, HEIGHT: 1.75, // 서 있는 자리 (경기장 좌표 m), 옆에서 보는 시점에서 네트 기둥에 안 가리게 옆으로 비킨 길이, 발판 높이, 키
+  X: 10.75, Y: 9, STAND: 1.7, HEIGHT: 1.75, // 서 있는 자리 (경기장 좌표 m, 네트 가운데 선 위), 발판 높이 (네트 위로 얼굴이 보이게 높였어요. 심판대 그림은 arena.js refStand), 키
   WHISTLE: 0.4, POINT: 1.5, REASON: 3, CROSS: [2, 4], // 랠리가 끝난 뒤 각 동작이 끝나는 때 (초). CROSS = 세트가 끝났을 때 팔을 엇갈리는 동안
   ALLOW: [0.45, 0.75, 1.3], // 서브 전: 휘슬 · 팔 뻗기 · 팔 접기가 끝나는 때 (초)
 };
@@ -51,7 +51,6 @@ function refFrame(name) {
 artImage(REFEREE.SRC); // 미리 불러오기
 
 const refX = () => (tiltOn() ? REFEREE.X : 10.6); // 탑뷰는 화면 오른쪽 끝에 잘리지 않게 조금 안쪽
-const refY = () => REFEREE.Y + (CAMS[display.cam].side ? REFEREE.ASIDE : 0);
 // 지금 주심이 하는 신호: { act, team } (team = 팔로 가리킬 팀)
 function refSignal() {
   const R = REFEREE, over = rallyOver();
@@ -99,7 +98,7 @@ function refPick() {
 function drawReferee() {
   const pick = refPick();
   if (!pick) return;
-  const R = REFEREE, base = arenaP(refX(), refY(), 0), c = arenaP(refX(), refY(), R.STAND);
+  const R = REFEREE, base = arenaP(refX(), REFEREE.Y, 0), c = arenaP(refX(), REFEREE.Y, R.STAND);
   const k = (R.HEIGHT * vzAt(base)) / R.TALL;
   ctx.save();
   ctx.imageSmoothingEnabled = k < 1;
