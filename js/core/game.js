@@ -47,14 +47,15 @@ const ui = {
 //  보통은 진짜 시간. 테스트에서는 clock.now 를 바꿔서 시간을 마음대로 넘길 수 있어요.
 //  skip = 앞으로 건너뛴 시간 (자동 진행 "결과만 보기"에서 시간을 빨리 넘길 때 늘어나요)
 //  speed = 경기 속도 (1 = 보통, 0.5 = 느리게, 2 = 빠르게), paused = 일시정지 (게임 시간이 멈춰요)
+//  slow = 연출용 느린 화면 (1 = 보통). 화면 쪽(js/view/drama.js)이 잠깐만 바꿔요
 //  t = 속도를 반영해서 흐른 게임 시간, last = 지난번에 본 진짜 시간
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 3]; // 고를 수 있는 경기 속도
 const savedSpeed = load('vb_speed_v1', 1); // 속도는 모든 슬롯이 같이 써요 (화면 설정처럼)
-const clock = { now: () => performance.now() / 1000, skip: 0, speed: SPEEDS.includes(savedSpeed) ? savedSpeed : 1, paused: false, t: 0, last: null };
+const clock = { now: () => performance.now() / 1000, skip: 0, speed: SPEEDS.includes(savedSpeed) ? savedSpeed : 1, slow: 1, paused: false, t: 0, last: null };
 function now() {
   const r = clock.now();
   if (clock.last == null) clock.last = r;
-  if (!clock.paused) clock.t += (r - clock.last) * clock.speed;
+  if (!clock.paused) clock.t += (r - clock.last) * clock.speed * clock.slow;
   clock.last = r;
   return clock.t + clock.skip;
 }

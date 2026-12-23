@@ -147,17 +147,19 @@ const ANIM = {
   overJump: [[-0.45, 'land'], [-0.3, 'setPrep'], [-0.05, 'set'], [0.1, 'setOut'], [0.3, 'land'], [0.4, 'ready0']],
   set: [[-0.4, 'setPrep'], [-0.05, 'set'], [0.08, 'setOut'], [0.3, 'ready0']],
   setJump: [[-0.45, 'land'], [-0.35, 'setPrep'], [-0.05, 'set'], [0.08, 'setOut'], [0.3, 'land'], [0.4, 'ready0']],
-  spike: [[-0.75, 'approach1'], [-0.6, 'approach2'], [-0.45, 'approach'], [-0.3, 'rise'], [-0.12, 'cock'], [-0.02, 'cock'],
-    [0.06, 'hit'], [0.18, 'follow'], [0.32, 'land'], [0.45, 'ready0']],
-  tip: [[-0.75, 'approach1'], [-0.6, 'approach2'], [-0.45, 'approach'], [-0.3, 'rise'], [-0.12, 'cock'], [-0.02, 'cock'],
-    [0.06, 'tipHit'], [0.18, 'tipHit'], [0.32, 'land'], [0.45, 'ready0']],
+  // 공이 날아가기 시작하는 순간(0)에 때리는 그림이 나오게
+  spike: [[-0.75, 'approach1'], [-0.6, 'approach2'], [-0.45, 'approach'], [-0.3, 'rise'], [-0.12, 'cock'], [-0.05, 'cock'],
+    [0, 'hit'], [0.08, 'hit'], [0.18, 'follow'], [0.32, 'land'], [0.45, 'ready0']],
+  tip: [[-0.75, 'approach1'], [-0.6, 'approach2'], [-0.45, 'approach'], [-0.3, 'rise'], [-0.12, 'cock'], [-0.05, 'cock'],
+    [0, 'tipHit'], [0.18, 'tipHit'], [0.32, 'land'], [0.45, 'ready0']],
   block: [[-0.45, 'blockPrep'], [-0.3, 'blockPrep'], [-0.15, 'blockUp'], [0.3, 'blockUp'], [0.42, 'land'], [0.5, 'ready0']],
   dive: [[-0.35, 'recvPrep', 0], [-0.12, 'recvSide', 0.5], [0.05, 'stretch', 1.45], [0.75, 'stretch', 1.5], [0.95, 'land', 0.3], [1.1, 'ready0', 0]],
   fall: [[0, 'stand', 0], [0.15, 'stand', 0.8], [0.3, 'stretch', 1.55], [1.2, 'stretch', 1.55], [1.4, 'land', 0.3], [1.6, 'ready0', 0]],
-  serveOver: [[0, 'cock'], [0.06, 'hit'], [0.2, 'follow'], [0.45, 'stand']],
-  serveUnder: [[0, 'serveHold'], [0.08, 'underHit'], [0.3, 'underHit'], [0.45, 'stand']],
+  serveOver: [[0, 'hit'], [0.08, 'hit'], [0.2, 'follow'], [0.45, 'stand']],
+  serveUnder: [[0, 'underHit'], [0.3, 'underHit'], [0.45, 'stand']],
   tossOver: [[0, 'serveHold'], [0.25, 'tossUp'], [0.5, 'tossCock'], [1, 'tossCock']],
-  tossJump: [[0, 'serveHold'], [0.25, 'tossUp'], [0.55, 'approach2'], [0.82, 'approach'], [1, 'rise']],
+  tossJump: [[0, 'serveHold'], [0.25, 'tossUp'], [0.55, 'approach2'], [0.8, 'approach'], [0.9, 'rise'], [1, 'cock']],
+  tossUnder: [[0, 'serveHold'], [0.5, 'serveHold'], [0.62, 'ready0'], [1, 'ready0']], // 팔을 내렸다가, 때리는 순간 앞으로 들어 올려요
 };
 function animTrack(keys, q) {
   if (q <= keys[0][0]) return { a: keys[0][1], b: keys[0][1], w: 0, rot: keys[0][2] || 0 };
@@ -207,10 +209,10 @@ function spriteFrame(pose, move, clock, seed) {
     case 'fall': return done(animTrack(ANIM.fall, q));
     case 'serveHold': return done({ a: 'serveHold', b: 'serveHold', w: 0, rot: 0 });
     case 'serveToss':
-      if (pose.serve === 'under' || pose.serve === 'side') return done({ a: 'serveHold', b: 'serveHold', w: 0, rot: 0 });
+      if (UNDER_SERVES.includes(pose.serve)) return done(animTrack(ANIM.tossUnder, q));
       return done(animTrack(JUMP_SERVES.includes(pose.serve) ? ANIM.tossJump : ANIM.tossOver, q));
     case 'serve':
-      return done(animTrack(pose.serve === 'under' || pose.serve === 'side' ? ANIM.serveUnder : ANIM.serveOver, q));
+      return done(animTrack(UNDER_SERVES.includes(pose.serve) ? ANIM.serveUnder : ANIM.serveOver, q));
     case 'cheer': {
       const b = Math.abs(Math.sin(clock * 6 + seed * 3));
       return done(animCycle(['cheer0', 'cheer1'], clock * 3 + seed * 2), { hop: 0.15 * b, sy: b < 0.15 ? 0.9 : 1 + 0.06 * b });
@@ -709,7 +711,7 @@ function tintedArt(im, folder, key, color) {
 }
 // 장면 이름(SKEL) → 그림 동작
 const ART_POSE = {
-  stand: 'ready', ready0: 'ready', ready1: 'ready', serveHold: 'ready',
+  stand: 'ready', ready0: 'ready', ready1: 'ready', serveHold: 'recv', // 서브 전: 앞으로 뻗은 손 위에 공을 들고 있어요
   shuffle0: 'fists', shuffle1: 'ready', run0: 'fists', run1: 'ready', run2: 'fists', run3: 'ready',
   recvPrep: 'recvPrep', recv: 'recv', recvSide: 'recv', dig: 'recv', underHit: 'recv', stretch: 'recv',
   setPrep: 'setPrep', set: 'set', setOut: 'setOut', tossUp: 'set',
@@ -722,7 +724,14 @@ const ART_FALLBACK = { setPrep: 'set', rise: 'jump', follow: 'hit', hit: 'spike'
 const artImgs = new Map();
 function artImage(src) {
   let im = artImgs.get(src);
-  if (!im) { im = new Image(); im.src = src; artImgs.set(src, im); }
+  if (!im) {
+    im = new Image();
+    // 시험판 링크처럼 그림이 다른 주소에서 오면, 이 표시가 있어야 입체 도트 시점(그래픽카드)이 그림을 쓸 수 있어요
+    //  (파일로 바로 열 때는 이 표시가 있으면 그림이 아예 안 나와서 빼요)
+    if (location.protocol !== 'file:') im.crossOrigin = 'anonymous';
+    im.src = src;
+    artImgs.set(src, im);
+  }
   return im.complete && im.naturalWidth ? im : null;
 }
 // 페이지를 열 때 그림을 전부 미리 불러와요 (처음 쓰는 동작에서 코드 도트가 잠깐 튀어나오지 않게)
@@ -827,12 +836,21 @@ function numberedArt(art, folder, num, color, flipX) {
   return c;
 }
 
-// 코트 위에 선수 한 명 붙이기
-//  X, Y = 발 위치(화면 픽셀), pxPerM = 키 방향으로 1미터가 몇 픽셀인지, dir = 'front'|'back'|'left'|'right',
-//  fr = spriteFrame 결과, sideScreen = 공이 화면에서 어느 쪽인지(+ 오른쪽, 몸 눕히기·옆 리시브 방향)
-//  faceScreen = 얼굴을 화면 어느 쪽으로 돌릴지(+ 오른쪽). AI 그림은 모두 화면 오른쪽을 보고 있어서, 왼쪽이면 좌우로 뒤집어요
-//  돌려주는 값: 화면에서 그림이 차지한 네모 (마우스로 선수를 고를 때 써요)
-function blitSprite(p, kit, X, Y, pxPerM, dir, fr, sideScreen = 1, faceScreen = 1) {
+// 미리 만들어 두기 (입체 도트 시점 js/view/hd2d.js): 이 선수가 쓰는 그림 이름들, 그중 하나를 번호까지 찍어 완성한 그림
+//  artReady 는 그림 파일을 아직 불러오는 중이면 null
+const artSetOf = (p) => ART_PLAYERS[baseOf(p).name] || ART_DEFAULT;
+const artKeys = (p) => Object.keys(ART_SETS[artSetOf(p)].man);
+function artReady(p, kit, key, flipX) {
+  const folder = artSetOf(p), dir = 'img/players/' + folder + '/';
+  const im = artImage(dir + key + '.png');
+  if (!im || !artImage(dir + 'kit/' + key + '.png')) return null;
+  const art = { im: ART_TINT[folder] ? tintedArt(im, folder, key, kit.fill) : im, key, ...ART_SETS[folder].man[key] };
+  return p.num != null ? numberedArt(art, folder, p.num, kit.text, flipX) : art.im;
+}
+
+// 지금 동작에 맞는 그림 고르기 (2D blitSprite 와 입체 도트 시점 js/view/hd2d.js 가 같이 써요)
+//  돌려주는 값: s = { canvas 그림, H 선수 키 칸 수, ax·ay 발 위치 }, flipX = 좌우로 뒤집을지
+function spritePick(p, kit, dir, fr, sideScreen, faceScreen) {
   const d = dir === 'left' || dir === 'right' ? 'side' : dir;
   // 옆 리시브 그림은 선수의 왼쪽으로 팔을 뻗어요: 앞모습이면 화면 오른쪽, 뒷모습이면 화면 왼쪽
   const mirror = fr.reach ? (d === 'front' ? sideScreen < 0 : d === 'back' ? sideScreen > 0 : false) : false;
@@ -842,6 +860,16 @@ function blitSprite(p, kit, X, Y, pxPerM, dir, fr, sideScreen = 1, faceScreen = 
   const s = art
     ? { canvas: num != null ? numberedArt(art, art.folder, num, kit.text, flipX) : art.im, H: art.H, ax: art.ax, ay: art.h }
     : spriteImage(p, kit, d, fr, mirror);
+  return { s, art, flipX };
+}
+
+// 코트 위에 선수 한 명 붙이기
+//  X, Y = 발 위치(화면 픽셀), pxPerM = 키 방향으로 1미터가 몇 픽셀인지, dir = 'front'|'back'|'left'|'right',
+//  fr = spriteFrame 결과, sideScreen = 공이 화면에서 어느 쪽인지(+ 오른쪽, 몸 눕히기·옆 리시브 방향)
+//  faceScreen = 얼굴을 화면 어느 쪽으로 돌릴지(+ 오른쪽). AI 그림은 모두 화면 오른쪽을 보고 있어서, 왼쪽이면 좌우로 뒤집어요
+//  돌려주는 값: 화면에서 그림이 차지한 네모 (마우스로 선수를 고를 때 써요)
+function blitSprite(p, kit, X, Y, pxPerM, dir, fr, sideScreen = 1, faceScreen = 1) {
+  const { s, art, flipX } = spritePick(p, kit, dir, fr, sideScreen, faceScreen);
   const heightM = (p.height || 180) / 100;
   const k = (heightM * pxPerM) / s.H; // 작은 그림 1픽셀 → 화면 픽셀
   const rot = (fr.rot || 0) * (sideScreen < 0 ? -1 : 1);
