@@ -57,7 +57,7 @@ const display = {
   light: load('vb_light_v1', true), // 입체 도트 시점의 조명과 그림자 (js/view/hd2d.js)
   blur: load('vb_blur_v1', true),   // 입체 도트 시점의 앞뒤 흐림
   bloom: load('vb_bloom_v1', true), // 입체 도트 시점의 빛 번짐
-  slowmo: load('vb_slowmo_v1', true), // 입체 도트 시점의 득점 스파이크 슬로모션·확대 (js/view/drama.js)
+  slowmo: load('vb_slowmo_v1', true), // 입체 도트 시점의 퍼펙트 스파이크 슬로모션·확대 (js/view/drama.js)
   streak: load('vb_streak_v1', true), // 입체 도트 시점의 공 빛줄기
   arena: load('vb_arena_v1', true), // 도트 경기장 배경 (js/view/arena.js). 끄면 단색 코트
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
@@ -310,7 +310,7 @@ function floorEnd() {
 
 // ---------- 그리기 ----------
 function draw() {
-  dramaClock(); // 득점 스파이크 슬로모션 (js/view/drama.js)
+  dramaClock(); // 퍼펙트 스파이크 슬로모션 (js/view/drama.js)
   // 리그 · 시나리오 메뉴처럼 코트가 숨어 있으면 캔버스 크기가 0이에요. 그릴 게 없으니 건너뛰어요
   if (!canvas.width || !canvas.height) return;
   flipped = courtFlipped();

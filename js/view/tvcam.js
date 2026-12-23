@@ -162,5 +162,5 @@ function tvCamUpdate(W, H) {
     }
     if (still) { tvCam.cur = { ...to }; tvCam.vel = {}; } // 거의 다 왔으면 딱 멈춰요
   }
-  tvApply(dramaZoom(tvCam.cur)); // 득점 스파이크: 살짝 크게 (js/view/drama.js)
+  tvApply(dramaZoom(tvCam.cur)); // 퍼펙트 스파이크: 살짝 크게 (js/view/drama.js)
 }

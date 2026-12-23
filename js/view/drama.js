@@ -1,6 +1,6 @@
 // =====================================================================
-//  연출 파일 (입체 도트 시점, 4단계): 득점 스파이크 슬로모션·확대, 공 빛줄기에 쓰는 계산
-//  - 득점이 나는 스파이크에서만, 때리는 순간 잠깐 느려지고 살짝 커져요. (멀미가 나지 않게 카메라를 옮기지 않고,
+//  연출 파일 (입체 도트 시점, 4단계): 퍼펙트 스파이크 슬로모션·확대, 공 빛줄기에 쓰는 계산
+//  - 퍼펙트 스파이크(아래 dramaHits)에서만, 때리는 순간 잠깐 느려지고 살짝 커져요. (멀미가 나지 않게 카메라를 옮기지 않고,
 //    때리는 자리를 제자리에 둔 채 조금만 키워요)
 //  - 랠리 결과는 이미 정해진 다음이라, 시계가 느려져도 경기 결과는 바뀌지 않아요.
 //  - 끄고 켜기: "코트에 보일 것" (display.slowmo · display.streak)
@@ -14,18 +14,20 @@ const DRAMA = {
   SOFT: 6, HARD: 18, TIME: [0.22, 0.45], ALPHA: [0.4, 1],
 };
 
-// 지금 랠리의 마지막 공격이 득점 스파이크면 때리는 순간 { t, x, y, h }, 아니면 null
-let dramaMemo = { tl: null, hit: null };
-function dramaHit() {
+// 이 랠리의 "퍼펙트 스파이크"들 [{ t, x, y, h }]: 토스가 정확하고(토스 등급 "정확") 노린 곳으로 제대로 때린 공격
+//  상대가 막거나 받아 낼 수도 있어서, 느려져도 득점인지는 미리 알 수 없어요 (12/23 사용자: 득점 스파이크만 느려지면 결과를 알게 됨)
+let dramaMemo = { tl: null, hits: [] };
+function dramaHits() {
   const tl = game.shot && game.shot.tl;
-  if (!tl) return null;
+  if (!tl) return [];
   if (dramaMemo.tl !== tl) {
-    const kill = (tl.ev || []).filter((e) => e.k === 'atk').pop();
-    const p = kill && kill.res === 'kill' ? (tl.poses || []).filter((q) => q.kind === 'spike' && q.key === kill.team + ':' + kill.i).pop() : null;
-    dramaMemo = { tl, hit: p ? { t: p.t, ...rallyBallPos(p.t) } : null };
+    const best = (tl.poses || []).filter((q) => q.kind === 'spike' && q.clean && q.tossErr <= TOSS_RULES.GRADES[0].max);
+    dramaMemo = { tl, hits: best.map((q) => ({ t: q.t, ...rallyBallPos(q.t) })) };
   }
-  return dramaMemo.hit;
+  return dramaMemo.hits;
 }
+// 지금 연출할 순간 (느려지기 시작할 때부터 다 돌아올 때까지), 없으면 undefined
+const dramaHit = () => dramaHits().find((o) => rallyT() > o.t - DRAMA.IN && rallyT() < o.t + DRAMA.HOLD + DRAMA.OUT);
 // 연출이 얼마나 켜져 있는지 0~1 (때리기 직전에 올라가서, 때린 뒤 내려와요)
 function dramaLevel() {
   if (!display.slowmo || display.cam !== 'hd' || !glView() || game.phase !== 'rally' || (game.autoPlay && game.autoPlay.fast)) return 0;
@@ -43,8 +45,8 @@ function dramaClock() {
 // 카메라 값 c 를 때리는 자리 중심으로 살짝 키운 값 (js/view/tvcam.js)
 function dramaZoom(c) {
   const v = dramaLevel();
-  if (!v) return c;
-  const z = 1 + (DRAMA.ZOOM - 1) * v, at = tvProject(c, tvTurned(dramaMemo.hit));
+  if (!v) return c; // 0 이 아니면 dramaHit() 이 꼭 있어요
+  const z = 1 + (DRAMA.ZOOM - 1) * v, at = tvProject(c, tvTurned(dramaHit()));
   return { ...c, k: c.k * z, ox: at.X + (c.ox - at.X) * z, oy: at.Y + (c.oy - at.Y) * z };
 }
 

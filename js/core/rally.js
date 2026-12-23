@@ -500,7 +500,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       });
     }
     act(A, ai, 'attack');
-    pose(A, ai, a.none ? 'set' : a.id === 'tip' ? 'tip' : 'spike', tHit);
+    // clean = 노린 곳(목표 원 안)으로 정확히 때림, tossErr = 토스 오차(m): 연출용이라 결과에는 영향이 없어요 (js/view/drama.js)
+    pose(A, ai, a.none ? 'set' : a.id === 'tip' ? 'tip' : 'spike', tHit, { clean: a.result === 'good', tossErr: st.err });
 
     if (a.none) {
       mark({ type: 'text', t0: tHit - 0.1, t1: tHit + 1.0, follow: ak, dy: -1.35, text: '공격 못 함 → 넘기기', color: '#ff7a7a' });
