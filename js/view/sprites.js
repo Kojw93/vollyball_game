@@ -722,7 +722,14 @@ const ART_FALLBACK = { setPrep: 'set', rise: 'jump', follow: 'hit', hit: 'spike'
 const artImgs = new Map();
 function artImage(src) {
   let im = artImgs.get(src);
-  if (!im) { im = new Image(); im.src = src; artImgs.set(src, im); }
+  if (!im) {
+    im = new Image();
+    // 시험판 링크처럼 그림이 다른 주소에서 오면, 이 표시가 있어야 입체 도트 시점(그래픽카드)이 그림을 쓸 수 있어요
+    //  (파일로 바로 열 때는 이 표시가 있으면 그림이 아예 안 나와서 빼요)
+    if (location.protocol !== 'file:') im.crossOrigin = 'anonymous';
+    im.src = src;
+    artImgs.set(src, im);
+  }
   return im.complete && im.naturalWidth ? im : null;
 }
 // 페이지를 열 때 그림을 전부 미리 불러와요 (처음 쓰는 동작에서 코드 도트가 잠깐 튀어나오지 않게)
