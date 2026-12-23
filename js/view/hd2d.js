@@ -111,6 +111,75 @@ const hd2d = (() => {
     });
   }
 
+  // ---------- 관중 (js/view/people.js 그림) ----------
+  //  줄마다 의자 앞에 사람 그림을 세워요. 층 × 팀마다 한 덩어리라서 가벼워요. 화면 왼쪽 = 우리 팀 팬, 오른쪽 = 상대 팀 팬
+  const crowd = []; // [{ team, tier, mesh }]
+  const crowdMaps = new Map(); // 그림(팀 색 · 층 · 자세) → 텍스처
+  function buildCrowd(rows, off0, h0, up, light, tier) {
+    const tall = CROWD.H / WALL_PPM, tile = SEAT_TILE;
+    for (const team of ['our', 'opp']) {
+      const b = batch(), s = team === 'our' ? -1 : 1;
+      for (let i = 0; i < rows; i++) {
+        const o = off0 + i * 0.85 + 0.55, h = h0 + i * up + 0.42, f = light - i * 0.03;
+        const w = HALF + o, d = FAR + o, len = d + NEAR, v0 = (CROWD.KINDS - 1 - (i % CROWD.KINDS)) / CROWD.KINDS, v1 = v0 + 1 / CROWD.KINDS;
+        const uv = (a, c) => [[a / tile, v0], [c / tile, v0], [c / tile, v1], [a / tile, v1]];
+        const far = s < 0 ? [-w, 0] : [0, w]; // 먼 쪽 벽의 절반
+        quad(b, [[far[0], h, -d], [far[1], h, -d], [far[1], h + tall, -d], [far[0], h + tall, -d]], uv(far[0], far[1]), f);
+        if (s < 0) quad(b, [[-w, h, NEAR], [-w, h, -d], [-w, h + tall, -d], [-w, h + tall, NEAR]], uv(-w - len, -w), f * 0.88);
+        else quad(b, [[w, h, -d], [w, h, NEAR], [w, h + tall, NEAR], [w, h + tall, -d]], uv(w, w + len), f * 0.88);
+      }
+      const mesh = meshOf(b, { alphaTest: 0.5 });
+      mesh.userData.crowd = true;
+      crowd.push({ team, tier, mesh });
+      stands.add(mesh);
+    }
+  }
+  function crowdMap(color, tier, pose) {
+    const key = [color, tier, pose].join();
+    let t = crowdMaps.get(key);
+    if (t) return t;
+    if (crowdMaps.size > 40) { for (const o of crowdMaps.values()) o.dispose(); crowdMaps.clear(); } // 팀을 여러 번 바꿨을 때
+    const c = document.createElement('canvas');
+    c.width = SEAT_TILE * WALL_PPM; c.height = CROWD.H * CROWD.KINDS;
+    for (let k = 0; k < CROWD.KINDS; k++) c.getContext('2d').drawImage(crowdRow(color, k + tier * CROWD.KINDS, CROWD.FILL[tier], pose, 1), 0, k * CROWD.H);
+    crowdMaps.set(key, t = texture(c, { repeat: true }));
+    return t;
+  }
+  let crowdColors = '';
+  function placeCrowd() {
+    const pose = crowdPose(), color = crowdTeams(), key = color.our + color.opp;
+    if (key !== crowdColors) { // 새 경기: 환호 그림까지 미리 올려 둬요 (득점 순간에 끊기지 않게)
+      crowdColors = key;
+      for (const o of crowd) for (const n of [1, 2]) renderer.initTexture(crowdMap(color[o.team], o.tier, n));
+    }
+    for (const o of crowd) {
+      const map = crowdMap(color[o.team], o.tier, pose[o.team]);
+      o.mesh.visible = display.crowd;
+      if (o.mesh.material.map === map) continue;
+      if (!o.mesh.material.map) o.mesh.material.needsUpdate = true;
+      o.mesh.material.map = map;
+    }
+  }
+
+  // ---------- 주심 (심판대 위, js/view/people.js) ----------
+  let referee = null;
+  function buildReferee() {
+    referee = new T.Mesh(new T.PlaneGeometry(1, 1), lit(new T.MeshBasicMaterial({ transparent: true, alphaTest: 0.08, ...BOTH })));
+    referee.layers.set(1);
+    referee.renderOrder = 5; // 선수보다 먼저
+    scene.add(referee);
+  }
+  function placeReferee() {
+    const pick = display.arena ? refPick() : null, R = REFEREE;
+    referee.visible = !!pick;
+    if (!pick) return;
+    const k = (R.HEIGHT * VZ) / R.TALL;
+    if (!referee.material.map) referee.material.needsUpdate = true;
+    referee.material.map = skin(pick.canvas);
+    referee.position.set(9 - refY(), R.STAND * VZ + (R.FOOT - R.H / 2) * k, -R.X + 0.15);
+    referee.scale.set(R.W * k * (pick.flip ? -1 : 1), R.H * k, 1);
+  }
+
   function buildStands() {
     stands = new T.Group();
     const add = (b, canvas, opt = {}) => stands.add(meshOf(b, { map: texture(canvas, { repeat: true }), ...opt }));
@@ -132,6 +201,7 @@ const hd2d = (() => {
         r(shadeDot(c, 1.3), x + 3, 1, 10, 2); r(shadeDot(c, 0.75), x + 2, 13, 12, 5); r(shadeDot(c, 0.75), x + 12, 3, 2, 11);
       }), cut);
       add(seat, seatRow(14, colors, (r, x, c) => { r('#1b2136', x + 1, 0, 14, 14); r(shadeDot(c, 1.12), x + 2, 1, 12, 12); r(shadeDot(c, 0.85), x + 2, 1, 12, 3); }), cut);
+      buildCrowd(rows, off0, h0, up, light, crowd.length ? 1 : 0);
       add(lip, seatRow(5, colors, (r, x, c) => r(c, x + 1, 0, 14, 5)), cut);
     };
     tier(8, 2.5, 1.0, 0.45, 0.95, ['#2d5fae', '#4b86d0']);
@@ -408,7 +478,7 @@ const hd2d = (() => {
     stands.traverse((o) => {
       if (!o.material || o === boards || o.name === 'shadow') return;
       const base = o.material.color.clone();
-      tinted.push([o.material, base, base.clone().multiply(new T.Color(o.userData.prop ? '#dfe3f2' : '#8d96bd'))]);
+      tinted.push([o.material, base, base.clone().multiply(new T.Color(o.userData.prop ? '#dfe3f2' : o.userData.crowd ? '#b9bfdc' : '#8d96bd'))]);
     });
     scene.add(lights);
   }
@@ -546,6 +616,7 @@ const hd2d = (() => {
     buildFloor();
     buildStands();
     buildNet();
+    buildReferee();
     buildBall();
     buildStreak();
     buildLights();
@@ -739,6 +810,8 @@ const hd2d = (() => {
     zooming = Math.abs(tilt.F - zoomWas) > 0.01; zoomWas = tilt.F;
     const view = aim();
     stands.visible = display.arena;
+    placeCrowd();
+    placeReferee();
     const teams = game.teams.our + '|' + game.teams.opp + '|' + flipped;
     if (teams !== boardKey) { // 경기하는 팀이 바뀌거나 코트를 뒤집으면 광고판을 새로
       boardKey = teams;

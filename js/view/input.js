@@ -121,6 +121,9 @@ tvZoomEl.addEventListener('change', () => { display.tvZoom = tvZoomEl.checked; s
 const arenaEl = document.getElementById('arenaOn');
 arenaEl.checked = display.arena;
 arenaEl.addEventListener('change', () => { display.arena = arenaEl.checked; save('vb_arena_v1', display.arena); arenaEl.blur(); });
+const crowdEl = document.getElementById('crowdOn');
+crowdEl.checked = display.crowd;
+crowdEl.addEventListener('change', () => { display.crowd = crowdEl.checked; save('vb_crowd_v1', display.crowd); crowdEl.blur(); });
 const lightEl = document.getElementById('lightOn');
 lightEl.checked = display.light;
 lightEl.addEventListener('change', () => { display.light = lightEl.checked; save('vb_light_v1', display.light); lightEl.blur(); });

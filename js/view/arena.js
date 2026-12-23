@@ -3,7 +3,7 @@
 //  - 그림 파일 없이 코드로 도트를 찍어요. 그래서 중계 카메라가 돌거나 줌인해도 경기장이 똑같이 따라 움직여요.
 //  - 순서: 작은 캔버스(화면 픽셀 ART_PX 개 = 도트 1칸)에 바닥 → 광고판 → 관중석을 찍고, 화면에 크게 늘려 붙여요.
 //  - 바닥에는 광고를 넣지 않아요 (12/22 사용자: 정신없음). 광고판은 지금 경기하는 두 팀 색이고, 글자는 BOARD_TEXT 하나만, 한 판씩 건너뛰며 써요 (12/22 사용자).
-//  - 사람(심판 · 감독 · 관중 · 카메라맨)은 아직 없어요. 나중에 선수처럼 그림을 만들어 arenaProps 에 넣으면 돼요.
+//  - 주심과 관중 그림은 js/view/people.js. 감독 · 카메라맨은 아직 없어요 (그림을 만들면 arenaProps 에 넣으면 돼요).
 //  - 경기장은 카메라에 붙어 있어요: 코트를 뒤집어 봐도(🔄) 먼 쪽에 늘 관중석이 보여요.
 //  - 3D 시점은 js/view/view3d.js 가 따로 그려요 (이 파일은 안 써요)
 // =====================================================================
@@ -232,9 +232,9 @@ function buildArena() {
   // off = 광고판에서 몇 m 뒤, h = 꼭대기 높이 (m). 가까운 것부터
   rows.push({ off: 0, h: 0.97, tex: null, board: true });
   rows.push({ off: 1.8, h: 1.25, tex: frontWallTex() });
-  for (let i = 0; i < 8; i++) rows.push({ off: 2.5 + i * 0.85, h: 1.45 + i * 0.45, tex: seatTex(i, 0.9 - i * 0.03, ['#2d5fae', '#4b86d0']) });
+  for (let i = 0; i < 8; i++) rows.push({ off: 2.5 + i * 0.85, h: 1.45 + i * 0.45, tex: seatTex(i, 0.9 - i * 0.03, ['#2d5fae', '#4b86d0']), tier: 0, kind: i % CROWD.KINDS });
   rows.push({ off: 9.8, h: 7.0, tex: ribbonTex() });
-  for (let i = 0; i < 7; i++) rows.push({ off: 10.6 + i * 0.85, h: 7.3 + i * 0.55, tex: seatTex(i + 20, 0.6 - i * 0.03, ['#2f6d64', '#3d8a7c']) });
+  for (let i = 0; i < 7; i++) rows.push({ off: 10.6 + i * 0.85, h: 7.3 + i * 0.55, tex: seatTex(i + 20, 0.6 - i * 0.03, ['#2f6d64', '#3d8a7c']), tier: 1, kind: i % CROWD.KINDS });
   rows.push({ off: 17.5, h: 19, tex: backWallTex() });
   arenaArt = { rows, floor: floorTex(), props: propArt() };
 }
@@ -297,7 +297,7 @@ function arenaProps() {
   const list = [];
   const side = tiltOn() && CAMS[display.cam].side;
   const top = !tiltOn();
-  list.push({ art: 'refStand', x: 10.75, y: 9 });
+  list.push({ art: 'refStand', x: refX(), y: refY() }); // 주심은 그 위에 (js/view/people.js)
   if (top) return list;
   for (const y of side ? [-6, 24] : [-2.9]) list.push({ art: 'camera', x: 12.4, y, flip: y > 9 });
   // 가까운 쪽: 양 팀 벤치와 기록석
@@ -310,7 +310,7 @@ function arenaProps() {
 // 도트 1칸이 화면에서 몇 px 인지: 화면이 넓을수록 크게 (폰 약 1.3px, PC 약 2px)
 let ART_PX = 2;
 const arenaCanvas = document.createElement('canvas');
-let arenaKey = '', arenaBuf = null, boardKey = '';
+let arenaKey = '', arenaBuf = null, boardKey = '', crowdNow = null;
 
 // 경기장 좌표 → 화면 (코트를 뒤집어 봐도 경기장은 그대로라서, 뒤집기를 한 번 더 해서 없애요)
 //  중계 시점: 경기장 x 는 카메라 쪽이 0 이에요 (벤치·기록석이 가까운 쪽, 심판대가 먼 쪽). 코트는 x=9 쪽이 카메라에 가까우니 x 를 바꿔서 넣어요
@@ -332,7 +332,10 @@ function drawArena(W, H) {
   ART_PX = Math.max(1, Math.round((dpr * Math.max(W, 560)) / 660)) / dpr;
   const bw = Math.ceil(W / ART_PX), bh = Math.ceil(H / ART_PX);
   const C = CAMS[display.cam];
-  const key = [display.cam, bw, bh, dpr, scale, tilt.F, tilt.ox, tilt.oy, C.DIST, C.HEIGHT, C.yaw].join();
+  // 관중: 환호하는 동안만 그림이 바뀌어요 (평소에는 지난번 그림을 그대로 써서 가벼워요)
+  const pose = crowdPose();
+  crowdNow = display.crowd ? { pose, color: crowdTeams() } : null;
+  const key = [display.crowd && pose.our + '' + pose.opp, display.cam, bw, bh, dpr, scale, tilt.F, tilt.ox, tilt.oy, C.DIST, C.HEIGHT, C.yaw].join();
   if (key !== arenaKey) {
     arenaKey = key;
     if (arenaCanvas.width !== bw || arenaCanvas.height !== bh || !arenaBuf) {
@@ -343,6 +346,7 @@ function drawArena(W, H) {
     paintArena(arenaBuf.px, bw, bh, C);
     arenaCanvas.getContext('2d').putImageData(arenaBuf.image, 0, 0);
   }
+  if (crowdNow) crowdWarm(crowdNow.color);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(arenaCanvas, 0, 0, bw * ART_PX, bh * ART_PX);
   ctx.imageSmoothingEnabled = true;
@@ -390,6 +394,15 @@ function paintFloorRow(px, o, n, x, y, sx, sy, wx, wy, q, tw, th, data) {
   }
 }
 
+// 관중 세로줄 하나: y0(그림 꼭대기) ~ y1(의자 앉는 곳), clip 위쪽만. 빈 칸(0)은 뒤가 보이게 건너뛰어요
+function paintCrowdColumn(px, bw, i, y0, y1, clip, tx, tw, th, data) {
+  const step = th / (y1 - y0);
+  for (let y = Math.max(0, Math.ceil(y0 - 0.5)), e = Math.min(clip, Math.round(y1)); y < e; y++) {
+    const ty = ((y + 0.5 - y0) * step) | 0, v = data[(ty < th ? ty : th - 1) * tw + tx];
+    if (v !== 0) px[y * bw + i] = v;
+  }
+}
+
 function paintArena(px, bw, bh, C) {
   const u = ART_PX, ortho = !tiltOn(), VZ = C.VZ;
   const phi = ortho ? 0 : camPitch(C), c = Math.cos(phi), s = Math.sin(phi);
@@ -424,10 +437,16 @@ function paintArena(px, bw, bh, C) {
 
   // 2) 광고판과 관중석: 세로줄마다 가까운 벽부터 위로 쌓아요. 이미 칠한 곳보다 위쪽만 칠하니 겹쳐 그리지 않아요
   const GAP = packHex('#27384f'), DARK = packHex('#10162a');
+  // 관중은 벽을 다 쌓은 다음, 먼 줄부터 덧그려요. 그래서 줄마다 자리를 적어 둬요: 바닥 높이, 1m 크기(높이 · 가로), 벽을 따라 잰 거리, 앞줄에 가려지는 곳
+  const N = rows.length, cBase = new Float64Array(N), cUp = new Float64Array(N), cK = new Float64Array(N), cPos = new Float64Array(N), cClip = new Int32Array(N), cLeft = new Uint8Array(N);
+  const half = C.side ? (ring.y1 - ring.y0) / 2 : 0; // 먼 쪽 벽의 가운데
+  // 줄마다 [상대 팀 팬, 우리 팀 팬] 그림
+  const fans = rows.map((w) => crowdNow && w.tier != null && ['opp', 'our'].map((t) => crowdTex(crowdNow.color[t], w.tier, w.kind, crowdNow.pose[t])));
   const ray = {}, rMin = ortho ? 0 : 0.5 - (C.HEIGHT * s) / c; // 카메라 바로 앞(이보다 뒤는 화면에 안 보여요)
   for (let i = 0; i < bw; i++) {
     arenaRay((i + 0.5) * u, C, ray);
     let topY = bh; // 여기까지(아래에서 위로) 칠했어요
+    let last = -1; // 이 세로줄에 보이는 가장 먼 줄
     for (let n = 0; n < rows.length && topY > 0; n++) {
       const w = rows[n];
       // 이 세로줄이 벽 네모를 뚫고 나가는 곳
@@ -448,6 +467,12 @@ function paintArena(px, bw, bh, C) {
         : along ? (left ? ring.y0 - wy : wy - ring.y0) : wx - (ortho ? 0 : ring.x0);
       const shift = w.board ? boardShift : 990;
       const tx = Math.floor((pos + shift) * T.ppm) % T.w;
+      last = n;
+      if (w.tier != null) {
+        const seat = (Math.floor(pos * 2) + 0.5) / 2; // 앉은 자리 가운데 (한 사람이 반으로 나뉘지 않게)
+        cBase[n] = base; cUp[n] = kv; cK[n] = k; cPos[n] = pos + shift; cClip[n] = topY;
+        cLeft[n] = (C.side ? (along ? seat < half : left) : ortho ? seat < 4.5 : along ? left : seat < 4.5 - ring.x0) ? 1 : 0;
+      }
       const from = Math.min(topY, bh) - 1;
       // 벽 앞 바닥 (광고판 뒤 통로)
       if (n > 0) for (let y = Math.min(from, bh - 1); y >= Math.max(0, y1); y--) px[y * bw + i] = GAP;
@@ -472,6 +497,12 @@ function paintArena(px, bw, bh, C) {
       if (y0 < topY) topY = Math.max(0, y0);
     }
     for (let y = topY - 1; y >= 0; y--) px[y * bw + i] = DARK;
+    if (crowdNow) for (let n = last; n > 0; n--) {
+      const w = rows[n];
+      if (w.tier == null) continue;
+      const T = texLevel(fans[n][cLeft[n]], cK[n]), y1 = cBase[n] - (w.h - 0.5) * cUp[n]; // 의자 앉는 곳 = 등받이 꼭대기에서 0.5m 아래
+      paintCrowdColumn(px, bw, i, y1 - (CROWD.H / WALL_PPM) * cUp[n], y1, cClip[n], Math.floor(cPos[n] * T.ppm) % T.w, T.w, T.h, T.data);
+    }
   }
 }
 

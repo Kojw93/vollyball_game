@@ -59,6 +59,7 @@ const display = {
   bloom: load('vb_bloom_v1', true), // 입체 도트 시점의 빛 번짐
   slowmo: load('vb_slowmo_v1', true), // 입체 도트 시점의 퍼펙트 스파이크 슬로모션·확대 (js/view/drama.js)
   streak: load('vb_streak_v1', true), // 입체 도트 시점의 공 빛줄기
+  crowd: load('vb_crowd_v1', true), // 관중 (js/view/people.js)
   arena: load('vb_arena_v1', true), // 도트 경기장 배경 (js/view/arena.js). 끄면 단색 코트
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
 };
@@ -434,7 +435,7 @@ function draw() {
     if (arenaOn()) for (const o of arenaProps()) order.push({ prop: o, Y: arenaP(o.x, o.y, 0).Y }); // 심판대 · 벤치 · 카메라
     order.sort((a, b) => a.Y - b.Y);
     for (const o of order) {
-      if (o.prop) drawProp(o.prop);
+      if (o.prop) { drawProp(o.prop); if (o.prop.art === 'refStand') drawReferee(); } // 주심은 심판대 위에 (js/view/people.js)
       else if (o.net) drawNet(o.net === true ? null : o.net);
       else { drawSpritePlayer(o.e); drawName(o.e.pos, o.e.p); } // 이름은 그 선수 바로 다음에: 앞(아래)에 선 선수가 뒤 선수 이름을 덮어요
     }

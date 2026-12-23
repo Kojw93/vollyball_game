@@ -1,0 +1,208 @@
+// =====================================================================
+//  경기장 사람들 파일 (주심 · 관중) — 그림만, 게임 상태는 읽기만 해요
+//  - 주심: 심판대 위에 서서 공을 보고, 휘슬을 불고, 실제 배구 순서대로 신호를 해요 (국제배구연맹 규칙).
+//      서브 전: 휘슬 → 서브 허락 / 랠리 끝: 휘슬 → 서브권을 얻은 팀 쪽으로 팔 → 이유(인 · 아웃 · 터치아웃) / 세트 끝: 가슴 앞에서 팔 엇갈리기
+//      판정은 아직 늘 정확해요. 오심이나 성격은 나중에 정해서 js/core 에 넣어요.
+//  - 관중: 관중석 의자에 앉아 있다가, 응원하는 팀이 득점하면 일어나서 환호해요. 화면 왼쪽은 우리 팀 팬, 오른쪽은 상대 팀 팬.
+//      얼마나 찼는지는 CROWD.FILL. 나중에 관중 수가 정해지면 여기만 바꾸면 돼요.
+//  - 2D 시점은 js/view/arena.js 가, 입체 도트 시점은 js/view/hd2d.js 가 이 그림을 가져다 써요. 3D 시점에는 없어요.
+// =====================================================================
+
+// ---------- 랠리가 끝난 순간 ----------
+// 점수가 난 랠리: { team 득점한 팀, why 이유, s 끝난 뒤 몇 초 }, 아직이면 null
+function rallyOver() {
+  const shot = game.shot;
+  if (!shot) return null;
+  if (inRally()) {
+    const tl = shot.tl;
+    if (!tl.win || !tl.win.team) return null;
+    const s = RALLY_RULES.END_SHOW + (game.phase === 'rally' ? rallyT() - tl.end : now() - game.phaseStart);
+    return s < 0 ? null : { team: tl.win.team, why: tl.win.reason, s };
+  }
+  if (game.phase !== 'result') return null;
+  return { team: rallyWinner(shot), why: shot.outcome === 'out' ? '아웃' : '', s: now() - game.phaseStart };
+}
+
+// ---------- 주심 ----------
+//  img/referee/referee.png: 그림 17칸이 옆으로 나란히. f = 정면, q = 비스듬히 오른쪽을 봄 (왼쪽은 뒤집기)
+//  만드는 법: 프로젝트 파일 referee/make.py (머리는 만들어 둔 숏컷 머리, 몸은 코드로 찍음)
+const REFEREE = {
+  SRC: 'img/referee/referee.png', W: 124, H: 128, FOOT: 126, TALL: 115, // 한 칸 크기, 발바닥 줄, 키 (칸)
+  FRAMES: ['f_idle', 'f_whistle', 'f_point', 'f_swing', 'f_in', 'f_out', 'f_touch', 'f_cross',
+    'q_idle', 'q_whistle', 'q_pointUp', 'q_pointDown', 'q_swing', 'q_in', 'q_out', 'q_touch', 'q_cross'],
+  X: 10.75, Y: 9, ASIDE: 0.55, STAND: 1.1, HEIGHT: 1.75, // 서 있는 자리 (경기장 좌표 m), 옆에서 보는 시점에서 네트 기둥에 안 가리게 옆으로 비킨 길이, 발판 높이, 키
+  WHISTLE: 0.4, POINT: 1.5, REASON: 3, CROSS: [2, 4], // 랠리가 끝난 뒤 각 동작이 끝나는 때 (초). CROSS = 세트가 끝났을 때 팔을 엇갈리는 동안
+  ALLOW: [0.45, 0.75, 1.3], // 서브 전: 휘슬 · 팔 뻗기 · 팔 접기가 끝나는 때 (초)
+};
+const refFrames = new Map();
+// 그림 한 칸 (아직 불러오는 중이면 null)
+function refFrame(name) {
+  let c = refFrames.get(name);
+  if (c) return c;
+  const im = artImage(REFEREE.SRC);
+  if (!im) return null;
+  const { W, H } = REFEREE;
+  c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  c.getContext('2d').drawImage(im, REFEREE.FRAMES.indexOf(name) * W, 0, W, H, 0, 0, W, H);
+  refFrames.set(name, c);
+  return c;
+}
+artImage(REFEREE.SRC); // 미리 불러오기
+
+const refX = () => (tiltOn() ? REFEREE.X : 10.6); // 탑뷰는 화면 오른쪽 끝에 잘리지 않게 조금 안쪽
+const refY = () => REFEREE.Y + (CAMS[display.cam].side ? REFEREE.ASIDE : 0);
+// 지금 주심이 하는 신호: { act, team } (team = 팔로 가리킬 팀)
+function refSignal() {
+  const R = REFEREE, over = rallyOver();
+  if (over) {
+    if (over.s < R.WHISTLE) return { act: 'whistle' };
+    if (over.s < R.POINT) return { act: 'point', team: over.team };
+    if (match.over && over.s >= R.CROSS[0]) return { act: over.s < R.CROSS[1] ? 'cross' : 'idle' };
+    if (over.s < R.REASON) {
+      if (/네트 터치/.test(over.why)) return { act: 'point', team: over.team };
+      return { act: /터치아웃/.test(over.why) ? 'touch' : /아웃/.test(over.why) ? 'out' : 'in', team: over.team };
+    }
+    return { act: 'idle' };
+  }
+  // 서브 허락: 서버 쪽으로 팔을 뻗었다가 가슴 앞으로
+  const serve = game.phase === 'announce' || game.phase === 'toss' && !isCoach() ? 'our' : game.phase === 'oppServe' && !game.oppWait ? 'opp' : null;
+  if (serve) {
+    const t = now() - game.phaseStart, [a, b, c] = R.ALLOW;
+    if (t < a) return { act: 'whistle' };
+    if (t < b) return { act: 'point', team: serve };
+    if (t < c) return { act: 'swing', team: serve };
+  }
+  return { act: 'idle' };
+}
+// 지금 그릴 그림: { canvas, flip 좌우 뒤집기 }, 아직 못 불러왔으면 null
+function refPick() {
+  const { act, team } = refSignal();
+  const mid = P(4.5, 9), side = CAMS[display.cam].side;
+  const at = team ? P(4.5, team === 'our' ? 13.5 : 4.5) : mid;
+  let name, flip = false;
+  if (side) { // 카메라를 마주 보고 서 있어요: 팀은 화면 왼쪽 · 오른쪽
+    name = 'f_' + act;
+    if (team) flip = at.X < mid.X;
+    else if (act === 'idle') { // 공이 멀리 있으면 그쪽을 봐요
+      const list = ballView().balls, b = list[list.length - 1], d = b ? P(b.x, b.y).X - mid.X : 0;
+      if (Math.abs(d) > 3 * mid.k) { name = 'q_idle'; flip = d < 0; }
+    }
+  } else { // 화면 오른쪽에서 코트(왼쪽)를 봐요: 팀은 화면 위 · 아래
+    name = 'q_' + (act === 'point' ? (at.Y < mid.Y ? 'pointUp' : 'pointDown') : act);
+    flip = true;
+  }
+  const canvas = refFrame(name);
+  return canvas && { canvas, flip };
+}
+// 2D 시점: 심판대 바로 다음에 그려요 (js/view/draw.js)
+function drawReferee() {
+  const pick = refPick();
+  if (!pick) return;
+  const R = REFEREE, base = arenaP(refX(), refY(), 0), c = arenaP(refX(), refY(), R.STAND);
+  const k = (R.HEIGHT * vzAt(base)) / R.TALL;
+  ctx.save();
+  ctx.imageSmoothingEnabled = k < 1;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.translate(c.X, c.Y);
+  if (pick.flip) ctx.scale(-1, 1);
+  ctx.drawImage(pick.canvas, -R.W / 2 * k, -R.FOOT * k, R.W * k, R.H * k);
+  ctx.restore();
+}
+
+// ---------- 관중 ----------
+const CROWD = {
+  FILL: [0.88, 0.5], // 1층 · 2층이 찬 정도 (0~1). 임시값
+  FANS: 0.55,        // 응원하는 팀 색 옷을 입은 사람 비율
+  LIGHT: [0.7, 0.5], // 1층 · 2층 밝기. 선수가 더 눈에 띄게 어둑하게
+  CHEER: 2.6, CHEER_WIN: 7, // 득점 · 세트를 이겼을 때 환호하는 시간 (초)
+  BEAT: 0.2,         // 환호할 때 그림이 바뀌는 간격 (초)
+  H: 44,             // 그림 높이 (칸). 맨 아래 = 의자 앉는 곳
+  KINDS: 5,          // 줄마다 다른 사람들이 앉게 돌려 쓰는 그림 수
+  SKIN: ['#f9d3b4', '#f2c39e', '#e3ac84'],
+  HAIR: ['#1d1a24', '#2b2320', '#3b2a22', '#5a3d2a', '#1d1a24'],
+  WEAR: ['#e9ecf2', '#39404f', '#7b8496', '#b98a5e', '#5d7a62', '#a8505a', '#d9c49a', '#54688f'],
+};
+// 지금 관중 모습: { our, opp } = 0 앉음 · 1, 2 환호 (번갈아)
+function crowdPose() {
+  const out = { our: 0, opp: 0 }, over = rallyOver();
+  if (over && over.s < (match.over && game.phase === 'result' ? CROWD.CHEER_WIN : CROWD.CHEER)) out[over.team] = 1 + (Math.floor(over.s / CROWD.BEAT) % 2);
+  return out;
+}
+// 팬 옷 색 = 팀 상징색 (선수들이 흰 원정 옷을 입어도 팬은 팀 색)
+const crowdTeams = () => ({ our: teamInfo(game.teams.our).color.home, opp: teamInfo(game.teams.opp).color.home });
+
+// 의자 한 줄(18m)에 앉은 사람들. color = 팬 옷 색, kind = 몇 번째 그림, fill = 찬 정도, pose = 0~2, light = 밝기
+function crowdRow(color, kind, fill, pose, light) {
+  const W = SEAT_TILE * WALL_PPM, H = CROWD.H, SEAT = 16;
+  const empty = (x) => AISLES.some((a) => x + SEAT > a * WALL_PPM && x < (a + AISLE_W) * WALL_PPM); // 통로
+  return dotCanvas(W, H, (g, r0) => {
+    const r = (c, x, y, w, h) => r0(shadeDot(c, light), x, y, w, h);
+    const OUT = '#171a2b';
+    for (let x = 0; x < W; x += SEAT) {
+      const n = x / SEAT, rnd = (k) => dotNoise(Math.floor(dotNoise(n + 1, kind * 97 + 13) * 1e6), k * 31 + kind + 7);
+      if (empty(x) || rnd(0) > fill) continue;
+      const pick = (list, k) => list[Math.floor(rnd(k) * list.length)];
+      const fan = rnd(1) < CROWD.FANS, wear = fan ? color : pick(CROWD.WEAR, 2);
+      const skin = pick(CROWD.SKIN, 3), hair = pick(CROWD.HAIR, 4), long = rnd(5) < 0.45;
+      // 환호: 두 그림에서 서로 번갈아 뛰어요. 팬이 아니면 앉아서 박수
+      const up = pose && (fan || rnd(6) < 0.35), jump = up && (rnd(7) < 0.5) === (pose === 1);
+      const lift = up ? 7 + (jump ? 3 : 0) : Math.round(rnd(8) * 2);
+      const cx = x + 8, hip = H - 2 - lift, neck = hip - 10; // 엉덩이 줄, 목 줄
+      if (up) { r(OUT, cx - 5, hip, 10, lift + 2); r('#39425c', cx - 4, hip, 8, lift + 2); r(OUT, cx, hip + 2, 1, lift); } // 다리
+      else { r(OUT, cx - 6, hip - 2, 12, H - hip + 2); r('#39425c', cx - 5, hip - 1, 10, H - hip + 1); }
+      // 몸
+      r(OUT, cx - 6, neck, 12, 11);
+      r(wear, cx - 5, neck, 10, 10);
+      r(shadeDot(wear, 0.78), cx + 3, neck, 2, 10);
+      // 머리
+      const hy = neck - 9;
+      if (long) { r(OUT, cx - 6, hy + 2, 12, 9); r(hair, cx - 5, hy + 2, 10, 8); }
+      r(OUT, cx - 5, hy - 1, 10, 11);
+      r(skin, cx - 4, hy, 8, 9);
+      r(hair, cx - 4, hy, 8, 3); r(hair, cx - 4, hy + 3, 1, 2); r(hair, cx + 3, hy + 3, 1, 2);
+      r(OUT, cx - 2, hy + 5, 1, 2); r(OUT, cx + 1, hy + 5, 1, 2);
+      if (up) r('#b4434d', cx - 1, hy + 7, 2, 1);
+      // 팔
+      if (up) for (const s of [-1, 1]) {
+        const ax = s < 0 ? cx - 8 : cx + 5, top = hy - (jump ? 4 : 1);
+        r(OUT, ax, top - 1, 3, neck + 4 - top);
+        r(wear, ax + 1, neck - 1, 1, 4); r(skin, ax + 1, top, 1, neck - 1 - top);
+        if (fan && rnd(9) < 0.5) { r(OUT, ax, top - 7, 3, 7); r(shadeDot(color, 1.35), ax + 1, top - 6, 1, 6); } // 응원 막대
+      } else {
+        const clap = pose === 2 ? 1 : 0;
+        r(shadeDot(wear, 0.7), cx - 5, neck + 3, 1, 5); r(shadeDot(wear, 0.7), cx + 4, neck + 3, 1, 5);
+        r(skin, cx - 3 + clap, neck + 7 - (pose ? 3 : 0), 2, 2); r(skin, cx + 1 - clap, neck + 7 - (pose ? 3 : 0), 2, 2);
+      }
+    }
+  });
+}
+// 2D 시점용 그림 (멀리서 보는 작은 그림까지). 빈 곳은 0 이에요. 처음 쓸 때 만들어서 기억해요
+const crowdTexs = new Map();
+function crowdTex(color, tier, kind, pose) {
+  const key = [color, tier, kind, pose].join();
+  let t = crowdTexs.get(key);
+  if (t) return t;
+  if (crowdTexs.size > 80) crowdTexs.clear(); // 팀을 여러 번 바꿨을 때
+  const c = crowdRow(color, kind + tier * CROWD.KINDS, CROWD.FILL[tier], pose, CROWD.LIGHT[tier]);
+  t = [{ data: canvasPixels(c), w: c.width, h: c.height, ppm: WALL_PPM }];
+  while (t.length < 4) { // 절반씩 줄이기: 네 칸 중 두 칸 넘게 차 있으면 칠해요
+    const a = t[t.length - 1], w = a.w >> 1, h = a.h >> 1, out = new Int32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * a.w + x) * 2, on = [a.data[i], a.data[i + 1], a.data[i + a.w], a.data[i + a.w + 1]].filter((v) => v);
+      if (on.length >= 2) out[y * w + x] = mix32(mix32(on[0], on[1], 128), on.length > 2 ? mix32(on[2], on[3] || on[2], 128) : mix32(on[0], on[1], 128), 128);
+    }
+    t.push({ data: out, w, h, ppm: a.ppm / 2 });
+  }
+  crowdTexs.set(key, t);
+  return t;
+}
+// 환호하는 그림을 한 화면에 한 장씩 미리 만들어 둬요 (득점하는 순간에 한꺼번에 만들면 화면이 끊겨요)
+let crowdWarmed = '', crowdWarmAt = 0;
+function crowdWarm(color) {
+  const key = color.our + color.opp, K = CROWD.KINDS;
+  if (key !== crowdWarmed) { crowdWarmed = key; crowdWarmAt = 0; }
+  if (crowdWarmAt >= 2 * 2 * 2 * K) return;
+  const n = crowdWarmAt++;
+  crowdTex(n % 2 ? color.opp : color.our, (n >> 1) % 2, (n >> 3) % K, 1 + ((n >> 2) % 2));
+}
