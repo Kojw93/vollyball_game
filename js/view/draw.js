@@ -51,7 +51,6 @@ const display = {
   //  다른 시점은 우리 팀이 늘 아래에 있도록 처음엔 꺼져 있어요
   tvFlip: load('vb_tvflip_v1', true),
   flip: load('vb_flip_v1', false),
-  turn: load('vb_turn_v1', false), // 코트 뒤집어 보기 (🔄 버튼, 키보드 F): 언제든 반대쪽에서 봐요
   tvZoom: load('vb_tvzoom_v1', true), // 중계 시점에서 실제 중계처럼 줌인 (js/view/tvcam.js)
   shadow: 'gym', // 그림자 방식: 'gym' 실제 체육관처럼 여러 방향으로 옅게 (12/23 사용자가 비교 사진을 보고 고름) | 'one' 한 방향으로 또렷하게
   light: load('vb_light_v1', true), // 입체 도트 시점의 조명과 그림자 (js/view/hd2d.js)
@@ -121,16 +120,7 @@ function swapViewChanged() { if (game.phase === 'swap' && !swapOn()) endSwap(); 
 // 지금 코트가 바뀌어 있는지 (우리 팀이 위쪽, 중계 시점은 오른쪽). 언제 바꾸는지는 js/core/match.js courtSwapped
 //  계산(js/core)은 늘 우리 팀이 아래인 좌표 그대로이고, 화면에 그릴 때만 180° 돌려요
 let flipped = false;
-function courtFlipped() {
-  const f = swapOn() && courtSwapped();
-  return display.turn ? !f : f; // 🔄 코트 뒤집어 보기를 켜면 한 번 더 뒤집어요
-}
-// 🔄 코트 뒤집어 보기 켜기/끄기
-function toggleTurn() {
-  display.turn = !display.turn;
-  save('vb_turn_v1', display.turn);
-  resize();
-}
+const courtFlipped = () => swapOn() && courtSwapped();
 
 const canvas = document.getElementById('court');
 let ctx = canvas.getContext('2d');

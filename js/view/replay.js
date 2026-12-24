@@ -85,7 +85,7 @@ function replayText() {
     '🎬 배구 게임 랠리 리플레이',
     `${m.setNo}세트 · ${N.our}(우리) ${m.score.our} : ${m.score.opp} ${N.opp}(상대) · ${N[m.serving]} 서브`,
     `결과: ${win ? N[win] + ' 득점 · ' : ''}${why}`,
-    `멈춘 순간: ${r.t.toFixed(2)}초 (전체 ${r.end.toFixed(2)}초) · 시점: ${CAMS[display.cam].label}${flipped ? ' (코트 뒤집힘)' : ''}`,
+    `멈춘 순간: ${r.t.toFixed(2)}초 (전체 ${r.end.toFixed(2)}초) · 시점: ${CAMS[display.cam].label}${flipped ? ' (코트 체인지로 우리 팀이 반대쪽)' : ''}`,
     '',
     '[멈춘 순간 위치] 단위 m. x 0~9 = 옆줄 사이, y 0 = 상대 끝줄, 9 = 네트, 18 = 우리 끝줄',
     ball ? `공: x ${n1(ball.x)}, y ${n1(ball.y)}, 높이 ${n1(ball.h)}` : '공: 없음',
