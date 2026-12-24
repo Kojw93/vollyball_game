@@ -166,12 +166,13 @@ const segEnd = (s) => s.t0 + s.dur * s.qEnd;
 //  d = 선수와 공 사이 거리(m). 다이빙 범위라도 LUNGE.MAX 안이면 눕지 않고 한 발 내디디며 팔을 뻗어요 (12/24 사용자: 가까운 공은 서서 살려야 자연스러움)
 const LUNGE = {
   MAX: 1.5,    // 이 거리까지는 몸을 던지지 않고 발을 내디뎌 받아요 (m)
+  SLOW: 2.0,   // 느린 공(팁·원터치·찬스볼 등)은 여유가 있어서 이 거리까지 (m)
   ARM: 0.8,    // 제자리에서 팔이 닿는 거리 (m)
-  STEP: 0.8,   // 내딛는 거리는 많아야 이만큼 (m)
+  STEP: 1.2,   // 내딛는 거리는 많아야 이만큼 (m)
   TIME: 0.3,   // 내딛는 데 걸리는 시간 (초)
 };
-function recvPoseOf(zone, dig = false, d = Infinity) {
-  if (zone === 'dive' && d <= LUNGE.MAX) return dig ? 'dig' : 'receive';
+function recvPoseOf(zone, dig = false, d = Infinity, slow = false) {
+  if (zone === 'dive' && d <= (slow ? LUNGE.SLOW : LUNGE.MAX)) return dig ? 'dig' : 'receive';
   return { dive: 'dive', over: 'over', overJump: 'overJump' }[zone] || (dig ? 'dig' : 'receive');
 }
 
@@ -295,10 +296,9 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     if (plan.miscomm && plan.miscomm.type === 'collide') (plan.miscomm.who || plan.involved).forEach((i) => { if (i !== plan.idx) pose(D, i, 'fall', tC); });
     if (plan.idx != null && !(plan.wfs && plan.wfs[plan.idx] && plan.wfs[plan.idx].fell)) {
       const at = pos(D, plan.idx, tC), side = cp.x - at.x;
-      // 블록하고 막 내려온 선수는 몸을 던질 틈이 없어요: 멀어도 발을 내디뎌 팔을 뻗어요
-      const d = recv[plan.idx].delay > 0 ? 0 : dist(at, cp);
+      const slow = b.kind !== 'serve' && b.kind !== 'spike';
       if (plan.touched || plan.actualIn) { // 못 받았어도 몸을 던져 봄
-        const kind = recvPoseOf(plan.touched ? plan.zone : 'dive', b.kind !== 'serve', d);
+        const kind = recvPoseOf(plan.touched ? plan.zone : 'dive', b.kind !== 'serve', dist(at, cp), slow);
         pose(D, plan.idx, kind, tC, { side, ...((plan.zone === 'dive' || !plan.touched) && kind !== 'dive' ? { lunge: { x: cp.x, y: cp.y } } : {}) });
       }
     }
