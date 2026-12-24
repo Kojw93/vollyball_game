@@ -10,6 +10,7 @@ function loop() {
   update();
   draw();
   updateHover(); // 선수 능력 카드 (js/view/hover.js)
+  updateReplay(); // 랠리 다시 보기 막대 (js/view/replay.js)
   requestAnimationFrame(loop);
 }
 

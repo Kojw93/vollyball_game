@@ -4,7 +4,7 @@
 //  - 순서: 작은 캔버스(화면 픽셀 ART_PX 개 = 도트 1칸)에 바닥 → 광고판 → 관중석을 찍고, 화면에 크게 늘려 붙여요.
 //  - 바닥에는 광고를 넣지 않아요 (12/22 사용자: 정신없음). 광고판은 지금 경기하는 두 팀 색이고, 글자는 BOARD_TEXT 하나만, 한 판씩 건너뛰며 써요 (12/22 사용자).
 //  - 주심과 관중 그림은 js/view/people.js. 감독 · 카메라맨은 아직 없어요 (그림을 만들면 arenaProps 에 넣으면 돼요).
-//  - 경기장은 카메라에 붙어 있어요: 코트를 뒤집어 봐도(🔄) 먼 쪽에 늘 관중석이 보여요.
+//  - 경기장은 카메라에 붙어 있어요: 코트를 바꿔도(코트 체인지) 먼 쪽에 늘 관중석이 보여요.
 //  - 3D 시점은 js/view/view3d.js 가 따로 그려요 (이 파일은 안 써요)
 // =====================================================================
 
@@ -276,13 +276,14 @@ function propArt() {
       }
     }),
     // 벤치 의자: 뒷모습 / 옆모습
-    chair: propSprite(16, 30, (r) => {
-      r('#2f5fb0', 1, 0, 14, 14); r('#5689da', 2, 0, 12, 2); r('#23468a', 1, 10, 14, 4);
-      r('#1f2536', 1, 14, 14, 4); r('#9aa3b5', 2, 18, 2, 12); r('#9aa3b5', 12, 18, 2, 12);
+    //  앉는 높이는 js/view/bench.js SEAT_H (3등신 다리에 맞춰 낮아요)
+    chair: propSprite(18, 20, (r) => {
+      r('#2f5fb0', 0, 0, 18, 9); r('#5689da', 1, 0, 16, 2); r('#23468a', 0, 7, 18, 2);
+      r('#1f2536', 0, 9, 18, 3); r('#9aa3b5', 1, 12, 2, 8); r('#9aa3b5', 15, 12, 2, 8);
     }),
-    chairSide: propSprite(18, 30, (r) => {
-      r('#2f5fb0', 1, 0, 4, 16); r('#5689da', 1, 0, 1, 16);
-      r('#23468a', 1, 14, 16, 4); r('#9aa3b5', 2, 18, 2, 12); r('#9aa3b5', 14, 18, 2, 12);
+    chairSide: propSprite(18, 20, (r) => {
+      r('#2f5fb0', 0, 0, 3, 10); r('#5689da', 0, 0, 1, 10);
+      r('#23468a', 0, 9, 17, 3); r('#9aa3b5', 1, 12, 2, 8); r('#9aa3b5', 14, 12, 2, 8);
     }),
     // 기록석 책상 한 칸 (1m), 위에 모니터
     table: propSprite(32, 38, (r) => {
@@ -301,8 +302,9 @@ function arenaProps() {
   if (top) return list;
   for (const y of side ? [-6, 24] : [-2.9]) list.push({ art: 'camera', x: 12.4, y, flip: y > 9 });
   // 가까운 쪽: 양 팀 벤치와 기록석
-  for (let k = 0; k < 7; k++) for (const y0 of [0.6, 13.2]) list.push({ art: side ? 'chair' : 'chairSide', x: -3.9, y: y0 + k * 0.7 });
-  for (let k = 0; k < 4; k++) list.push({ art: 'table', x: -4.1, y: 7.5 + k });
+  const x = benchSpot().chair; // 앉은 사람은 js/view/bench.js
+  for (let k = 0; k < 7; k++) for (const y of [BENCH.FIRST + k * BENCH.GAP, 18 - BENCH.FIRST - k * BENCH.GAP]) list.push({ art: side ? 'chair' : 'chairSide', x, y });
+  for (let k = 0; k < 4; k++) list.push({ art: 'table', x: x - 0.2, y: 7.5 + k });
   return list;
 }
 

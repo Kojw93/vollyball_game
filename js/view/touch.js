@@ -81,6 +81,8 @@ function serverHand(team, i, pose, hand) {
 const serveHit = (team, i, serve) => serverHand(team, i, { kind: 'serve', q: 0, serve }, serveHand(serve));
 // 서브 전에 보이는 공 (sv = js/core/scene.js servingNow)
 ballShow.serve = ({ team, i, serve, q, T }) => {
+  const w = subWalkOf(team, i); // 방금 교체로 들어오는 서버: 공을 들고 걸어와요 (js/view/bench.js)
+  if (w) { const { pos } = walkIn(w, team === 'our' ? SERVER_SPOT : OPP_SERVE_SPOT); return { x: pos.x, y: pos.y, h: 0.9 }; }
   if (!touchOn()) return null;
   const B = SERVE_BALL, under = UNDER_SERVES.includes(serve), hold = serverHand(team, i, { kind: 'serveHold', q: 0 }, 'recv');
   const from = under ? B.UNDER_UP : B.UP;

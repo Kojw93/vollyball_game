@@ -39,6 +39,8 @@ const ui = {
   squad() {},                       // 선수단 (교체·리베로·체력·작전타임)
   autoPlay() {},                    // 자동 진행 버튼·상태
   speed() {},                       // 일시정지 · 경기 속도 버튼
+  subWalk(team, slot, out, ri, libero) {}, // 교체·리베로 교대 직전: 나갈 선수(out)와 들어올 선수(ri)가 뛰어서 바뀌는 모습 준비 (js/view/bench.js)
+  subWalking() { return false; },   // 교체 선수가 아직 걸어가는 중인지 (서브는 다 바뀐 뒤에 넣어요)
   showSwap() { return false; },     // 코트 체인지 때 선수들이 걸어가는 모습을 보여줄지 (화면이 없으면 바로 바꿔요)
   squadNews(items) {},              // 코트 위 알림: CPU 가 한 교체·작전타임 [{ team, text }]
 };
@@ -169,6 +171,7 @@ function refreshProfile() {
 // ---------- 명령 (화면에서 버튼·터치가 들어오면 이 함수들을 불러요) ----------
 // ---------- 명령: 일시정지 / 경기 속도 ----------
 function setPaused(on) {
+  if (!on && replayAtEnd()) replaySeek(0); // 끝까지 본 리플레이는 처음부터 다시
   now(); // 멈추기 전까지 흐른 시간은 반영
   clock.paused = !!on;
   ui.speed();
@@ -189,6 +192,7 @@ function setSpeed(v) {
 
 // 코트를 눌렀을 때 (x, y = 코트 좌표, m)
 function tapCourt(x, y) {
+  if (replay.on) return; // 랠리 다시 보는 중
   if (clock.paused) return; // 일시정지 중에는 경기가 진행되지 않아요
   if (game.autoPlay) return; // 자동 진행 중에는 결정을 대신 해요
   if (game.phase === 'lineup') return; // 선발 고르는 중
@@ -215,6 +219,7 @@ function tapCourt(x, y) {
 }
 
 function onAction() {
+  if (replay.on) { togglePause(); return; } // 랠리 다시 보는 중: 스페이스바 = 멈추기 / 계속
   if (clock.paused) return; // 일시정지 중에는 경기가 진행되지 않아요
   if (game.autoPlay) return; // 자동 진행 중에는 결정을 대신 해요
   if (game.phase === 'lineup') { confirmLineup(); return; }
@@ -382,6 +387,7 @@ function hit() {
   castReset();
   castSay({ team: 'our', who: server().name, act: '서브', mood: CAST.TIMING_MOOD[timing],
     word: timing === 'miss' && !isCoach() ? CAST.TIMING[e > 0 ? 'early' : 'late'] : CAST.TIMING[timing] });
+  replayMark();
 }
 
 // 우리 서브가 떨어진 순간의 중계 멘트 (그다음부터는 랠리 타임라인의 멘트가 이어져요)
@@ -488,6 +494,7 @@ const inRally = () => !!(game.shot && game.shot.tl && (game.phase === 'rally' ||
 
 function finish() {
   const shot = game.shot;
+  replayKeep(); // 방금 끝난 랠리를 다시 볼 수 있게 (js/core/replay.js)
   game.phase = 'result';
   game.phaseStart = now();
   if (shot.oppServe) { endPoint(); return; }
@@ -882,7 +889,9 @@ function extend(a, b, len) {
 
 // ---------- 매 프레임 업데이트 ----------
 function update() {
+  if (replay.on) { replayTick(); return; } // 랠리 다시 보는 중: 진짜 경기는 멈춰 있어요 (js/core/replay.js)
   if (game.autoPlay) autoTick(); // 자동 진행: 우리 차례 결정을 대신 해요
+  if ((game.phase === 'toss' || (game.phase === 'oppServe' && !game.oppWait)) && ui.subWalking()) game.phaseStart = now(); // 교체 선수가 자리에 올 때까지 서버가 기다려요
   const t = now() - game.phaseStart;
   if (game.phase === 'oppServe') {
     if (game.oppWait) { // 우리 감독이 고르는 중 (js/core/match.js startOppServe)
