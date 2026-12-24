@@ -807,6 +807,8 @@ Object.assign(ui, {
   autoPlay: renderAutoPlay,
   speed: renderSpeed,
   squadNews: showSquadNews,
+  subWalk: startSubWalk,
+  subWalking: () => subWalks().length > 0,
   showSwap: () => swapOn(),
   league: () => { if (currentTab === 'league') renderLeague(); renderTeams(); if (typeof renderGate === 'function') renderGate(); },
   goLeague: () => showTab('league'),

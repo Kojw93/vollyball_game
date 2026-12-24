@@ -387,6 +387,10 @@ function draw() {
       facing: inRally() ? 'opp:' + i : swapping ? null : i, badge: posOf(match.rot.opp, i), tags });
   });
 
+  for (const e of people) { // 교체로 들어오는 선수: 구석에서 자기 자리까지 (js/view/bench.js)
+    const w = subWalkOf(e.team, e.i);
+    if (w) Object.assign(e, walkIn(w, e.pos));
+  }
   for (const e of people) { // 스파이크: 손이 공에 오게 선수를 살짝 뒤로 (js/view/touch.js)
     const step = touchStep(e.team, e.i);
     if (step) e.pos = { ...e.pos, x: e.pos.x + step.x, y: e.pos.y + step.y };
@@ -906,12 +910,12 @@ let spriteBoxes = []; // 이번 화면에서 선수 그림이 차지한 곳 (js/
 //  actorState: 지금 동작·보는 곳·점프 높이. sideX = 공이 코트 x 로 어느 쪽인지(+/-)
 function actorState(e) {
   const { pos, p } = e;
-  const pose = poseAt(e.team, e.i);
+  const pose = e.walkTo ? null : poseAt(e.team, e.i);
   const seed = ((e.i * 0.37) + (e.team === 'opp' ? 0.5 : 0)) % 1;
   const sideX = pose && pose.side ? Math.sign(pose.side) : (seed < 0.5 ? -1 : 1); // 모르면 선수마다 정해진 쪽
-  const look = lookOfPlayer(e, pos);
+  const look = e.walkTo || lookOfPlayer(e, pos);
   const fr = spriteFrame(pose, moveKind(velocityOf(e.team + ':' + e.i, pos), look, pos), now(), seed);
-  return { pose, look, fr, sideX, lift: poseLift(pose, p) + fr.hop, kit: kitOf(e.team, p), touch: touchFace(e.team, e.i) }; // touch = 공에 닿는 중이면 고정할 방향 (js/view/touch.js)
+  return { pose, look, fr, sideX, lift: poseLift(pose, p) + fr.hop, kit: kitOf(e.team, p), touch: e.walkTo ? null : touchFace(e.team, e.i) }; // touch = 공에 닿는 중이면 고정할 방향 (js/view/touch.js)
 }
 // 얼굴을 화면 어느 쪽으로 돌릴지 (+1 오른쪽, -1 왼쪽): 보는 곳(랠리 중엔 공)이 화면에서 왼쪽/오른쪽 어디인지.
 //  거의 정면(바로 앞·뒤)이면 지난번 쪽을 그대로 써요 (좌우로 깜빡이지 않게). 처음엔 코트 가운데 쪽을 봐요

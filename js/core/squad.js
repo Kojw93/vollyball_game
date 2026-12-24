@@ -153,6 +153,7 @@ function substitute(team, slot, ri, why = '') {
   if (rec) rec.closed = true;
   else { sq.slots[slot] = { starter: outI, sub: ri, closed: false }; sq.entered.push(ri); }
   sq.count++;
+  ui.subWalk(team, slot, outI, ri);
   match.lineup[team][slot] = ri;
   slotChanged(team, slot);
   news(team, `🔁 교체 ${sq.count}/${SQUAD_RULES.SUBS_PER_SET}: ${r[outI].num}번 ${r[outI].name} → ${r[ri].num}번 ${r[ri].name}${why ? ' (' + why + ')' : ''}`);

@@ -180,6 +180,7 @@ const hd2d = (() => {
     referee.scale.set(R.W * k * (pick.flip ? -1 : 1), R.H * k, 1);
   }
 
+  const props = []; // 세워 둔 소품: { geo, list } (straightProps 가 똑바로 세워요)
   function buildStands() {
     stands = new T.Group();
     const add = (b, canvas, opt = {}) => stands.add(meshOf(b, { map: texture(canvas, { repeat: true }), ...opt }));
@@ -241,9 +242,25 @@ const hd2d = (() => {
       const m = meshOf(g, { map: texture(art[name]), alphaTest: 0.5 }), at = arenaProps().filter((o) => o.art === name);
       const mid = (k) => at.reduce((n, o) => n + o[k], 0) / at.length;
       m.userData.prop = true;
+      if (name !== 'refStand') props.push({ geo: m.geometry, list: at, base: m.geometry.attributes.position.array.slice() }); // 심판대는 주심과 맞춰야 해서 그대로
       stands.add(m, castShadow(m, 0.28, 9 - mid('y'), -mid('x')));
     }
     scene.add(stands);
+  }
+  // 소품도 사람처럼 똑바로: 네모마다 위쪽 두 꼭짓점을 옆으로 밀어요. 카메라가 움직였을 때만 다시 계산해요
+  let propsKey = '';
+  function straightProps() {
+    const key = [tilt.F, tilt.ox, tilt.oy, camera.position.x, flipped].join();
+    if (key === propsKey) return;
+    propsKey = key;
+    for (const { geo, list, base } of props) {
+      const pos = geo.attributes.position;
+      list.forEach((o, i) => {
+        const lean = leanOf(arenaP(o.x, o.y, 0), arenaP(o.x, o.y, 1));
+        for (const k of [i * 4 + 2, i * 4 + 3]) pos.setX(k, base[k * 3] - lean * base[k * 3 + 1]);
+      });
+      pos.needsUpdate = true;
+    }
   }
 
   // ---------- 바닥 ----------
@@ -344,11 +361,20 @@ const hd2d = (() => {
     streak.layers.set(1);
     scene.add(streak);
   }
-  // 공이 보일 자리 (v 에 담아요). 선수를 화면 끝에서도 똑바로 세우니까(placeActor), 공도 같은 만큼 세워야 손에 맞아요
+  // 화면 끝에 선 것은 원근 때문에 바깥으로 기울어 보여요. 그만큼 되돌려 똑바로 세우는 값:
+  //  높이 1m 마다 옆으로 몇 m 밀지. base = 발밑, top = 같은 자리 높이 1m (둘 다 화면 좌표)
+  const leanOf = (base, top) => (top.X - base.X) / (base.k * VZ);
+  // 그림을 세워요. 통째로 돌리면 그림이 삐뚤어 보여서, 가로줄은 그대로 두고 위로 갈수록 옆으로 밀어요
+  const tilt4 = new T.Matrix4();
+  function stand(root, x, y, z, view, lean) {
+    root.matrix.makeRotationY(-view.yaw).multiply(tilt4.set(view.c, -lean, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)); // c: 내려다보면 키가 조금 눌려 보이는 만큼 너비도 맞춰요
+    root.matrix.setPosition(x, y, z);
+    root.matrixWorldNeedsUpdate = true;
+  }
+  // 공이 보일 자리 (v 에 담아요). 선수를 화면 끝에서도 똑바로 세우니까(placeActor), 공도 같은 만큼 옮겨야 손에 맞아요
   function ballSpot(v, o) {
-    const base = P(o.x, o.y), top = P(o.x, o.y, 1), lean = Math.atan2(top.X - base.X, base.Y - top.Y);
     const h = Math.max(0.17, o.h * VZ);
-    return v.set(9 - (flipped ? 18 - o.y : o.y) - Math.sin(lean) * h, Math.cos(lean) * h, (flipped ? 9 - o.x : o.x) - 9);
+    return v.set(9 - (flipped ? 18 - o.y : o.y) - leanOf(P(o.x, o.y), P(o.x, o.y, 1)) * h, h, (flipped ? 9 - o.x : o.x) - 9);
   }
   const at3 = new T.Vector3(), way = new T.Vector3(), side3 = new T.Vector3();
   function placeStreak(D) { // D = 공 지름
@@ -740,6 +766,7 @@ const hd2d = (() => {
       return m;
     });
     a.under = blobMesh();
+    a.root.matrixAutoUpdate = false; // stand() 이 직접 정해요
 
     a.body.layers.set(1); a.name.layers.set(1);
     a.root.add(a.tip); a.tip.add(a.body);
@@ -766,11 +793,9 @@ const hd2d = (() => {
     const pick = benchPick(o);
     if (!pick) return;
     const a = actor('staff' + n), { W, H } = REFEREE, k = pick.k * VZ, seat = o.how === 'seat';
-    const x = 9 - o.y, z = -o.x - (seat ? 0.06 : 0), base = arenaP(o.x, o.y, 0), top = arenaP(o.x, o.y, 1);
+    const x = 9 - o.y, z = -o.x - (seat ? 0.06 : 0);
     a.root.visible = true;
-    a.root.position.set(x, 0, z);
-    a.root.scale.x = view.c;
-    a.root.rotation.z = Math.atan2(top.X - base.X, base.Y - top.Y);
+    stand(a.root, x, 0, z, view, leanOf(arenaP(o.x, o.y, 0), arenaP(o.x, o.y, 1)));
     a.body.layers.set(seat ? 0 : 1);
     a.body.position.set(-(W / 2 - 2) * k, (pick.foot - H) * k, 0);
     a.body.scale.set(W * k, H * k, 1);
@@ -787,17 +812,12 @@ const hd2d = (() => {
     const x = flipped ? 9 - e.pos.x : e.pos.x, y = flipped ? 18 - e.pos.y : e.pos.y;
     a.root.visible = a.under.visible = true;
     a.name.visible = !e.bench; // 후보 선수는 이름표가 없어요
-    a.root.position.set(9 - y, e.lift * VZ, x - 9);
-    a.root.rotation.y = -view.yaw;
-    a.root.scale.x = view.c; // 내려다보면 키가 조금 눌려 보이는 만큼 너비도 맞춰요 (그림 비율 그대로)
+    const lean = leanOf(base, P(e.pos.x, e.pos.y, 1)), up = e.lift * VZ;
+    stand(a.root, 9 - y - lean * up, up, x - 9, view, lean);
     // 눕기·통통 튀기는 sprites.js blitSprite 와 같은 방법 (여기는 위쪽이 +)
     const k = (heightM(e.p) * VZ) / s.H, rot = (fr.rot || 0) * (face < 0 ? 1 : -1);
     const pivot = rot ? s.H * 0.45 * k : 0;
     a.tip.position.y = pivot * (1 - Math.min(1, Math.abs(rot) / 1.5) * 0.75);
-    // 화면 끝에 선 선수가 바깥으로 기울어 보이지 않게, 원근 때문에 기우는 만큼 되돌려 똑바로 세워요
-    const top = P(e.pos.x, e.pos.y, 1);
-    a.root.rotation.order = 'YXZ';
-    a.root.rotation.z = Math.atan2(top.X - base.X, base.Y - top.Y);
     a.tip.rotation.z = rot;
     const sy = fr.sy || 1, kx = ((flipX ? -1 : 1) * k) / Math.sqrt(sy), ky = k * sy;
     const w = s.canvas.width, h = s.canvas.height;
@@ -831,6 +851,7 @@ const hd2d = (() => {
     zooming = Math.abs(tilt.F - zoomWas) > 0.01; zoomWas = tilt.F;
     const view = aim();
     stands.visible = display.arena;
+    straightProps();
     placeCrowd();
     placeReferee();
     const teams = game.teams.our + '|' + game.teams.opp + '|' + flipped;
