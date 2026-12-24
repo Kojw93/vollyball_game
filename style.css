@@ -520,6 +520,7 @@ body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50
 
 /* ---------- 결과 상자: 처음엔 누가 점수를 땄는지만, 누르면 세부 내용 ---------- */
 #resultBox { cursor: pointer; }
+#resultBox .rs-ref { color: #ffe9b8; font-weight: 700; }
 #resultBox .rs-more { display: none; }
 #resultBox.open .rs-more { display: block; }
 #resultBox .rs-toggle { margin: 2px 0 0; font-size: 11px; color: var(--muted); text-align: right; }

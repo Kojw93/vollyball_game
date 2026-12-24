@@ -59,7 +59,8 @@ function replayOpen(rec = replay.last) {
   replay.on = { rec, segs, end, cast: replayCast(rec, segs), said: -1, t: 0, live };
   Object.assign(game, rec.game, REPLAY_EMPTY, { shot: { ...rec.shot, hitAt: 0 } });
   // 리그·시나리오 경기가 끝났는지는 지금 것 그대로 (안 그러면 코트 대신 "다음 경기" 안내가 떠요)
-  replaySwapMatch({ ...rec.match, leagueDone: match.leagueDone, scenarioDone: match.scenarioDone });
+  //  알림(news)도 그대로: 바뀌면 주심이 지난 교체·작전타임 신호를 다시 해요 (js/view/people.js refBreakSignal)
+  replaySwapMatch({ ...rec.match, leagueDone: match.leagueDone, scenarioDone: match.scenarioDone, news: match.news });
   applyTeamNames(game.teams);
   overlapCache = null;
   Object.assign(clock, { t: 0, skip: 0, paused: false, speed: Math.min(1, clock.speed) }); // 빠르게 보던 중이어도 보통 속도로 시작

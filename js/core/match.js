@@ -58,6 +58,7 @@ function newMatch(prev) {
     score: { our: 0, opp: 0 },
     serving: first, first, coin,
     rot: { our: START_ROT.slice(), opp: START_ROT.slice() },
+    cards: cont && prev.cards ? prev.cards : newCards(), // 항의하다 받은 옐로카드 · 레드카드 (우리 팀, 경기 내내 이어져요. js/core/referee.js)
     midSwap: false,      // 마지막 세트 8점 코트 체인지를 했는지
     over: null,          // 세트가 끝나면 이긴 팀
     matchOver: null,     // 경기가 끝나면 이긴 팀
@@ -87,6 +88,7 @@ function loadMatch() {
   }
   m.history ||= [];
   m.matchOver ||= null;
+  m.cards ||= newCards();
   if (!m.system || !SYSTEMS[m.system.our] || !SYSTEMS[m.system.opp]) m.system = { our: '5-1', opp: '5-1' }; // 시스템이 생기기 전에 저장된 경기
   if (m.sysWindow == null) m.sysWindow = -1;
   if (!m.defSys || !DEF_SYSTEMS[m.defSys.our]) m.defSys = { our: 'perimeter', opp: 'perimeter' }; // 수비 대형이 생기기 전에 저장된 경기

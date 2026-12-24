@@ -136,6 +136,7 @@
         <label><input type="checkbox" id="flipCourt"> 다른 시점에서도 코트 체인지</label>
         <label><input type="checkbox" id="tvZoom"> 중계 시점: 실제 중계처럼 줌인</label>
         <label><input type="checkbox" id="arenaOn"> 도트 경기장 (느린 폰이면 꺼 보세요)</label>
+        <label><input type="checkbox" id="crowdOn"> 관중 (느린 폰이면 꺼 보세요)</label>
         <label><input type="checkbox" id="lightOn"> 입체 도트: 조명과 그림자</label>
         <label><input type="checkbox" id="blurOn"> 입체 도트: 앞뒤 흐림</label>
         <label><input type="checkbox" id="bloomOn"> 입체 도트: 빛 번짐</label>
@@ -276,6 +277,13 @@
           <li><b>직접 관전</b>은 랠리를 보통 속도로 보여주고 결과를 1.5초 보여준 뒤 넘어가요. <b>결과만 보기</b>는 코트를 가리고 빠르게 계산해서 끝난 결과만 보여줘요 (한 세트에 몇 초). <b>⏹ 멈추기</b>를 누르면 공이 죽어 있을 땐 바로, 랠리 중이면 그 랠리가 끝나고 멈춰요.</li>
           <li>점수는 이 브라우저에 저장돼요. 새로 고침해도 이어서 할 수 있어요. <b>세트 처음부터</b>를 누르면 지금 세트가 0:0으로 돌아가요 (끝난 세트였다면 그 세트 결과도 지워요). <b>경기 처음부터</b>를 누르면 1세트 0:0부터 새 경기를 해요.</li>
         </ol>
+        <h3>주심 판정과 항의</h3>
+        <ol>
+          <li>선에서 <b>10cm 안</b>에 떨어진 공이나 블로커 손에 맞고 나간 공은 <b>아슬아슬한 공</b>이에요. 이때만 주심이 틀릴 수 있어요. 능력이 좋은 심판일수록 덜 틀려요.</li>
+          <li>아슬아슬한 판정으로 점수를 잃으면 결과 상자에 <b>🙋 항의하기</b> 버튼이 나와요. 항의해도 판정은 안 바뀌고, 주심이 이유를 설명해요.</li>
+          <li>계속 항의하면 <b>🟨 옐로카드</b>(벌점 없음)를 받아요. 옐로카드를 받은 경기에서 또 계속 항의하면 <b>🟥 레드카드</b>로 상대가 1점을 얻어요.</li>
+          <li>결과 상자를 눌러 펼치면 실제로 인이었는지 아웃이었는지 볼 수 있어요.</li>
+        </ol>
         <h3>선수단 (선발 · 교체 · 리베로 · 체력 · 작전타임)</h3>
         <ol>
           <li>연습 경기는 <b>팀 고르기 화면</b>에서 우리 팀과 상대 팀을 V-리그 여자부 7개 팀(2026-27 시즌 실제 선수 명단) 중에서 골라요. 팀을 바꾸면 경기는 1세트 0:0부터 새로 해요.</li>
@@ -341,6 +349,7 @@
   <script src="js/core/tosses.js"></script>
   <script src="js/core/attacks.js"></script>
   <script src="js/core/cast.js"></script>
+  <script src="js/core/referee.js"></script>
   <script src="js/core/rally.js"></script>
   <script src="js/core/match.js"></script>
   <script src="js/core/formation.js"></script>
@@ -360,6 +369,7 @@
   <script src="js/view/sprites.js"></script>
   <script src="js/view/tvcam.js"></script>
   <script src="js/view/drama.js"></script>
+  <script src="js/view/people.js"></script>
   <script src="js/view/arena.js"></script>
   <script src="js/view/touch.js"></script>
   <script src="js/view/draw.js"></script>

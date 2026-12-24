@@ -21,7 +21,7 @@ const SETS = Number(args[0]) || 1;
 const SEED = args[1] != null ? Number(args[1]) : null;
 
 // index.html 과 같은 순서로 계산 파일만 불러와요
-const CORE = ['storage', 'rules', 'serves', 'tosses', 'attacks', 'cast', 'rally', 'match', 'formation', 'coach', 'players', 'teams', 'squad', 'stats', 'league', 'scenario', 'slots', 'scene', 'replay', 'game'];
+const CORE = ['storage', 'rules', 'serves', 'tosses', 'attacks', 'cast', 'referee', 'rally', 'match', 'formation', 'coach', 'players', 'teams', 'squad', 'stats', 'league', 'scenario', 'slots', 'scene', 'replay', 'game'];
 const sandbox = { console, performance: { now: () => 0 }, Math: Object.create(Math) };
 if (SEED != null) {
   let s = SEED; // 시드가 있으면 매번 같은 난수
@@ -59,10 +59,11 @@ const lastRally = run(`() => {
   else if (s.outcome) { team = 'opp'; why = TEAM_NAME.our + ' 서브 범실 (' + (s.outcome === 'out' ? '아웃' : '네트') + ')'; }
   else { team = 'our'; why = '서브 에이스'; }
   return { team, why, attacks: tl ? tl.attacks : 0, over: match.over, matchOver: match.matchOver, setNo: match.setNo,
-    score: { ...match.score }, sets: { ...match.sets } };
+    call: closeCall(s), score: { ...match.score }, sets: { ...match.sets } };
 }`);
 
 const reasons = {};
+const calls = { line: 0, touch: 0, wrong: 0 }; // 아슬아슬한 판정 (js/core/referee.js)
 const squadNews = { our: 0, opp: 0 };  // 이번 세트 리베로 교대 횟수
 const showNews = process.argv.includes('--news'); // 교체·작전타임 소식을 하나하나 보기
 let rallies = 0, attacks = 0, setsDone = 0, steps = 0;
@@ -75,6 +76,7 @@ while (setsDone < SETS) {
   if (phase === 'result') {
     const r = lastRally();
     rallies++; attacks += r.attacks;
+    if (r.call) { calls[r.call.truth === 'touch' ? 'touch' : 'line']++; if (r.call.wrong) calls.wrong++; }
     const key = (r.team === 'our' ? `🔵 ${NAME.our} 득점 · ` : r.team === 'opp' ? `🔴 ${NAME.opp} 득점 · ` : '') + r.why;
     reasons[key] = (reasons[key] || 0) + 1;
     if (r.over) {
@@ -99,6 +101,8 @@ while (setsDone < SETS) {
 }
 
 console.log(`\n랠리 ${rallies}번 · 랠리당 공격 평균 ${(attacks / rallies).toFixed(2)}번`);
+console.log(`아슬아슬한 판정 ${calls.line + calls.touch}번 (선 ${calls.line} · 블록 터치 ${calls.touch}) · 오심 ${calls.wrong}번` +
+  ` · 이 주심이 틀릴 확률 ${Math.round(run('refMissChance()') * 100)}%`);
 console.log('점수가 난 이유:');
 Object.entries(reasons).sort((a, b) => b[1] - a[1])
   .forEach(([k, n]) => console.log(`  ${String(n).padStart(4)}  (${String(Math.round((n / rallies) * 100)).padStart(2)}%)  ${k}`));

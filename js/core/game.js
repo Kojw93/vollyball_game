@@ -374,7 +374,11 @@ function hit() {
     plan.notes.forEach((t) => effects.push(t));
   }
 
-  game.shot = { ...base, outcome, rec, effects, hitAt: now() };
+  // 아무도 못 받고 떨어진 공: 아슬아슬하면 주심이 틀릴 수 있어요 (js/core/referee.js)
+  const call = rec && !rec.touched ? refLineCall(RULES.outBy(landing)) : null;
+  if (call) outcome = call.call === 'out' ? 'out' : null;
+
+  game.shot = { ...base, outcome, rec, effects, call, hitAt: now() };
   game.phase = 'flight';
   game.phaseStart = now();
   ui.button('...', true);
@@ -386,7 +390,9 @@ function hit() {
 
 // 우리 서브가 떨어진 순간의 중계 멘트 (그다음부터는 랠리 타임라인의 멘트가 이어져요)
 function castLanded(shot) {
+  const judged = shot.call ? [{ team: null, who: '', act: '아슬아슬한 공!', word: `주심 판정: ${CALL_NAME[shot.call.call]}`, mood: 'ok' }] : [];
   if (shot.outcome) {
+    if (shot.call) castSay(...judged);
     castSay({ team: 'our', who: '', act: shot.outcome === 'net' ? '네트에 걸림!' : '아웃!', mood: 'bad' },
       { team: 'opp', who: '', act: `${TEAM_NAME.opp} 득점!`, word: '서브 범실', mood: 'point' });
     return;
@@ -394,7 +400,7 @@ function castLanded(shot) {
   const { grade, touched, receiverIndex } = shot.rec;
   const line = castRecv(0, 'opp', game.opp[receiverIndex].name, 'serve', grade);
   if (!touched) line.word = '못 받음';
-  castSay(line);
+  castSay(line, ...judged);
   if (grade === '=') castSay({ team: 'our', who: server().name, act: '서브 에이스!', mood: 'point' });
 }
 
@@ -543,6 +549,10 @@ function endPoint() {
   const winner = rallyWinner(shot);
   if (winner) recordRally(shot); // 선수별 기록 (js/core/stats.js). 랠리 중단이면 안 세요
   shot.point = applyPoint(winner);
+  pointDone();
+}
+// 점수가 난 뒤: 경기가 끝났으면 결과를 넣고, 결과 화면 다시 그리기 (레드카드로 점수가 날 때도, js/core/referee.js)
+function pointDone() {
   if (match.matchOver) leagueMatchDone(); // 리그 경기였으면 결과를 리그에 (js/core/league.js)
   if (match.matchOver && typeof scenarioMatchDone === 'function') scenarioMatchDone(); // 시나리오 경기였으면 (js/core/scenario.js)
   savePlayers();
@@ -887,7 +897,8 @@ function update() {
   } else if (game.phase === 'swap') {
     if (t >= MATCH_RULES.SWAP_TIME) endSwap();
   } else if (game.phase === 'result') {
-    if (game.autoNext && !match.over && !game.blocked && game.shot && t >= MATCH_RULES.AUTO_NEXT) goNext();
+    const said = game.shot && game.shot.protest ? now() - game.shot.protest.at : t; // 항의했으면 주심의 반응을 보여준 뒤
+    if (game.autoNext && !match.over && !game.blocked && game.shot && Math.min(t, said) >= MATCH_RULES.AUTO_NEXT) goNext();
   } else if (game.phase === 'announce') {
     if (t >= COACH.ANNOUNCE_TIME) startToss(); // 선수 자율: 2초 보여준 뒤 서브
   } else if (game.phase === 'toss') {
