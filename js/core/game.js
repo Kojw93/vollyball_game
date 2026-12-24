@@ -137,7 +137,9 @@ function placeOpp() {
   game.ourStand = u.stand; // 우리가 서브 넣기 전에 서는 자리
   game.ourRecv = u.recv; // 상대 서브를 받을 때 자리
   // 토스하는 세터 (서브 리시브 때 토스 자리로 뛰어가는 선수) · 로테이션 번호 · 역할
-  game.form = { our: { runner: u.runner, rotNo: u.rotNo, roles: u.roles }, opp: { runner: o.runner, rotNo: o.rotNo, roles: o.roles } };
+  //  early = 상대 서버가 서브 동작을 시작하면 미리 뛰는 선수들과 가는 곳 (js/core/attacks.js earlyRuns)
+  const form = (s, t) => ({ runner: s.runner, rotNo: s.rotNo, roles: s.roles, early: earlyRuns(game[t], s.roles, frontRow(match.rot[t]), s.runner) });
+  game.form = { our: form(u, 'our'), opp: form(o, 'opp') };
   overlapCache = null;
 }
 const match = loadMatch(); // 점수·서브권·로테이션 (js/core/match.js)
@@ -152,11 +154,12 @@ function serveMotionT() {
   const going = game.phase === 'toss' || (game.phase === 'oppServe' && !game.oppWait);
   return going ? Math.max(0, now() - game.phaseStart) : 0;
 }
-// 서브 받는 팀의 토스할 세터가, 서브 동작이 시작되고 t초 뒤 있는 곳 (리시브 자리 → 토스 자리)
-function setterRunPos(team, t) {
-  const i = game.form[team].runner, from = team === 'our' ? game.ourRecv[i] : game.opp[i];
-  const to = flip(team, RALLY_RULES.SETTER_SPOT), d = dist(from, to);
-  const k = d < 1e-6 ? 1 : Math.min(1, (t * FORMATION_RULES.runSpeed(game[team][i])) / d);
+// 서브 받는 팀의 선수 i 가, 서브 동작이 시작되고 t초 뒤 있는 곳 (미리 뛰는 선수만 움직여요. 나머지는 리시브 자리)
+function earlyPos(team, i, t) {
+  const from = team === 'our' ? game.ourRecv[i] : game.opp[i], run = (game.form[team].early || [])[i];
+  if (!run) return { x: from.x, y: from.y };
+  const to = flip(team, run.to), d = dist(from, to);
+  const k = d < 1e-6 ? 1 : Math.min(1, (t * run.speed) / d);
   return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
 }
 // 우리 서브 뒤: 서브가 맞고 t초 뒤 선수 i 의 위치 (서브 전 자리 → 베이스 자리. 서버는 서브 자리에서 걸어 들어옴)
@@ -357,20 +360,21 @@ function hit() {
 
   // CPU 리시브: 아웃 공도 리시버가 인으로 잘못 보면 받아 버릴 수 있어서 네트만 빼고 계산해요
   let rec = null;
-  const runner = game.form.opp.runner, motion = serveMotionT(); // motion = 서브 동작 시작부터 때리기까지 걸린 시간
+  const { runner, early } = game.form.opp, motion = serveMotionT(); // motion = 서브 동작 시작부터 때리기까지 걸린 시간
   if (outcome !== 'net') {
-    const plan = RULES.planReceive(game.opp, landing, game.pres, {
+    // 미리 뛰던 선수는 지금 있는 곳에서 시작해요. 서브 전 예측은 원래 자리에서 한 거라 안 써요
+    const plan = RULES.planReceive(game.opp.map((r, i) => ({ ...r, ...earlyPos('opp', i, motion) })), landing, game.pres.map((q, i) => (early[i] ? null : q)), {
       flight, power: netCord ? prof.speed * 0.3 : prof.speed, timing, move: prof.move, spin: prof.spin,
       floaty: FLOATY.includes(prof.id), penalty, receiverPenalty,
       ballAt: netCord ? null : (q) => ballPath(base, q),
       firstGuess: netCord ? netCord.first : null,
       descent: descentOf(prof.id, prof.mode),
-      skip: runner != null ? [runner] : [], // 토스할 세터는 리시브하지 않아요
+      skip: earlySkip(early, runner, landing), // 토스할 세터와 미리 뛰는 공격수는 리시브하지 않아요
     });
-    // 토스할 세터: 서브 동작이 시작될 때부터 토스 자리로 뛰고 있었으니, 지금 있는 곳에서 이어서 뛰어요 (js/core/formation.js)
-    if (runner != null) {
-      plan.tracks[runner] = runTrack(setterRunPos('opp', motion), RALLY_RULES.SETTER_SPOT, FORMATION_RULES.runSpeed(game.opp[runner]), flight, plan.dt);
-    }
+    // 미리 뛰는 선수들: 서브 동작이 시작될 때부터 뛰고 있었으니, 지금 있는 곳에서 이어서 뛰어요 (짧은 서브를 받으러 간 선수는 빼고)
+    early.forEach((run, i) => {
+      if (run && !plan.tracks[i]) plan.tracks[i] = runTrack(earlyPos('opp', i, motion), run.to, run.speed, flight, plan.dt);
+    });
     if (plan.touched && plan.contact) { // 머리 위에서 받으면 공이 땅에 닿기 전에 멈춰요
       base.flightEnd = plan.contact.p;
       base.hitPoint = plan.contact.point;

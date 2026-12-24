@@ -214,9 +214,9 @@ function buildOppServe(o) {
   const path = (q) => flip('our', ballPath(base, q)); // 화면 좌표
 
   const tl = makeTimeline();
-  // 우리 팀: 토스할 세터는 상대 서버가 서브 동작을 시작할 때부터 뛰고 있었어요 (js/core/formation.js "서브 때 자리 규칙")
+  // 우리 팀: 세터와 앞줄 미들·아포짓은 상대 서버가 서브 동작을 시작할 때부터 뛰고 있었어요 (js/core/formation.js "서브 때 자리 규칙")
   const motion = serveMotionT();
-  game.our.forEach((_, i) => { tl.tracks['our:' + i] = [{ t: 0, ...(i === game.form.our.runner ? setterRunPos('our', motion) : game.ourRecv[i]) }]; });
+  game.our.forEach((_, i) => { tl.tracks['our:' + i] = [{ t: 0, ...earlyPos('our', i, motion) }]; });
   // 상대 팀: 서브 전 자리 → 베이스 자리 (서버는 서브 자리에서 걸어 들어옴)
   game.opp.forEach((r, i) => {
     tl.tracks['opp:' + i] = [{ t: 0, ...(i === si ? OPP_SERVE_SPOT : game.oppStand[i]) }];
@@ -245,10 +245,11 @@ function buildOppServe(o) {
       our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, order: match.atkOrder && match.atkOrder.our, defSys: match.defSys.our },
     };
     // 우리 리시버들의 서브 전 예측 범위 (우리 팀 기준 좌표)
-    const pres = game.our.map((r, i) => RULES.preServePrediction({ ...r, ...flip('our', game.ourRecv[i]) }, target, radius));
+    const early = game.form.our.early;
+    const pres = game.our.map((r, i) => early[i] ? null : RULES.preServePrediction({ ...r, ...flip('our', game.ourRecv[i]) }, target, radius));
     rallyBuilder(teams, tl).incoming('our', {
       t0: 0, from: path(0), land: flip('our', landing), dur: flight, arc: 0, path,
-      power: prof.speed, kind: 'serve', pres, descent: descentOf(prof.id, prof.mode),
+      power: prof.speed, kind: 'serve', early, pres, descent: descentOf(prof.id, prof.mode),
       recv: { timing: auto.timing, move: prof.move, spin: prof.spin, floaty: FLOATY.includes(prof.id), penalty },
     });
     // 서브 에이스면 득점 멘트를 서버 이름으로 (우리 서브 에이스와 같게)

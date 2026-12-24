@@ -232,7 +232,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
   // 공이 team 코트로 들어옴 → 수비(디그) / 리시브
   //  b = { t0, from:{x,y,h}, land:{x,y}, dur, arc, power, kind('serve'|'spike'|'tip'|'free'|'soft'|'over'), delays }
-  //  서브일 때만: path(공 모양), pres(서브 전 예측 범위), descent, recv(타이밍·회전·볼 변화 등 리시브 판정 값)
+  //  서브일 때만: path(공 모양), early(미리 뛰는 선수, attacks.js earlyRuns), pres(서브 전 예측 범위), descent, recv(타이밍·회전·볼 변화 등 리시브 판정 값)
   function incoming(D, b) {
     const A = otherTeam(D);
     backToBase(A, b.t0 + R.BACK_DELAY);
@@ -240,16 +240,16 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const seg = { t0: b.t0, dur: b.dur, qEnd: 1, from: b.from, to: { x: b.land.x, y: b.land.y, h: 0 }, arc: b.arc, path: b.path, via: b.via };
     const recv = P.map((r, i) => ({ ...r, ...flip(D, pos(D, i, b.t0)), delay: (b.delays && b.delays[i]) || 0 }));
     const descent = b.descent || Math.max(0.15, b.from.h / Math.max(0.5, dist(b.from, b.land)));
-    // 서브 리시브: 토스할 세터는 받지 않고 토스 자리로 뛰어가요 (서브 동작이 시작될 때 이미 출발했어요) (js/core/formation.js)
-    const runner = b.kind === 'serve' && teams[D].setter != null ? teams[D].setter : null;
+    // 서브 리시브: 세터와 앞줄 미들·아포짓은 받지 않고 자기 자리로 뛰어가요 (b.early, 서브 동작이 시작될 때 이미 출발했어요) (js/core/formation.js)
+    const early = b.early || [];
     const plan = RULES.planReceive(recv, flip(D, b.land), b.pres || null, {
       flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0, ...(b.recv || {}),
-      ballAt: (q) => flip(D, segAt(seg, q)), descent, skip: [...(runner != null ? [runner] : []), ...(b.skip || [])],
+      ballAt: (q) => flip(D, segAt(seg, q)), descent, skip: [...earlySkip(early, teams[D].setter, flip(D, b.land)), ...(b.skip || [])],
     }, rand);
     for (const i of Object.keys(plan.tracks)) {
       tlPath(tl, key(D, +i), b.t0, plan.tracks[i].map((p) => flip(D, p)), plan.dt);
     }
-    if (runner != null) tlMove(tl, key(D, runner), b.t0, flip(D, R.SETTER_SPOT), FORMATION_RULES.runSpeed(P[runner]));
+    early.forEach((run, i) => { if (run && !plan.tracks[i]) tlMove(tl, key(D, i), b.t0, flip(D, run.to), run.speed); });
     if (plan.touched && plan.contact) seg.qEnd = plan.contact.p;
     ball(seg);
     const tC = segEnd(seg);

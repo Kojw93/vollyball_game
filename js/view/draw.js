@@ -657,7 +657,7 @@ function drawPredictions() {
   // 토스 중: 받을 것 같은 선수(목표 중심에서 가장 가까운 선수)의 서브 전 예측 범위만
   if (game.phase === 'toss' && game.pres) {
     if (!display.layers.pre) return;
-    const near = game.opp.map((r, i) => ({ i, d: dist(r, game.target) })).sort((a, b) => a.d - b.d)[0].i;
+    const near = game.opp.map((r, i) => ({ i, d: game.form.opp.early[i] ? 99 : dist(r, game.target) })).sort((a, b) => a.d - b.d)[0].i;
     game.pres.forEach((pr, i) => {
       if (i !== near) return;
       ctx.globalAlpha = 0.55;

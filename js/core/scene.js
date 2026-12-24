@@ -10,7 +10,7 @@
 function ourPos(i) {
   if (inRally()) return tlPos(game.shot.tl, 'our:' + i, rallyT());
   if (game.phase === 'swap') return swapPos('our:' + i);
-  if (game.phase === 'oppServe') return i === game.form.our.runner ? setterRunPos('our', serveMotionT()) : game.ourRecv[i]; // 상대 서브를 받을 자리. 세터는 서브 동작이 시작되면 뛰어요
+  if (game.phase === 'oppServe') return earlyPos('our', i, serveMotionT()); // 상대 서브를 받을 자리. 세터와 앞줄 미들·아포짓은 서브 동작이 시작되면 뛰어요
   // 우리 서브가 날아가는 동안: 서버가 베이스 자리로 들어와요 (js/core/game.js ourSwitchPos)
   const sh = game.shot;
   if ((game.phase === 'flight' || game.phase === 'receive') && sh && sh.hitAt != null && !sh.oppServe) return ourSwitchPos(i, now() - sh.hitAt);
@@ -27,9 +27,9 @@ function receiverPos(i) {
   if (game.phase === 'swap') return { ...base, ...swapPos('opp:' + i) };
   if (game.phase === 'oppServe') return { ...base, ...(i === match.rot.opp[0] ? OPP_SERVE_SPOT : game.oppStand[i]) };
   if (!tr) {
-    // 토스할 세터: 우리 서버가 서브 동작을 시작하면 뛰어요. 서브가 네트에 걸려도(리시브 계산이 없음) 뛰던 대로 가요
+    // 미리 뛰는 선수들: 우리 서버가 서브 동작을 시작하면 뛰어요. 서브가 네트에 걸려도(리시브 계산이 없음) 뛰던 대로 가요
     const t = game.phase === 'toss' ? serveMotionT() : shot && shot.motion != null && !shot.oppServe ? shot.motion + now() - shot.hitAt : 0;
-    return t > 0 && i === game.form.opp.runner ? { ...base, ...setterRunPos('opp', t) } : base;
+    return t > 0 ? { ...base, ...earlyPos('opp', i, t) } : base;
   }
   const k = Math.min(tr.length - 1, Math.floor((now() - game.phaseStart) / plan.dt));
   if (game.phase === 'flight') return { ...base, ...tr[k] };
@@ -247,10 +247,12 @@ function overlapCells() {
   if (!overlapCache) {
     overlapCache = [];
     const aw = game.opp.map((r) => RULES.receiveRanges(r).aware);
+    const at = game.opp.map((r, i) => earlyPos('opp', i, 99)); // 미리 뛰는 선수는 다 뛰어간 자리
     for (let x = G / 2; x < RULES.COURT_W; x += G) {
       for (let y = G / 2; y < RULES.NET_Y; y += G) {
         let n = 0;
-        game.opp.forEach((r, i) => { if (Math.hypot(x - r.x, y - r.y) <= aw[i]) n++; });
+        const skip = game.form ? earlySkip(game.form.opp.early, game.form.opp.runner, { x, y }) : []; // 이곳에 떨어지는 서브를 안 받는 선수
+        at.forEach((q, i) => { if (!skip.includes(i) && Math.hypot(x - q.x, y - q.y) <= aw[i]) n++; });
         if (n >= 2) overlapCache.push([x, y]);
       }
     }
