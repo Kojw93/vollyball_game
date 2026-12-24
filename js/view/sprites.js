@@ -788,6 +788,7 @@ const NUM_DOTS = { // 3×5 도트 숫자
   5: '111100111001111', 6: '111100111101111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001111',
 };
 const NUM_SIZE = { front: 0.10, back: 0.14, side: 0.09, q: 0.09 }; // 번호 높이 / 그림 높이
+const numScratch = [0, 1].map(() => document.createElement('canvas')); // 만드는 동안만 쓰는 그림판 (매번 새로 만들면 메모리 청소 때 화면이 멈칫해요)
 const numCache = new WeakMap(); // 그림(팀 색 칠한 그림 포함)마다 → 번호·색·뒤집기별 완성 그림
 function numberedArt(art, folder, num, color, flipX) {
   const mask = artImage('img/players/' + folder + '/kit/' + art.key + '.png');
@@ -804,9 +805,9 @@ function numberedArt(art, folder, num, color, flipX) {
   const str = String(num);
   const tw = str.length * 3 * sx + (str.length - 1) * sx, th = 5 * px;
   const x0 = Math.round(art.jx - tw / 2), y0 = Math.round(art.jy - th / 2);
-  const mk = () => { const k = document.createElement('canvas'); k.width = w; k.height = h; return [k, k.getContext('2d')]; };
+  const mk = (n) => { const k = numScratch[n]; k.width = w; k.height = h; return [k, k.getContext('2d')]; }; // 크기를 넣으면 깨끗이 지워져요
   // 1) 번호 도트 (테두리 1칸 + 글자). 그림을 좌우로 뒤집어 그릴 때는 글자가 바로 보이게 미리 뒤집어 둬요
-  const [L, l] = mk();
+  const [L, l] = mk(0);
   if (flipX) { l.translate(w, 0); l.scale(-1, 1); }
   const lx = flipX ? w - x0 - tw : x0;
   const cells = (fn) => [...str].forEach((d, i) => {
@@ -822,7 +823,7 @@ function numberedArt(art, folder, num, color, flipX) {
   l.globalCompositeOperation = 'destination-in';
   l.drawImage(mask, 0, 0);
   // 3) 옷 주름 음영 곱하기 (번호 칸만)
-  const [M, m] = mk();
+  const [M, m] = mk(1);
   m.drawImage(L, 0, 0);
   m.globalCompositeOperation = 'multiply';
   m.drawImage(mask, 0, 0);

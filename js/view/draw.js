@@ -37,9 +37,7 @@ const CAMS = {
 const CAM_IDS = Object.keys(CAMS);
 
 // 입체 도트 시점에서 바닥에 붙일 그림판 (코트 좌표 m, PPM = 1m 에 몇 칸)
-const FLOOR_PASS = { x0: -5, y0: -6, x1: 14, y1: 24, PPM: 36, canvas: document.createElement('canvas') };
-FLOOR_PASS.canvas.width = (FLOOR_PASS.x1 - FLOOR_PASS.x0) * FLOOR_PASS.PPM;
-FLOOR_PASS.canvas.height = (FLOOR_PASS.y1 - FLOOR_PASS.y0) * FLOOR_PASS.PPM;
+const FLOOR_PASS = { x0: -5, y0: -6, x1: 14, y1: 24, PPM: 36, pen: new FloorPen() };
 let floorPass = null; // 그림판에 그리는 중이면 원래 ctx·scale 을 담아 둬요 (floorBegin)
 
 // 화면에 무엇을 보여줄지 (계산에는 영향 없음)
@@ -280,15 +278,14 @@ function toCourt(clientX, clientY) {
 }
 
 // ---------- 바닥 그림판 (입체 도트 시점) ----------
-//  바닥에 붙는 원·선·그림자를 위에서 본 작은 그림에 그린 다음, js/view/hd2d.js 가 입체 바닥에 붙여요.
+//  바닥에 붙는 원·선·그림자를 위에서 본 그림으로 적은 다음, js/view/hd2d.js 가 입체 바닥에 붙여요.
 //  그동안은 ctx·scale·P() 가 이 그림판 기준이 돼서, 그리는 함수(circle·line·rectM …)를 그대로 써요. 글자는 모아 뒀다가 화면에 써요
 function floorBegin() {
   const F = FLOOR_PASS;
   floorPass = { ctx, scale, labels: [] };
-  ctx = F.canvas.getContext('2d');
+  ctx = F.pen; // 캔버스 대신 바닥 펜: 그림이 아니라 점의 자리와 색만 적어요 (js/view/floorpen.js)
+  ctx.clear();
   scale = F.PPM;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, F.canvas.width, F.canvas.height);
 }
 function floorEnd() {
   const { labels } = floorPass;
@@ -502,6 +499,8 @@ function drawFastCover(W, H) {
   ctx.fillText(`세트 ${TEAM_NAME.our} ${match.sets.our} : ${match.sets.opp} ${TEAM_NAME.opp}`, W / 2, H / 2 + 42);
 }
 
+// 굵은 글자. 크기를 정수로 맞춰요: 카메라가 움직이는 동안(서브 직후) 크기가 매번 달라지면 글자를 새로 만드느라 느려요
+const fontOf = (min, px) => `700 ${Math.max(min, Math.round(px))}px sans-serif`;
 // 로테이션 자리 번호 (1~6) 작은 동그라미: 서브 전에만 보여요
 function drawPosBadge(pos, n, p) {
   const c = P(pos.x - 0.42, pos.y, heightM(p) * 0.98);
@@ -512,7 +511,7 @@ function drawPosBadge(pos, n, p) {
   ctx.lineWidth = 1.2;
   ctx.stroke();
   ctx.fillStyle = n === 1 ? '#ffd23f' : '#ffffff';
-  ctx.font = `700 ${Math.max(8, c.k * 0.28)}px sans-serif`;
+  ctx.font = fontOf(8, c.k * 0.28);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(n, c.X, c.Y + 0.5);
@@ -525,7 +524,7 @@ function drawTags(p, tags, player) {
   const block = tags.some((s) => s.includes('🙌')); // 블록 글자는 뻗은 손 위로: 손에 맞는 공을 가리지 않게
   const c = P(p.x, p.y, block ? TAG_BLOCK_H : heightM(player) + 0.55);
   ctx.fillStyle = '#ffd23f';
-  ctx.font = `700 ${Math.max(9, c.k * 0.36)}px sans-serif`;
+  ctx.font = fontOf(9, c.k * 0.36);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(tags.join(' '), c.X, c.Y);
@@ -533,7 +532,7 @@ function drawTags(p, tags, player) {
 // 글자 + 어두운 배경
 function boxLabel(text, x, y, color, h = 0) {
   const c = P(x, y, h);
-  ctx.font = `700 ${Math.max(9, scale * 0.34)}px sans-serif`;
+  ctx.font = fontOf(9, scale * 0.34);
   const w = ctx.measureText(text).width + 10;
   ctx.fillStyle = 'rgba(10,18,32,0.75)';
   roundRect(c.X - w / 2, c.Y - scale * 0.25, w, scale * 0.5, 6); ctx.fill();
@@ -631,7 +630,7 @@ function label(text, x, y, color, h = 0) {
   if (floorPass) { floorPass.labels.push([text, x, y, color, h, ctx.globalAlpha]); return; }
   const c = P(x, y, h);
   ctx.fillStyle = color;
-  ctx.font = `700 ${Math.max(9, scale * 0.32)}px sans-serif`;
+  ctx.font = fontOf(9, scale * 0.32);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, c.X, c.Y);
@@ -826,8 +825,11 @@ function inkOn(color) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
   return 0.299 * r + 0.587 * g + 0.114 * b > 170 ? '#14181f' : '#ffffff';
 }
+let kitMemo = { key: '', kits: null }; // 선수마다 매 화면 불러서, 팀이 그대로면 지난번 것을 써요
 function kitOf(team, p) {
-  const k = teamKits(game.teams)[team];
+  const key = game.teams.our + '|' + game.teams.opp;
+  if (kitMemo.key !== key) kitMemo = { key, kits: teamKits(game.teams) };
+  const k = kitMemo.kits[team];
   if (isLibero(p)) return { fill: k.libero, text: inkOn(k.libero) };
   return { fill: k.main, text: k.text };
 }
