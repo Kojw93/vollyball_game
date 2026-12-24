@@ -122,24 +122,26 @@ Object.assign(SKEL, {
   standHit: SKEL.hit, standFollow: SKEL.follow,                           // 서서 치는 서브
   underBack: SKEL.ready0, underEnd: SKEL.underHit,                        // 언더 서브: 팔 뒤로, 치고 나서
   leap: SKEL.recvSide, getUp: SKEL.land,                                  // 다이빙: 몸 던지기, 일어나기 (엎드리기 = stretch)
+  recvIn: SKEL.recvPrep, recvOut: SKEL.recv, setEnd: SKEL.blockPrep,       // 리시브·토스 사이: 팔 모으기, 받고 들어 올리기, 팔 내리기
+  blockLoad: SKEL.blockPrep, blockRise: SKEL.setPrep, blockDown: SKEL.land, // 블록: 웅크리기, 팔 올리기, 내려오기
   tumble: SKEL.stand, sit: SKEL.stretch, standUp: SKEL.land,              // 넘어짐: 뒤로 넘어가기, 주저앉기, 일어서기
 });
 
 // ---------- 동작 = 장면 순서 ----------
 //  [기준 순간에서 지난 시간(초), 장면 이름, 몸 눕히는 각도(라디안)]  (js/core/scene.js poseAt 의 q 기준)
 const ANIM = {
-  receive: [[-0.4, 'recvPrep'], [-0.12, 'recv'], [0.2, 'recv'], [0.35, 'ready0']],
-  dig: [[-0.4, 'recvPrep'], [-0.1, 'dig'], [0.22, 'dig'], [0.35, 'ready0']],
-  over: [[-0.35, 'setPrep'], [-0.05, 'set'], [0.1, 'setOut'], [0.3, 'ready0']],
-  overJump: [[-0.45, 'land'], [-0.3, 'setPrep'], [-0.05, 'set'], [0.1, 'setOut'], [0.3, 'land'], [0.4, 'ready0']],
-  set: [[-0.4, 'setPrep'], [-0.05, 'set'], [0.08, 'setOut'], [0.3, 'ready0']],
-  setJump: [[-0.45, 'land'], [-0.35, 'setPrep'], [-0.05, 'set'], [0.08, 'setOut'], [0.3, 'land'], [0.4, 'ready0']],
+  receive: [[-0.4, 'recvPrep'], [-0.24, 'recvIn'], [-0.12, 'recv'], [0.06, 'recv'], [0.16, 'recvOut'], [0.27, 'recvIn'], [0.35, 'ready0']],
+  dig: [[-0.4, 'recvPrep'], [-0.22, 'recvIn'], [-0.1, 'dig'], [0.18, 'dig'], [0.28, 'recvIn'], [0.35, 'ready0']],
+  over: [[-0.35, 'setPrep'], [-0.05, 'set'], [0.1, 'setOut'], [0.21, 'setEnd'], [0.3, 'ready0']],
+  overJump: [[-0.45, 'land'], [-0.3, 'setPrep'], [-0.05, 'set'], [0.1, 'setOut'], [0.21, 'setEnd'], [0.3, 'land'], [0.4, 'ready0']],
+  set: [[-0.4, 'setPrep'], [-0.05, 'set'], [0.08, 'setOut'], [0.2, 'setEnd'], [0.3, 'ready0']],
+  setJump: [[-0.45, 'land'], [-0.35, 'setPrep'], [-0.05, 'set'], [0.08, 'setOut'], [0.2, 'setEnd'], [0.3, 'land'], [0.4, 'ready0']],
   // 공이 날아가기 시작하는 순간(0)에 때리는 그림이 나오게
   spike: [[-0.75, 'approach1'], [-0.6, 'approach2'], [-0.45, 'approach'], [-0.3, 'rise'], [-0.12, 'cock'], [-0.05, 'cock'],
     [0, 'hit'], [0.08, 'hit'], [0.18, 'follow'], [0.32, 'land'], [0.45, 'ready0']],
   tip: [[-0.75, 'approach1'], [-0.6, 'approach2'], [-0.45, 'approach'], [-0.3, 'rise'], [-0.12, 'cock'], [-0.05, 'cock'],
     [0, 'tipHit'], [0.18, 'tipHit'], [0.32, 'land'], [0.45, 'ready0']],
-  block: [[-0.45, 'blockPrep'], [-0.3, 'blockPrep'], [-0.15, 'blockUp'], [0.3, 'blockUp'], [0.42, 'land'], [0.5, 'ready0']],
+  block: [[-0.5, 'blockPrep'], [-0.36, 'blockLoad'], [-0.25, 'blockRise'], [-0.16, 'blockUp'], [0.22, 'blockUp'], [0.34, 'blockDown'], [0.43, 'blockLoad'], [0.5, 'ready0']],
   dive: [[-0.35, 'recvPrep', 0], [-0.12, 'leap', 0.5], [0.05, 'stretch', 1.45], [0.75, 'stretch', 1.5], [0.95, 'getUp', 0.3], [1.1, 'ready0', 0]],
   fall: [[0, 'stand', 0], [0.15, 'tumble', 0.8], [0.3, 'sit', 1.55], [1.2, 'sit', 1.55], [1.4, 'standUp', 0.3], [1.6, 'ready0', 0]],
   serveOver: [[0, 'hit'], [0.08, 'hit'], [0.2, 'follow'], [0.45, 'stand']],
@@ -187,7 +189,7 @@ function spriteFrame(pose, move, clock, seed, step = 0) {
       const f = animTrack(ANIM[pose.kind], q);
       // 공이 몸 옆(45cm 넘게)으로 오면 옆으로 팔을 뻗어 받아요
       if (Math.abs(pose.side || 0) > 0.45) {
-        const sw = (n) => (n === 'recv' || n === 'dig' ? 'recvSide' : n);
+        const sw = (n) => (/^(recv|dig|recvOut)$/.test(n) ? 'recvSide' : n);
         return done({ ...f, a: sw(f.a), b: sw(f.b) }, { reach: Math.sign(pose.side) });
       }
       return done(f);

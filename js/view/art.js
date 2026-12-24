@@ -61,6 +61,7 @@ const ART_POSE = {
   shuffle0: 'fists', shuffle1: 'ready', run0: 'fists', run1: 'ready', run2: 'fists', run3: 'ready',
   recvPrep: 'recvPrep', recv: 'recv', recvSide: 'reach', dig: 'dig', leap: 'leap', stretch: 'slide', getUp: 'getUp',
   tumble: 'tumble', sit: 'sit', standUp: 'standUp',
+  recvIn: 'recvIn', recvOut: 'recvOut', setEnd: 'setEnd', blockLoad: 'blockLoad', blockRise: 'blockRise', blockDown: 'blockDown',
   setPrep: 'setPrep', set: 'set', setOut: 'setOut', tossUp: 'tossUp',
   tossCock: 'tossCock', standHit: 'serveHit', standFollow: 'serveEnd', underBack: 'underBack', underHit: 'underHit', underEnd: 'underEnd',
   approach1: 'approach1', approach2: 'approach2', approach: 'crouch', rise: 'rise',
@@ -69,6 +70,7 @@ const ART_POSE = {
 };
 // 그 방향에 그림이 없을 때 대신 쓸 동작
 const ART_FALLBACK = {
+  recvIn: 'recvPrep', recvOut: 'recv', setEnd: 'blockPrep', blockLoad: 'blockPrep', blockRise: 'blockPrep', blockDown: 'land',
   hold: 'recv', reach: 'recv', dig: 'recv', leap: 'recv', slide: 'recv', getUp: 'land', tumble: 'ready', sit: 'recv', standUp: 'land',
   tossUp: 'set', tossCock: 'spike', serveHit: 'hit', serveEnd: 'follow', underBack: 'ready', underHit: 'recv', underEnd: 'recv',
   approach1: 'approach', approach2: 'approach', crouch: 'approach', cock: 'spike', tip: 'hit',
