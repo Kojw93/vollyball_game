@@ -823,6 +823,7 @@ function setOppKnows(id, on) {
 // 능력치 숫자를 범위 안으로 (1~10 능력치, 키·윙스팬·점프력, 나머지 0~100). 이름은 그대로
 function clampStat(k, raw) {
   if (k === 'name') return raw;
+  if (k === 'hand') return raw === 'L' ? 'L' : 'R';
   let v = Math.round(Number(raw));
   if (!isFinite(v)) v = 0;
   const ten = OPP_STATS.some(([s]) => s === k);

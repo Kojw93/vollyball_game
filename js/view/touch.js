@@ -24,6 +24,7 @@ const HANDS = {
     back_recv: [54, 52], back_set: [27, 4], back_spike: [73, 3], back_block: [32, 4] },
   avatar: {
     side_recv: [66, 53], side_set: [44, 5], side_block: [61, 8], side_dig: [60, 69], side_hit: [24, 0], side_hold: [60, 62], side_reach: [90, 53], side_serveHit: [16, 4], side_tip: [20, 0], side_tossUp: [67, 12], side_underHit: [61, 57],
+    side_hitL: [65, 0], side_tipL: [68, 10], side_serveHitL: [62, 1], side_tossUpL: [75, 22], side_underHitL: [63, 60],
     front_recv: [28, 78], front_set: [33, 10], front_block: [52, 5], front_dig: [28, 85], front_hit: [8, 2], front_hold: [25, 72], front_reach: [62, 69], front_serveHit: [7, 2], front_tip: [8, 16], front_tossUp: [75, 16], front_underHit: [64, 67],
     back_recv: [23, 66], back_set: [34, 14], back_block: [57, 10], back_dig: [35, 76], back_hit: [48, 0], back_hold: [24, 63], back_reach: [83, 62], back_serveHit: [54, 4], back_tip: [48, 0], back_tossUp: [4, 16], back_underHit: [55, 48] },
   baek: { side_recv: [62, 67], side_set: [48, 0], side_hit: [88, 22], side_block: [68, 4],

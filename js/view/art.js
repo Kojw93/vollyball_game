@@ -104,7 +104,15 @@ const cycleLen = (man, name) => { let n = 0; while (man[name + n]) n++; return n
 const artLies = (p) => !!ART_SETS[artSetOf(p)].man.side_slide; // 다이빙·넘어짐 그림이 있는 선수
 const artRuns = (p) => !!ART_SETS[artSetOf(p)].man.front_run0;
 const artLast = new WeakMap(); // 선수마다 마지막으로 그린 그림 (새 그림이 아직 안 불러와졌으면 이걸 그대로 써요)
-function artFrame(p, d, fr, kit) {
+// 때리는 팔: 기본 그림은 모두 오른손으로 쳐요. 옆모습에는 왼손으로 치는 그림(side_<동작>L)도 있어서,
+//  왼쪽을 볼 때(뒤집혀서 손이 바뀜)와 왼손잡이일 때 알맞은 쪽을 골라요. 앞·뒷모습은 왼손잡이일 때만 뒤집어요
+//  L 그림이 없는 선수(예전 그림)는 그대로 그려요
+const HAND_ACTS = /_(cock|hit|follow|tip|tossUp|tossCock|serveHit|serveEnd|underBack|underHit|underEnd)L?$/;
+const artHands = (folder) => !!ART_SETS[folder].man.side_hitL;
+// 앞·뒷모습 때리는 그림을 뒤집을지: true/false, 손과 상관없는 그림이면 null
+const artHandFlip = (p, art) => (artHands(art.folder) && HAND_ACTS.test(art.key) && !art.key.startsWith('side') ? handOf(p) === 'L' : null);
+// left = 화면 왼쪽을 보는 옆모습인지 (그릴 때 뒤집어요)
+function artFrame(p, d, fr, kit, left = false) {
   const folder = artSetOf(p);
   if (!folder) return null;
   const paint = (im, k) => (ART_TINT[folder] && kit ? tintedArt(im, folder, k, kit.fill) : im);
@@ -133,6 +141,7 @@ function artFrame(p, d, fr, kit) {
   const len = fr.move ? cycleLen(man, d + '_' + fr.move) : 0;
   if (len) key = d + '_' + fr.move + Math.floor((((fr.step % 1) + 1) % 1) * len);
   for (let n = 0; n < 6 && !man[key]; n++) { act = ART_FALLBACK[act] || 'ready'; key = dir + '_' + act; }
+  if (dir === 'side' && left !== (handOf(p) === 'L') && man[key + 'L']) key += 'L';
   const im = man[key] && artImage('img/players/' + folder + '/' + key + '.png');
   if (im) { const f = { im: paint(im, key), H, key, folder, ...man[key] }; artLast.set(lastKey, f); return f; }
   // 아직 불러오는 중: 마지막 그림 → 같은 방향 준비 자세 → 그래도 없으면 코드 도트
