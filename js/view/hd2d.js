@@ -679,17 +679,17 @@ const hd2d = (() => {
   }
   // 앞으로 쓸 선수 그림을 한가할 때 한 화면에 한 장씩 미리 만들어 그래픽카드에 올려 둬요
   //  (처음 하는 동작이 나올 때 한꺼번에 만들면 그 순간 화면이 끊겨요)
-  const warmed = new Set();
+  const warmed = new Set(), BENCH_KEYS = ['side_stand', 'side_cheer', 'side_fists', 'side_sad']; // 후보 선수가 쓰는 동작
   let warmKey = '', warmList = [];
   function warmUp(people) {
-    const who = (e) => [e.team, e.p.name, e.p.num, e.kit.fill, e.kit.text].join();
+    const who = (e) => [e.team, e.p.name, e.p.num, e.kit.fill, e.kit.text, e.bench ? 'bench' : ''].join();
     const key = people.map(who).join('|');
     if (key !== warmKey) { // 선수가 바뀌면(교체 · 새 경기) 새로 온 선수 것만
       warmKey = key;
       warmList = [];
       const come = people.filter((e) => !warmed.has(who(e)));
       // 옆모습을 가장 많이 쓰니까 먼저
-      for (const side of [true, false]) for (const e of come) for (const k of artKeys(e.p)) {
+      for (const side of [true, false]) for (const e of come) for (const k of e.bench ? BENCH_KEYS : artKeys(e.p)) {
         if (k.startsWith('side_') === side) for (const flip of [false, true]) warmList.push({ e, k, flip, who: who(e) });
       }
       warmList.reverse(); // 뒤에서부터 꺼내 써요
@@ -747,6 +747,37 @@ const hd2d = (() => {
     actors.set(id, a);
     return a;
   }
+  // 조명 그림자: 몸 그림 모양 그대로 바닥에 + 발밑의 둥근 그림자
+  function castActor(a, x, z, lift) {
+    a.under.visible = true;
+    a.root.updateMatrixWorld(true);
+    const list = shadowsAt(display.shadow, x, z);
+    list.forEach((o, i) => { a.shades[i].visible = true; a.shades[i].matrix.multiplyMatrices(o.m, a.body.matrixWorld); });
+    a.dark.mat.map = a.body.material.map;
+    a.dark.mat.opacity = SHADOW.ALPHA * list[0].alpha * (1 - Math.min(0.5, lift * 0.55));
+    a.dark.soft.value = 1 + Math.min(2.5, lift * 2.6);
+    // 발밑 그림자: 땅에 붙어 있을 때 진하고, 뜨면 넓고 옅게
+    a.under.position.set(x, 0.003, z);
+    a.under.scale.set(0.8 + lift * 0.5, 0.6 + lift * 0.4, 1);
+    a.under.material.opacity = 0.55 / (1 + lift * 2.5);
+  }
+  // 감독 · 코치 (js/view/bench.js). 앉은 코치는 의자와 같은 배경 겹이라 의자 등받이에 가려요
+  function placeStaff(o, n, view, order) {
+    const pick = benchPick(o);
+    if (!pick) return;
+    const a = actor('staff' + n), { W, H } = REFEREE, k = pick.k * VZ, seat = o.how === 'seat';
+    const x = 9 - o.y, z = -o.x - (seat ? 0.06 : 0), base = arenaP(o.x, o.y, 0), top = arenaP(o.x, o.y, 1);
+    a.root.visible = true;
+    a.root.position.set(x, 0, z);
+    a.root.scale.x = view.c;
+    a.root.rotation.z = Math.atan2(top.X - base.X, base.Y - top.Y);
+    a.body.layers.set(seat ? 0 : 1);
+    a.body.position.set(-(W / 2 - 2) * k, (pick.foot - H) * k, 0);
+    a.body.scale.set(W * k, H * k, 1);
+    a.body.material.map = skin(pick.canvas);
+    a.body.renderOrder = order;
+    if (display.light && !seat) castActor(a, x, z, 0);
+  }
   function placeActor(e, view, order) {
     const a = actor(e.team + ':' + e.i);
     const base = P(e.pos.x, e.pos.y);
@@ -754,7 +785,8 @@ const hd2d = (() => {
     const pick = spritePick(e.p, e.kit, facingDir(e, e.pos, e.look), e.fr, face, face);
     const { s, flipX } = pick, fr = e.fr;
     const x = flipped ? 9 - e.pos.x : e.pos.x, y = flipped ? 18 - e.pos.y : e.pos.y;
-    a.root.visible = a.name.visible = a.under.visible = true;
+    a.root.visible = a.under.visible = true;
+    a.name.visible = !e.bench; // 후보 선수는 이름표가 없어요
     a.root.position.set(9 - y, e.lift * VZ, x - 9);
     a.root.rotation.y = -view.yaw;
     a.root.scale.x = view.c; // 내려다보면 키가 조금 눌려 보이는 만큼 너비도 맞춰요 (그림 비율 그대로)
@@ -773,19 +805,8 @@ const hd2d = (() => {
     a.body.scale.set(w * kx, h * ky, 1);
     a.body.material.map = skin(s.canvas);
     a.body.renderOrder = order;
-    if (display.light) {
-      const lift = Math.max(0, e.lift);
-      a.root.updateMatrixWorld(true);
-      const list = shadowsAt(display.shadow, 9 - y, x - 9);
-      list.forEach((o, i) => { a.shades[i].visible = true; a.shades[i].matrix.multiplyMatrices(o.m, a.body.matrixWorld); });
-      a.dark.mat.map = a.body.material.map;
-      a.dark.mat.opacity = SHADOW.ALPHA * list[0].alpha * (1 - Math.min(0.5, lift * 0.55));
-      a.dark.soft.value = 1 + Math.min(2.5, lift * 2.6);
-      // 발밑 그림자: 땅에 붙어 있을 때 진하고, 뜨면 넓고 옅게
-      a.under.position.set(9 - y, 0.003, x - 9);
-      a.under.scale.set(0.8 + lift * 0.5, 0.6 + lift * 0.4, 1);
-      a.under.material.opacity = 0.55 / (1 + lift * 2.5);
-    }
+    if (display.light) castActor(a, 9 - y, x - 9, Math.max(0, e.lift));
+    if (e.bench) return;
     // 이름: 카메라를 똑바로 보게, 화면에서 발 바로 아래
     const px = base.k, size = Math.max(9, Math.round(px * 0.26)), R = Math.min(2, dpr);
     // 글자는 크기가 바뀔 때마다 새로 그려야 또렷한데, 줌을 당기는 동안 모두 새로 그리면 화면이 끊겨요.
@@ -825,7 +846,9 @@ const hd2d = (() => {
     // 먼 선수부터 그려요 (이름이 앞 선수에게 가려지게)
     // 선발을 고르는 첫 화면에서는 상대 선수 자리가 아직 없을 수 있어요 (그때는 안 그려요)
     const order = people.filter((e) => Number.isFinite(e.pos.x) && Number.isFinite(e.pos.y)).map((e) => ({ e, Y: P(e.pos.x, e.pos.y).Y })).sort((a, b) => a.Y - b.Y);
-    order.forEach((o, i) => placeActor(o.e, view, 10 + i));
+    benchStaff().forEach((o, n) => order.push({ staff: o, n, Y: arenaP(o.x, o.y, 0).Y })); // 감독은 카메라 쪽이라 선수보다 나중에
+    order.sort((a, b) => a.Y - b.Y);
+    order.forEach((o, i) => (o.staff ? placeStaff(o.staff, o.n, view, 10 + i) : placeActor(o.e, view, 10 + i)));
     const b = balls[balls.length - 1];
     ball.visible = ball.under.visible = !!b;
     placeStreak(b ? 2 * Math.max(0.18, 4 / P(b.x, b.y).k) : 0.36);

@@ -60,6 +60,7 @@ const display = {
   slowmo: load('vb_slowmo_v1', true), // 입체 도트 시점의 퍼펙트 스파이크 슬로모션·확대 (js/view/drama.js)
   streak: load('vb_streak_v1', true), // 입체 도트 시점의 공 빛줄기
   crowd: load('vb_crowd_v1', true), // 관중 (js/view/people.js)
+  bench: load('vb_bench_v1', true), // 감독 · 코치 · 후보 선수 (js/view/bench.js)
   arena: load('vb_arena_v1', true), // 도트 경기장 배경 (js/view/arena.js). 끄면 단색 코트
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
 };
@@ -418,7 +419,7 @@ function draw() {
   spriteBoxes = [];
   if (three) {
     // 3D: 선수·네트·공은 3D 캔버스에 (js/view/view3d.js · hd2d.js)
-    gl.render(people, mainBalls, flipped);
+    gl.render(hd ? [...people, ...benchPlayers()] : people, mainBalls, flipped);
     for (const e of people) spriteBoxes.push(box3d(e));
   } else {
     if (!tiltOn()) drawNet(); // 탑뷰: 네트는 바닥에 그린 띠라서 선수보다 먼저
@@ -433,10 +434,15 @@ function draw() {
       }
     } else if (tiltOn()) order.push({ net: true, Y: P(4.5, RULES.NET_Y).Y });
     if (arenaOn()) for (const o of arenaProps()) order.push({ prop: o, Y: arenaP(o.x, o.y, 0).Y }); // 심판대 · 벤치 · 카메라
+    for (const e of benchPlayers()) order.push({ e, Y: P(e.pos.x, e.pos.y).Y }); // 후보 선수 (js/view/bench.js)
+    // 앉은 코치: 뒤에서 보면 의자 등받이에 가리고, 옆에서 보면 의자보다 앞
+    for (const o of benchStaff()) order.push({ staff: o, Y: arenaP(o.x, o.y, 0).Y + (o.how === 'seat' ? (CAMS[display.cam].side ? -0.5 : 0.5) : 0) });
     order.sort((a, b) => a.Y - b.Y);
     for (const o of order) {
       if (o.prop) { drawProp(o.prop); if (o.prop.art === 'refStand') drawReferee(); } // 주심은 심판대 위에 (js/view/people.js)
       else if (o.net) drawNet(o.net === true ? null : o.net);
+      else if (o.staff) drawBenchStaff(o.staff);
+      else if (o.e.bench) { benchShade(P(o.e.pos.x, o.e.pos.y)); drawSpritePlayer(o.e); }
       else { drawSpritePlayer(o.e); drawName(o.e.pos, o.e.p); } // 이름은 그 선수 바로 다음에: 앞(아래)에 선 선수가 뒤 선수 이름을 덮어요
     }
   }
@@ -937,7 +943,7 @@ function drawSpritePlayer(e) {
   const vz = vzAt(base);
   const sideScreen = flipped ? -e.sideX : e.sideX; // 공이 화면에서 어느 쪽인지 (몸 던지기·옆 리시브 방향)
   const box = blitSprite(p, e.kit, base.X, base.Y - e.lift * vz, vz, facingDir(e, pos, e.look), e.fr, sideScreen, faceSide(e, pos, base));
-  spriteBoxes.push({ team: e.team, i: e.i, Y: base.Y, ...box });
+  if (!e.bench) spriteBoxes.push({ team: e.team, i: e.i, Y: base.Y, ...box });
 }
 // 3D 선수가 화면에서 차지하는 네모 (마우스로 고를 때)
 function box3d(e) {
