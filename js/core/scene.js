@@ -10,8 +10,8 @@
 function ourPos(i) {
   if (inRally()) return tlPos(game.shot.tl, 'our:' + i, rallyT());
   if (game.phase === 'swap') return swapPos('our:' + i);
-  if (game.phase === 'oppServe') return game.ourRecv[i]; // 상대 서브를 받을 자리
-  // 우리 서브가 날아가는 동안: 베이스 자리로 스위치 (js/core/game.js ourSwitchPos)
+  if (game.phase === 'oppServe') return i === game.form.our.runner ? setterRunPos('our', serveMotionT()) : game.ourRecv[i]; // 상대 서브를 받을 자리. 세터는 서브 동작이 시작되면 뛰어요
+  // 우리 서브가 날아가는 동안: 서버가 베이스 자리로 들어와요 (js/core/game.js ourSwitchPos)
   const sh = game.shot;
   if ((game.phase === 'flight' || game.phase === 'receive') && sh && sh.hitAt != null && !sh.oppServe) return ourSwitchPos(i, now() - sh.hitAt);
   return i === game.serverIdx ? SERVER_SPOT : game.ourStand[i];
@@ -26,7 +26,11 @@ function receiverPos(i) {
   if (inRally()) return { ...base, ...tlPos(shot.tl, 'opp:' + i, rallyT()) };
   if (game.phase === 'swap') return { ...base, ...swapPos('opp:' + i) };
   if (game.phase === 'oppServe') return { ...base, ...(i === match.rot.opp[0] ? OPP_SERVE_SPOT : game.oppStand[i]) };
-  if (!tr) return base;
+  if (!tr) {
+    // 토스할 세터: 우리 서버가 서브 동작을 시작하면 뛰어요. 서브가 네트에 걸려도(리시브 계산이 없음) 뛰던 대로 가요
+    const t = game.phase === 'toss' ? serveMotionT() : shot && shot.motion != null && !shot.oppServe ? shot.motion + now() - shot.hitAt : 0;
+    return t > 0 && i === game.form.opp.runner ? { ...base, ...setterRunPos('opp', t) } : base;
+  }
   const k = Math.min(tr.length - 1, Math.floor((now() - game.phaseStart) / plan.dt));
   if (game.phase === 'flight') return { ...base, ...tr[k] };
   const end = tr[tr.length - 1];

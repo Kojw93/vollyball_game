@@ -5,7 +5,12 @@
 //      6-2 = 세터 2명이 서로 맞은편 자리. 뒷줄에 있는 세터가 토스하고, 앞줄 세터는 공격수가 돼요.
 //      4-2 = 세터 2명이 서로 맞은편 자리. 앞줄에 있는 세터가 토스해요.
 //  - 서브 리시브 대형: 리베로 + 아웃사이드 2명이 받는 3인 리시브 (로테이션마다 자리 표).
-//    서브가 맞는 순간 토스할 세터가 토스 자리(SETTER_SPOT)로 뛰어가요 (페네트레이션).
+//    상대 서버가 서브 동작을 시작하면 토스할 세터가 토스 자리(SETTER_SPOT)로 뛰어가요 (페네트레이션).
+//  - 서브 때 자리 규칙 (12/24 사용자 요청으로 찾아봄):
+//      받는 팀 = 로테이션 순서(앞뒤·좌우)로 서 있다가, 서버가 서브 동작(스텝·팔·다리)을 시작하면 움직여도 돼요.
+//        2026-27 V리그부터 (그 전에는 토스하는 순간). 국제배구연맹도 2026년 대회에서 같은 기준.
+//      서브 팀 = 앞줄이 뒷줄보다 네트에 가깝기만 하면 좌우 순서는 자유 (2025-26 V리그부터). 국제 규칙(2025~2028)은 아예 자유.
+//        그래서 서브 넣기 전부터 전문 자리(DEF_BASE)에 서요. 두 규칙에 다 맞아요 (검사: tools/check-formation.js)
 //  - 자리 표 출처: 사용자가 올려준 volleyballxl.com 치트시트
 //    (5-1 / 6-2 / 4-2 SERVE RECEIVE, 3 PASSERS). 그림에서 눈으로 읽은 값이라 오차가 조금 있어요.
 //    세 시스템 모두 같은 자리 그림을 쓰고, "누가 토스하러 뛰느냐"만 달라요.
@@ -93,7 +98,7 @@ function receiveFormation(sys, players, rot) {
   return { recv, runner, rotNo: ROTATION_NO[anchor.zone], roles };
 }
 
-// 서브가 맞는 순간부터 dur 초 동안 start → to 로 뛰는 길 (dt 간격 점들, 도착하면 멈춤)
+// dur 초 동안 start → to 로 뛰는 길 (dt 간격 점들, 도착하면 멈춤)
 function runTrack(start, to, speed, dur, dt) {
   const d = Math.sqrt((to.x - start.x) ** 2 + (to.y - start.y) ** 2);
   const pts = [];
@@ -119,8 +124,8 @@ function overlapProblem(pts) {
 }
 
 // =====================================================================
-//  서브 후 수비 대형 (12/18 추가, 숫자는 Claude 임시값)
-//  - 서브가 맞자마자 "스위치": 로테이션 자리 → 전문 자리(베이스)로 바꿔 서요.
+//  서브 팀 자리와 수비 대형 (12/18 추가, 숫자는 Claude 임시값)
+//  - 우리 팀이 서브를 넣을 때는 처음부터 전문 자리(베이스)에 서요.
 //      앞줄: 세터·아포짓 = 오른쪽(R), 미들 = 가운데(M), 아웃사이드 = 왼쪽(L)
 //      뒷줄: 세터·아포짓 = 1번(B1), 아웃사이드 = 6번(B6), 미들 자리(보통 리베로) = 5번(B5)
 //    공격이 끝나고 수비로 돌아갈 때도 이 자리로 가요.
@@ -138,7 +143,7 @@ const DEF_SYSTEMS = {
 };
 const DEF_SYSTEM_IDS = Object.keys(DEF_SYSTEMS);
 
-// 서브 직후 베이스 자리 (전문 자리)
+// 베이스 자리 (전문 자리)
 const DEF_BASE = {
   R: { x: 1.5, y: 8.5 }, M: { x: 4.5, y: 8.5 }, L: { x: 7.5, y: 8.5 },
   B1: { x: 1.5, y: 3.5 }, B6: { x: 4.5, y: 2.5 }, B5: { x: 7.5, y: 3.5 },
@@ -162,7 +167,7 @@ const DEF_TABLE = {
 const DEF_MIRROR = { R: 'L', L: 'R', M: 'M', B1: 'B5', B5: 'B1', B6: 'B6' };
 const DEF_RULES = {
   SIDE_R: 3.3, SIDE_L: 5.7, // 공격 지점 x 가 이보다 작으면 우리 오른쪽, 크면 왼쪽, 사이면 가운데 (팀 기준)
-  // 스위치·수비 자리로 뛰는 빠르기: 세터가 토스 자리로 뛰는 것과 같아요
+  // 베이스·수비 자리로 뛰는 빠르기: 세터가 토스 자리로 뛰는 것과 같아요
   speed: (r) => FORMATION_RULES.runSpeed(r),
 };
 
@@ -173,7 +178,7 @@ function defSpotName(role, front) {
   if (role.startsWith('OH')) return front ? 'L' : 'B6';
   return front ? 'M' : 'B5';
 }
-// 서브 직후 베이스 자리: [slot 순서 팀 기준 좌표] 또는 null (역할을 모를 때)
+// 베이스 자리: [slot 순서 팀 기준 좌표] 또는 null (역할을 모를 때)
 function defBase(roles, front) {
   if (!roles) return null;
   return roles.map((r, slot) => ({ ...DEF_BASE[defSpotName(r, front.includes(slot))] }));

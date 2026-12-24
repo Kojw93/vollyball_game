@@ -207,8 +207,10 @@ function buildOppServe(o) {
   const path = (q) => flip('our', ballPath(base, q)); // 화면 좌표
 
   const tl = makeTimeline();
-  game.our.forEach((_, i) => { tl.tracks['our:' + i] = [{ t: 0, ...game.ourRecv[i] }]; });
-  // 상대 팀: 서브가 맞자마자 서브 전 자리 → 베이스 자리로 스위치 (서버는 서브 자리에서 걸어 들어옴)
+  // 우리 팀: 토스할 세터는 상대 서버가 서브 동작을 시작할 때부터 뛰고 있었어요 (js/core/formation.js "서브 때 자리 규칙")
+  const motion = serveMotionT();
+  game.our.forEach((_, i) => { tl.tracks['our:' + i] = [{ t: 0, ...(i === game.form.our.runner ? setterRunPos('our', motion) : game.ourRecv[i]) }]; });
+  // 상대 팀: 서브 전 자리 → 베이스 자리 (서버는 서브 자리에서 걸어 들어옴)
   game.opp.forEach((r, i) => {
     tl.tracks['opp:' + i] = [{ t: 0, ...(i === si ? OPP_SERVE_SPOT : game.oppStand[i]) }];
     tlMove(tl, 'opp:' + i, i === si ? 0.3 : 0, game.oppDef[i], i === si ? RULES.moveSpeed(r) : DEF_RULES.speed(r));

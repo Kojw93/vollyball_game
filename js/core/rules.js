@@ -374,7 +374,7 @@ const RULES = {
   planReceive(receivers, landing, pres, opts, rand = Math.random) {
     const T = opts.flight;
     // 수비 인지 범위에 공이 들어오는 선수는 모두 움직임 (아무도 없으면 가장 가까운 선수)
-    //  opts.skip = 리시브하지 않는 선수 번호들 (서브가 맞자마자 토스 자리로 뛰어가는 세터)
+    //  opts.skip = 리시브하지 않는 선수 번호들 (토스 자리로 뛰어가는 세터)
     const skip = opts.skip || [];
     const can = receivers.map((r, i) => i).filter((i) => !skip.includes(i));
     let involved = can.filter((i) => dist(receivers[i], landing) <= this.receiveRanges(receivers[i]).aware);

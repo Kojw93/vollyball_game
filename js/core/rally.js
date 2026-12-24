@@ -240,7 +240,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const seg = { t0: b.t0, dur: b.dur, qEnd: 1, from: b.from, to: { x: b.land.x, y: b.land.y, h: 0 }, arc: b.arc, path: b.path, via: b.via };
     const recv = P.map((r, i) => ({ ...r, ...flip(D, pos(D, i, b.t0)), delay: (b.delays && b.delays[i]) || 0 }));
     const descent = b.descent || Math.max(0.15, b.from.h / Math.max(0.5, dist(b.from, b.land)));
-    // 서브 리시브: 토스할 세터는 받지 않고 서브가 맞자마자 토스 자리로 뛰어가요 (js/core/formation.js)
+    // 서브 리시브: 토스할 세터는 받지 않고 토스 자리로 뛰어가요 (서브 동작이 시작될 때 이미 출발했어요) (js/core/formation.js)
     const runner = b.kind === 'serve' && teams[D].setter != null ? teams[D].setter : null;
     const plan = RULES.planReceive(recv, flip(D, b.land), b.pres || null, {
       flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0, ...(b.recv || {}),

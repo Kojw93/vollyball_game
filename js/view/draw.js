@@ -711,7 +711,7 @@ function drawPredictions() {
   if (game.phase !== 'flight') label(plan.thinksIn ? '낙하 예측 (인)' : '낙하 예측 (아웃)', c.x, c.y + c.r + 0.3, POST_COLOR);
 }
 
-// 서브 전: 리시브하는 팀의 세터가 서브가 맞자마자 뛰어갈 길 (점선 화살표, js/core/formation.js)
+// 서브 전: 리시브하는 팀의 세터가 서브 동작이 시작되면 뛰어갈 길 (점선 화살표, js/core/formation.js)
 function drawSetterRun(oppServing) {
   if (inRally() || !game.form) return;
   const ours = oppServing;
