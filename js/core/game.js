@@ -630,7 +630,7 @@ function goNext() {
 }
 function newSet() {
   const newGame = !!match.matchOver;
-  const from = newGame ? null : swapFrom(); // 세트 사이: 코트 체인지
+  const from = newGame ? null : swapFrom(), side = courtSwapped();
   // 세트 사이에는 모두 조금 회복, 새 경기는 다 회복한 채로
   for (const t of ['our', 'opp']) restAll(t, newGame ? 1e9 : SQUAD_RULES.SET_BREAK);
   if (newGame) { closeBox(match); clearBox(); } // 끝난 경기 기록은 "지난 경기"로
@@ -638,7 +638,7 @@ function newSet() {
   if (newGame) { match.leagueDone = false; match.scenarioDone = false; }
   saveMatch();
   savePlayers();
-  if (from) startSwap(from);
+  if (from && courtSwapped() !== side) startSwap(from); // 2세트가 끝났거나, 5세트 동전 던지기에서 반대쪽 코트가 나왔으면
   else nextServe();
 }
 
@@ -682,7 +682,7 @@ function startSwap(from) {
   ui.score();
   ui.button('건너뛰기 ▶', false);
   ui.hint(match.midSwap ? `🔄 ${MATCH_RULES.SWAP_POINT}점 코트 체인지! 두 팀이 코트를 바꿔요`
-    : `🔄 코트 체인지! ${match.setNo}세트는 반대쪽 코트에서 해요`);
+    : `🔄 코트 체인지! ${match.setNo >= MATCH_RULES.MAX_SETS ? '동전 던지기 결과, ' : ''}${match.setNo}세트는 반대쪽 코트에서 해요`);
   ui.coach();
   ui.servePick();
 }
@@ -1034,7 +1034,7 @@ function resetSet() {
   if (m.over) { m.sets[m.over]--; m.history.pop(); }
   const fresh = newMatch(null); // 1세트·5세트는 동전 던지기를 다시 해요
   if (m.setNo > 1 && m.setNo < MATCH_RULES.MAX_SETS) { fresh.serving = fresh.first = m.first; fresh.coin = false; }
-  Object.assign(match, fresh, { setNo: m.setNo, sets: { ...m.sets }, history: m.history.slice() });
+  Object.assign(match, fresh, { setNo: m.setNo, swapped: m.swapped, sets: { ...m.sets }, history: m.history.slice() });
   restoreSetBox(); // 선수별 기록도 이 세트 시작 때로
   saveMatch();
   nextServe();

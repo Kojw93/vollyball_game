@@ -44,7 +44,7 @@ const display = {
   showRecv: load('vb_showrecv_v1', true), // 리시브 원들을 화면에 보여줄지 (전체 켜기/끄기)
   // 범위별로 보여줄지: 서브 전 예측, 낙하 예상, 리시브 범위, 다이빙 범위, 수비 인지 범위, 겹친 곳, 토스 공격 자리, 공격 목표
   layers: { pre: true, post: true, rng: true, dive: true, aware: true, mc: true, toss: true, atk: true, ...load('vb_layers_v1', {}) },
-  // 코트 체인지(세트마다, 5세트는 8점에)를 화면에 보여줄지. 중계 시점은 실제 중계처럼 처음부터 켜져 있고,
+  // 코트 체인지(2세트 뒤, 5세트 동전 던지기와 8점)를 화면에 보여줄지. 중계 시점은 실제 중계처럼 처음부터 켜져 있고,
   //  다른 시점은 우리 팀이 늘 아래에 있도록 처음엔 꺼져 있어요
   tvFlip: load('vb_tvflip_v1', true),
   flip: load('vb_flip_v1', false),
