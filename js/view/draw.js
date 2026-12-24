@@ -27,10 +27,10 @@ const CAMS = {
   // 12/21 사용자: TV 중계 화면처럼 가로로. 카메라가 x=9 쪽 사이드라인 바깥 DIST m, 높이 HEIGHT m 에서 코트 가운데를 봐요.
   //  네트가 화면 가운데에 세로로 서고, 우리 팀(y 9~18)이 화면 왼쪽이에요.
   //  왼쪽 팀이 오른쪽을 볼 때 그 팀의 오른쪽(1번 자리)이 카메라에 가까운 게 실제와 맞아요 (12/23 사용자: 전에는 x=0 쪽에서 봐서 앞뒤가 거울처럼 뒤집혀 있었어요)
-  //  yaw = 카메라를 좌우로 돌린 각도. DIST·HEIGHT·yaw 는 공을 따라갈 때 js/view/tvcam.js 가 매 프레임 바꿔요
-  tv: { label: '중계', VZ: 1.0, DIST: 8, HEIGHT: 8, yaw: 0, side: true },
+  //  slide = 카메라가 고개를 돌리지(yaw) 않고 레일을 타듯 좌우로 pan m 미끄러져요. 그래서 사이드라인이 늘 수평이에요 (12/23 입체 도트, 12/24 중계도: 사용자)
+  //  DIST·HEIGHT·yaw·pan 은 js/view/tvcam.js 가 매 프레임 바꿔요
+  tv: { label: '중계', VZ: 1.0, DIST: 8, HEIGHT: 8, yaw: 0, pan: 0, slide: true, side: true },
   // 12/23 옥토패스식 2.5D 시험판 (js/view/hd2d.js, Three.js): 진짜 입체 경기장에 도트 선수를 세워요. 구도는 중계 시점과 같아요
-  //  slide = 카메라가 고개를 돌리지(yaw) 않고 레일을 타듯 좌우로 pan m 미끄러져요. 그래서 사이드라인이 늘 수평이에요 (12/23 사용자)
   hd: { label: '입체 도트', VZ: 1.12, DIST: 8, HEIGHT: 8, yaw: 0, pan: 0, slide: true, side: true, real: true },
   '3d': { label: '3D', VZ: 1.3, DIST: 10, HEIGHT: 20, real: true },
 };
@@ -1014,7 +1014,7 @@ function roundRect(x, y, w, h, r) {
 function announceBox(top, tall, server) {
   const W = canvas.width / dpr, H = canvas.height / dpr;
   if (!tvSide() || tvShot() === 'wide') return { bx: W * 0.08, bw: W * 0.84, by: top, bh: scale * tall, u: scale };
-  const slide = CAMS[display.cam].slide; // 입체 도트는 서브 때 코트 전체가 보여서, 코트를 덜 가리게 더 작게 더 아래에
+  const slide = CAMS[display.cam].slide; // 서브 때 코트 전체가 보여서, 코트를 덜 가리게 더 작게 더 아래에
   const u = slide ? Math.max(13, Math.min(28, H / 28)) : Math.max(16, Math.min(30, H / 15));
   const bw = Math.min(W * 0.44, u * 14), bh = u * tall;
   const bx = P(server.x, server.y).X < W / 2 ? W * 0.97 - bw : W * 0.03;

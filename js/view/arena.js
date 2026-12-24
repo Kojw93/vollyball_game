@@ -335,7 +335,7 @@ function drawArena(W, H) {
   // 관중: 환호하는 동안만 그림이 바뀌어요 (평소에는 지난번 그림을 그대로 써서 가벼워요)
   const pose = crowdPose();
   crowdNow = display.crowd ? { pose, color: crowdTeams() } : null;
-  const key = [display.crowd && pose.our + '' + pose.opp, display.cam, bw, bh, dpr, scale, tilt.F, tilt.ox, tilt.oy, C.DIST, C.HEIGHT, C.yaw].join();
+  const key = [display.crowd && pose.our + '' + pose.opp, display.cam, bw, bh, dpr, scale, tilt.F, tilt.ox, tilt.oy, C.DIST, C.HEIGHT, C.yaw, C.pan].join();
   if (key !== arenaKey) {
     arenaKey = key;
     if (arenaCanvas.width !== bw || arenaCanvas.height !== bh || !arenaBuf) {
@@ -362,9 +362,9 @@ function arenaRay(X, C, out) {
   const phi = camPitch(C), c = Math.cos(phi), s = Math.sin(phi);
   const u = (X - tilt.ox) / tilt.F, a = u * c, b = u * C.HEIGHT * s; // 옆으로 간 거리 = a·r + b
   if (C.side) { // 경기장 좌표 (카메라 쪽이 x 0, arenaP 참고)
-    const cy = Math.cos(C.yaw || 0), sy = Math.sin(C.yaw || 0);
-    out.dx = cy - a * sy; out.ax = -b * sy - C.DIST;
-    out.dy = -(sy + a * cy); out.ay = 9 - b * cy;
+    const cy = Math.cos(C.yaw || 0), sy = Math.sin(C.yaw || 0), b0 = b + (C.pan || 0);
+    out.dx = cy - a * sy; out.ax = -b0 * sy - C.DIST;
+    out.dy = -(sy + a * cy); out.ay = 9 - b0 * cy;
   } else {
     out.dx = a; out.ax = 4.5 + b;
     out.dy = -1; out.ay = 18 + C.DIST;
