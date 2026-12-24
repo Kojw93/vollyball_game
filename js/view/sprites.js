@@ -162,11 +162,12 @@ function animCycle(names, phase) {
 //  pose = js/core/scene.js poseAt 의 값 (null 이면 기본 자세/달리기), move = 'run' | 'shuffle' | null, clock = 애니메이션 시계(초)
 //  돌려주는 값: { a, b, w (두 장면 사이 어디쯤), rot (몸 눕히는 각도, 방향은 그리는 쪽이 공 쪽으로), hop (제자리 뛰기 m),
 //               reach (옆 리시브: 공이 있는 쪽 코트 x 부호, 없으면 0) }
-function spriteFrame(pose, move, clock, seed) {
+//  step = 발걸음(1 = 한 바퀴, js/view/draw.js velocityOf). 달리기 그림이 여러 장인 선수가 써요 (js/view/art.js)
+function spriteFrame(pose, move, clock, seed, step = 0) {
   const done = (f, extra = {}) => ({ hop: 0, reach: 0, face: faceOf(pose), sy: squashOf(pose), ...f, ...extra });
   if (!pose) {
-    if (move === 'shuffle') return done(animCycle(['shuffle0', 'shuffle1'], clock * 5 + seed * 2));
-    if (move) return done(animCycle(['run0', 'run1', 'run2', 'run3'], clock * 8 + seed * 4));
+    if (move === 'shuffle') return done(animCycle(['shuffle0', 'shuffle1'], clock * 5 + seed * 2), { move, step });
+    if (move) return done(animCycle(['run0', 'run1', 'run2', 'run3'], clock * 8 + seed * 4), { move, step });
     const f = animCycle(['ready0', 'ready1'], clock * 1.4 + seed * 2);
     f.w = 0.5 - 0.5 * Math.cos(f.w * Math.PI); // 부드럽게
     return done(f);
@@ -635,7 +636,8 @@ function spriteImage(p, kit, dir, fr, mirror) {
 
 // 지금 동작에 맞는 그림 고르기 (2D blitSprite 와 입체 도트 시점 js/view/hd2d.js 가 같이 써요)
 //  돌려주는 값: s = { canvas 그림, H 선수 키 칸 수, ax·ay 발 위치 }, flipX = 좌우로 뒤집을지
-function spritePick(p, kit, dir, fr, sideScreen, faceScreen) {
+//  plain = 등번호를 찍지 않은 그림 (입체 도트는 그래픽카드가 번호를 찍어요)
+function spritePick(p, kit, dir, fr, sideScreen, faceScreen, plain = false) {
   const d = dir === 'left' || dir === 'right' ? 'side' : dir;
   // 옆 리시브 그림은 선수의 왼쪽으로 팔을 뻗어요: 앞모습이면 화면 오른쪽, 뒷모습이면 화면 왼쪽
   const mirror = fr.reach ? (d === 'front' ? sideScreen < 0 : d === 'back' ? sideScreen > 0 : false) : false;
@@ -643,7 +645,7 @@ function spritePick(p, kit, dir, fr, sideScreen, faceScreen) {
   const flipX = art ? (d === 'side' ? dir === 'left' : faceScreen < 0) : dir === 'left';
   const num = p && p.num;
   const s = art
-    ? { canvas: num != null ? numberedArt(art, art.folder, num, kit.text, flipX) : art.im, H: art.H, ax: art.ax, ay: art.h }
+    ? { canvas: num != null && !plain ? numberedArt(art, art.folder, num, kit.text, flipX) : art.im, H: art.H, ax: art.ax, ay: art.h }
     : spriteImage(p, kit, d, fr, mirror);
   return { s, art, flipX };
 }

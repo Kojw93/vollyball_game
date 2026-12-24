@@ -490,11 +490,31 @@ const hd2d = (() => {
     };
     return { mat, soft };
   }
+  let blank = null;
+  function numberSlot() {
+    if (!blank) { const c = document.createElement('canvas'); c.width = c.height = 1; blank = texture(c); }
+    return { numOn: { value: 0 }, numFlip: { value: 0 }, numIm: { value: blank }, numKit: { value: blank }, numBox: { value: [0, 0, 1, 1] } };
+  }
+  // 이 선수 그림에 번호를 찍을 자리 정하기 (js/view/art.js numStamp)
+  function putNumber(n, e, art, flipX) {
+    const mask = art && art.jx != null && e.p.num != null && kitMask(art.folder, art.key);
+    n.numOn.value = mask ? 1 : 0;
+    if (!mask) return;
+    const st = numStamp(art, e.p.num, e.kit.text);
+    n.numIm.value = skin(st.im); n.numKit.value = skin(mask);
+    n.numFlip.value = flipX ? 1 : 0;
+    n.numBox.value = [st.x, st.y, st.im.width, st.im.height];
+  }
   // 선수 그림 재질: 위에서 오는 빛이 머리·어깨 윗부분을 밝히고, 다리 쪽은 살짝 어두워요
-  function lit(mat) {
+  //  번호(num)는 그림에 미리 찍지 않고 여기서 찍어요: 그림을 선수마다·좌우마다 따로 안 만들어도 돼서, 동작이 많아져도 가벼워요
+  function lit(mat, num = numberSlot()) {
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.glow = glow;
-      sh.fragmentShader = 'uniform float glow;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      Object.assign(sh.uniforms, num, { glow });
+      sh.fragmentShader = 'uniform float glow, numOn, numFlip;\nuniform sampler2D numIm, numKit;\nuniform vec4 numBox;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        // 번호: 옷 칸(numKit) 안에만, 옷 주름만큼 어둡게. numBox = 찍을 자리(그림 칸: 왼쪽, 위, 가로, 세로)
+        vec2 nq = ( vec2( vMapUv.x, 1.0 - vMapUv.y ) * vec2( textureSize( map, 0 ) ) - numBox.xy ) / numBox.zw;
+        vec4 nc = texture2D( numIm, vec2( mix( nq.x, 1.0 - nq.x, numFlip ), 1.0 - nq.y ) ), nk = texture2D( numKit, vMapUv );
+        if ( numOn > 0.5 && nq.x > 0.0 && nq.x < 1.0 && nq.y > 0.0 && nq.y < 1.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, nc.rgb * nk.rgb, nc.a * nk.a );
         vec2 cell = 1.0 / vec2( textureSize( map, 0 ) );
         // 맨 바깥 검은 테두리는 그대로 두고, 그 바로 안쪽 칸만 밝혀요
         float open = texture2D( map, vMapUv + vec2( 0.0, 1.5 ) * cell ).a * ( 1.0 - texture2D( map, vMapUv + vec2( 0.0, 4.5 ) * cell ).a );
@@ -763,26 +783,26 @@ const hd2d = (() => {
   const warmed = new Set(), BENCH_KEYS = ['side_stand', 'side_cheer', 'side_fists', 'side_sad']; // 후보 선수가 쓰는 동작
   let warmKey = '', warmList = [];
   function warmUp(people) {
-    const who = (e) => [e.team, e.p.name, e.p.num, e.kit.fill, e.kit.text, e.bench ? 'bench' : '', realBody].join();
-    const key = people.map(who).join('|');
-    if (key !== warmKey) { // 선수가 바뀌면(교체 · 새 경기) 새로 온 선수 것만
+    const who = (e) => artSetOf(e.p) + (ART_TINT[artSetOf(e.p)] ? e.kit.fill : '') + ' '; // 같은 그림, 같은 옷 색이면 한 번만
+    const key = people.map((e) => who(e) + !!e.bench).join('|');
+    if (key !== warmKey) { // 선수가 바뀌면(교체 · 새 경기) 새로 온 그림만
       warmKey = key;
-      warmList = [];
-      const come = people.filter((e) => !warmed.has(who(e))); // 이미 다 만든 선수는 빼고
+      const list = new Map();
       // 옆모습을 가장 많이 쓰니까 먼저
-      for (const side of [true, false]) for (const e of come) for (const k of e.bench ? BENCH_KEYS : artKeys(e.p)) {
-        if (k.startsWith('side_') === side) for (const flip of [false, true]) warmList.push({ e, k, flip, who: who(e) });
+      for (const side of [true, false]) for (const e of people) for (const k of e.bench ? BENCH_KEYS : artKeys(e.p)) {
+        const id = who(e) + k;
+        if (k.startsWith('side_') === side && !warmed.has(id) && !list.has(id)) list.set(id, { e, k, id });
       }
-      warmList.reverse(); // 뒤에서부터 꺼내 써요
+      warmList = [...list.values()].reverse(); // 뒤에서부터 꺼내 써요
     }
     // 서브가 날아가는 동안은 쉬어요: 카메라도 움직여서 할 일이 가장 많을 때예요
     if (fresh || !warmList.length || skins.size >= MAX_SKINS - 100 || game.phase === 'toss' || game.phase === 'flight') return;
-    const { e, k, flip, who: id } = warmList[warmList.length - 1];
-    const c = artReady(e.p, e.kit, k, flip);
-    if (!c) return; // 그림 파일을 아직 불러오는 중
+    const { e, k, id } = warmList[warmList.length - 1];
+    const ims = artReady(e.p, e.kit, k);
+    if (!ims) return; // 그림 파일을 아직 불러오는 중
     warmList.pop();
-    if (!warmList.some((o) => o.who === id)) warmed.add(id);
-    if (!skins.has(c)) renderer.initTexture(skin(c));
+    warmed.add(id);
+    for (const c of ims) if (!skins.has(c)) renderer.initTexture(skin(c));
   }
   // 이름표 (발밑 글자). 뒤 선수 이름은 앞 선수 몸에 가려요
   const names = new Map();
@@ -811,7 +831,8 @@ const hd2d = (() => {
     a = { root: new T.Group(), tip: new T.Group(), body: new T.Mesh(unit), name: new T.Mesh(new T.PlaneGeometry(1, 1)) };
     a.dark = shadowMaterial();
     // 재질은 선수마다 하나씩 두고 그림(map)만 갈아 끼워요
-    a.body.material = lit(new T.MeshBasicMaterial({ transparent: true, alphaTest: 0.08, ...BOTH }));
+    a.num = numberSlot();
+    a.body.material = lit(new T.MeshBasicMaterial({ transparent: true, alphaTest: 0.08, ...BOTH }), a.num);
     a.name.material = new T.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
     a.shades = GYM.AT.map(() => {
       const m = new T.Mesh(unit, a.dark.mat);
@@ -863,8 +884,8 @@ const hd2d = (() => {
     const a = actor(e.team + ':' + e.i);
     const base = P(e.pos.x, e.pos.y);
     const face = faceSide(e, e.pos, base);
-    const pick = spritePick(e.p, e.kit, facingDir(e, e.pos, e.look), e.fr, face, face);
-    const { s, flipX } = pick, fr = e.fr;
+    const pick = spritePick(e.p, e.kit, facingDir(e, e.pos, e.look), e.fr, face, face, true);
+    const { s, art, flipX } = pick, fr = e.fr;
     const x = flipped ? 9 - e.pos.x : e.pos.x, y = flipped ? 18 - e.pos.y : e.pos.y;
     a.root.visible = a.under.visible = true;
     a.name.visible = !e.bench; // 후보 선수는 이름표가 없어요
@@ -880,6 +901,7 @@ const hd2d = (() => {
     a.body.position.set(-s.ax * kx, -(h - s.ay) * ky - pivot, 0);
     a.body.scale.set(w * kx, h * ky, 1);
     a.body.material.map = skin(s.canvas);
+    putNumber(a.num, e, art, flipX);
     a.body.renderOrder = order;
     if (display.light) castActor(a, 9 - y, x - 9, Math.max(0, e.lift));
     if (e.bench) return;
@@ -948,6 +970,7 @@ const hd2d = (() => {
     warmUp(people);
   };
   api.info = () => renderer.info;
+  api.skins = () => skins.size;
 
   return api;
 })();

@@ -19,6 +19,7 @@
 //  12/21 중계 시점용: 다섯 묶음 모두 side_ 16개(오른쪽을 보는 비스듬한 옆모습, 3/4) 추가. 옆을 볼 때 정면 대신 이걸 써요
 //  real = 12/24 시험: 실제 신체 비율(약 7등신) 선수 하나. 켜면(realBody) 모든 선수가 이 그림을 써요. 12/20 에 만들어 둔 그림을 다시 씀
 //  avatar = 12/21, 자기 그림이 없는 선수 모두가 쓰는 기본 선수(상대팀 전부). 파란 옷을 그린 뒤 팀 옷 색으로 바꿔 칠해요(ART_TINT)
+//    12/24 달리기(옆 8장, 앞·뒤 4장)와 옆걸음(방향마다 2장) 추가: <방향>_run0…, <방향>_shuffle0…. 다른 선수는 아직 예전 2장(side_runA/B)
 // 선수 이름 → 그림 묶음(폴더). 12/20 7등신도 만들어 비교했는데 사용자가 3등신으로 정했어요
 const ART_PLAYERS = { '백채림': 'baek', '인쿠시': 'ink', '츠바키': 'tsu', '황연주': 'hwang' };
 // 자기 그림이 없는 선수는 기본 선수 그림을 써요 (사용자 12/21: 상대팀은 전부 기본 아바타 하나로)
@@ -92,6 +93,9 @@ function setRealBody(on) {
   save('vb_realbody_v1', on);
   if (on) loadArtSet('real');
 }
+// 여러 장짜리 달리기(run0, run1 …)·옆걸음(shuffle0 …) 그림: 방향마다 장수가 달라도 돼요. 없는 선수는 0
+const cycleLen = (man, name) => { let n = 0; while (man[name + n]) n++; return n; };
+const artRuns = (p) => !!ART_SETS[artSetOf(p)].man.front_run0;
 const artLast = new WeakMap(); // 선수마다 마지막으로 그린 그림 (새 그림이 아직 안 불러와졌으면 이걸 그대로 써요)
 function artFrame(p, d, fr, kit) {
   const folder = artSetOf(p);
@@ -120,6 +124,8 @@ function artFrame(p, d, fr, kit) {
     }
   }
   let key = dir + '_' + act;
+  const len = fr.move ? cycleLen(man, d + '_' + fr.move) : 0;
+  if (len) key = d + '_' + fr.move + Math.floor((((fr.step % 1) + 1) % 1) * len);
   for (let n = 0; n < 3 && !man[key]; n++) { act = ART_FALLBACK[act] || 'ready'; key = dir + '_' + act; }
   const im = man[key] && artImage('img/players/' + folder + '/' + key + '.png');
   if (im) { const f = { im: paint(im, key), H, key, folder, ...man[key] }; artLast.set(lastKey, f); return f; }
@@ -140,34 +146,46 @@ const NUM_DOTS = { // 3×5 도트 숫자
 const NUM_SIZE = { front: 0.10, back: 0.14, side: 0.09, q: 0.09 }; // 번호 높이 / 그림 높이
 const numScratch = [0, 1].map(() => document.createElement('canvas')); // 만드는 동안만 쓰는 그림판 (매번 새로 만들면 메모리 청소 때 화면이 멈칫해요)
 const numCache = new WeakMap(); // 그림(팀 색 칠한 그림 포함)마다 → 번호·색·뒤집기별 완성 그림
+// 번호 도장: 번호만 찍힌 작은 그림(테두리 1칸 포함)과, 선수 그림에서 찍을 자리 { im, x, y } (왼쪽 위 칸)
+const stamps = new Map();
+function numStamp(art, num, color) {
+  const dir = art.key.split('_')[0];
+  const px = Math.max(1, Math.round((art.h * (NUM_SIZE[dir] || 0.1)) / 5)); // 숫자 한 칸 = 그림 몇 칸
+  const sx = dir === 'side' || dir === 'q' ? Math.max(1, Math.round(px * 0.7)) : px; // 가로 칸 크기
+  const str = String(num);
+  const tw = str.length * 3 * sx + (str.length - 1) * sx, th = 5 * px;
+  const ck = [str, color, px, sx].join();
+  let im = stamps.get(ck);
+  if (!im) {
+    im = document.createElement('canvas'); im.width = tw + 2; im.height = th + 2;
+    const g = im.getContext('2d');
+    const cells = (fn) => [...str].forEach((d, i) => {
+      const bits = NUM_DOTS[d] || '';
+      for (let k = 0; k < 15; k++) if (bits[k] === '1') fn(1 + i * 4 * sx + (k % 3) * sx, 1 + Math.floor(k / 3) * px);
+    });
+    g.fillStyle = 'rgba(20,20,30,0.55)';
+    cells((x, y) => g.fillRect(x - 1, y - 1, sx + 2, px + 2));
+    g.fillStyle = color;
+    cells((x, y) => g.fillRect(x, y, sx, px));
+    stamps.set(ck, im);
+  }
+  return { im, x: Math.round(art.jx - tw / 2) - 1, y: Math.round(art.jy - th / 2) - 1 };
+}
+const kitMask = (folder, key) => artImage('img/players/' + folder + '/kit/' + key + '.png');
 function numberedArt(art, folder, num, color, flipX) {
-  const mask = artImage('img/players/' + folder + '/kit/' + art.key + '.png');
+  const mask = kitMask(folder, art.key);
   if (!mask || art.jx == null) return art.im;
   let byIm = numCache.get(art.im);
   if (!byIm) { byIm = new Map(); numCache.set(art.im, byIm); }
   const ck = num + color + (flipX ? 'm' : '');
   let c = byIm.get(ck);
   if (c) return c;
-  const w = art.im.width, h = art.im.height;
-  const dir = art.key.split('_')[0];
-  const px = Math.max(1, Math.round((art.h * (NUM_SIZE[dir] || 0.1)) / 5)); // 숫자 한 칸 = 그림 몇 칸
-  const sx = dir === 'side' || dir === 'q' ? Math.max(1, Math.round(px * 0.7)) : px; // 가로 칸 크기
-  const str = String(num);
-  const tw = str.length * 3 * sx + (str.length - 1) * sx, th = 5 * px;
-  const x0 = Math.round(art.jx - tw / 2), y0 = Math.round(art.jy - th / 2);
+  const w = art.im.width, h = art.im.height, st = numStamp(art, num, color);
   const mk = (n) => { const k = numScratch[n]; k.width = w; k.height = h; return [k, k.getContext('2d')]; }; // 크기를 넣으면 깨끗이 지워져요
-  // 1) 번호 도트 (테두리 1칸 + 글자). 그림을 좌우로 뒤집어 그릴 때는 글자가 바로 보이게 미리 뒤집어 둬요
+  // 1) 번호 도장. 그림을 좌우로 뒤집어 그릴 때는 글자가 바로 보이게 미리 뒤집어 둬요
   const [L, l] = mk(0);
-  if (flipX) { l.translate(w, 0); l.scale(-1, 1); }
-  const lx = flipX ? w - x0 - tw : x0;
-  const cells = (fn) => [...str].forEach((d, i) => {
-    const bits = NUM_DOTS[d] || '';
-    for (let k = 0; k < 15; k++) if (bits[k] === '1') fn(lx + i * 4 * sx + (k % 3) * sx, y0 + Math.floor(k / 3) * px);
-  });
-  l.fillStyle = 'rgba(20,20,30,0.55)';
-  cells((x, y) => l.fillRect(x - 1, y - 1, sx + 2, px + 2));
-  l.fillStyle = color;
-  cells((x, y) => l.fillRect(x, y, sx, px));
+  if (flipX) { l.translate(2 * st.x + st.im.width, 0); l.scale(-1, 1); }
+  l.drawImage(st.im, st.x, st.y);
   l.setTransform(1, 0, 0, 1, 0, 0);
   // 2) 유니폼 안으로 자르기
   l.globalCompositeOperation = 'destination-in';
@@ -188,13 +206,11 @@ function numberedArt(art, folder, num, color, flipX) {
   return c;
 }
 
-// 미리 만들어 두기 (입체 도트 시점 js/view/hd2d.js): 이 선수가 쓰는 그림 이름들, 그중 하나를 번호까지 찍어 완성한 그림
+// 미리 만들어 두기 (입체 도트 시점 js/view/hd2d.js): 이 선수가 쓰는 그림 이름들, 그중 하나를 팀 색까지 칠한 그림과 옷 칸 그림
+//  번호는 그래픽카드가 그릴 때 찍어서(hd2d.js lit), 같은 그림을 쓰는 같은 팀 선수들은 그림 한 장을 같이 써요
 //  artReady 는 그림 파일을 아직 불러오는 중이면 null
 const artKeys = (p) => Object.keys(ART_SETS[artSetOf(p)].man);
-function artReady(p, kit, key, flipX) {
-  const folder = artSetOf(p), dir = 'img/players/' + folder + '/';
-  const im = artImage(dir + key + '.png');
-  if (!im || !artImage(dir + 'kit/' + key + '.png')) return null;
-  const art = { im: ART_TINT[folder] ? tintedArt(im, folder, key, kit.fill) : im, key, ...ART_SETS[folder].man[key] };
-  return p.num != null ? numberedArt(art, folder, p.num, kit.text, flipX) : art.im;
+function artReady(p, kit, key) {
+  const folder = artSetOf(p), im = artImage('img/players/' + folder + '/' + key + '.png'), mask = kitMask(folder, key);
+  return im && mask ? [ART_TINT[folder] ? tintedArt(im, folder, key, kit.fill) : im, mask] : null;
 }

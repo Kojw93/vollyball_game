@@ -173,7 +173,7 @@ function benchPlayers() {
     const w = walks.find((o) => o.team === team && o.out === ri), e = { team, i: 'b' + n, p, bench: true, sideX: 1, kit };
     if (w) { // 방금 교체된 선수: 코트에서 구석으로 걸어 나가는 중
       const pos = walkPos(w.from, home, w.t0, w.end), v = velocityOf(team + ':b' + n, pos);
-      const fr = spriteFrame(null, moveKind(v, home, pos), now(), 0);
+      const fr = spriteFrame(null, moveKind(v, home, pos), now(), 0, v.step);
       out.push({ ...e, pos, look: home, fr, lift: fr.hop });
     } else if (display.cam !== 'top') { // 탑뷰는 후보 구역이 화면 밖이에요
       const fr = spriteFrame({ kind }, null, now(), (n * 0.37) % 1);

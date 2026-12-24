@@ -456,28 +456,45 @@ function facingDir(e, pos, look = lookOfPlayer(e, pos)) {
   return dx > 0 ? 'right' : 'left';
 }
 
-// 움직이는 빠르기: 지난번 그린 위치와 비교 (게임 시계 기준, 멈춰 있으면 그대로). { vx, vy } m/초
+// 발걸음: 1초에 달리기 한 바퀴(두 걸음)를 BASE + PER_M × 빠르기(m/초) 번. BACK = 이보다 느리면 공을 보면서 뒷걸음(옆걸음 그림)
+const STEP = { BASE: 0.8, PER_M: 0.3, BACK: 2.5, HOLD: 0.12 };
+// 움직이는 빠르기와 발걸음(step, 1 = 한 바퀴): 지난번 그린 위치와 비교 (게임 시계 기준, 멈춰 있으면 그대로). { vx, vy } m/초
 const motion = new Map();
 function velocityOf(key, pos) {
   const t = now();
   const m = motion.get(key);
-  if (!m) { motion.set(key, { x: pos.x, y: pos.y, t, vx: 0, vy: 0 }); return { vx: 0, vy: 0 }; }
+  if (!m) { motion.set(key, { x: pos.x, y: pos.y, t, vx: 0, vy: 0, step: 0 }); return { vx: 0, vy: 0, step: 0 }; }
   const dt = t - m.t;
   if (dt > 0.03) {
     const k = dt > 0.5 ? 0 : 0.6;
     m.vx = m.vx * (1 - k) + ((pos.x - m.x) / dt) * k;
     m.vy = m.vy * (1 - k) + ((pos.y - m.y) / dt) * k;
+    m.step += dt * (STEP.BASE + STEP.PER_M * Math.hypot(m.vx, m.vy)); // 빨리 뛸수록 발도 빨리
     m.x = pos.x; m.y = pos.y; m.t = t;
   }
-  return { vx: m.vx, vy: m.vy };
+  return { vx: m.vx, vy: m.vy, step: m.step };
 }
 // 달리기 / 옆으로 걷기 / 서 있음: 보는 방향과 움직이는 방향이 거의 직각이면 사이드 스텝
-function moveKind(v, look, pos) {
+//  turn = 뛰는 쪽을 보는 그림이 있는 선수: 보는 쪽 반대로 천천히 가면 뒷걸음, 빠르면 그쪽으로 돌아서 달려요
+function moveKind(v, look, pos, turn = false) {
   const sp = Math.hypot(v.vx, v.vy);
   if (sp < 0.6) return null;
   const lx = look.x - pos.x, ly = look.y - pos.y, ll = Math.hypot(lx, ly) || 1;
-  const along = Math.abs((v.vx * lx + v.vy * ly) / (ll * sp));
+  const cos = (v.vx * lx + v.vy * ly) / (ll * sp), along = Math.abs(cos);
+  if (turn && cos < 0 && sp < STEP.BACK) return 'shuffle';
   return along < 0.45 && sp < 4.5 ? 'shuffle' : 'run';
+}
+
+// 몸을 돌리거나 걸음을 바꾸는 건 STEP.HOLD 초 넘게 이어질 때만 (방향이 순간순간 깜빡이지 않게)
+const steadyMem = new Map();
+function steady(key, pos, look, move) {
+  const id = move + facingDir({}, pos, look), t = now(), off = { x: look.x - pos.x, y: look.y - pos.y };
+  const m = steadyMem.get(key);
+  if (!m || m.id === id || t < m.t || t - m.t > 0.5) { steadyMem.set(key, { id, move, off, t, want: id, since: t }); return { look, move }; } // t = 마지막으로 그린 때
+  m.t = t;
+  if (m.want !== id) { m.want = id; m.since = t; }
+  if (t - m.since >= STEP.HOLD) { Object.assign(m, { id, move, off }); return { look, move }; }
+  return { look: { x: pos.x + m.off.x, y: pos.y + m.off.y }, move: m.move };
 }
 
 // 도트 선수 세우기 (js/view/sprites.js)
@@ -488,8 +505,13 @@ function actorState(e) {
   const pose = e.walkTo ? null : poseAt(e.team, e.i);
   const seed = ((e.i * 0.37) + (e.team === 'opp' ? 0.5 : 0)) % 1;
   const sideX = pose && pose.side ? Math.sign(pose.side) : (seed < 0.5 ? -1 : 1); // 모르면 선수마다 정해진 쪽
-  const look = e.walkTo || lookOfPlayer(e, pos);
-  const fr = spriteFrame(pose, moveKind(velocityOf(e.team + ':' + e.i, pos), look, pos), now(), seed);
+  const key = e.team + ':' + e.i, v = velocityOf(key, pos), turn = artRuns(p);
+  let look = e.walkTo || lookOfPlayer(e, pos), move = moveKind(v, look, pos, turn);
+  if (turn && !pose) {
+    if (move === 'run') look = { x: pos.x + v.vx * 5, y: pos.y + v.vy * 5 }; // 달릴 때는 뛰는 쪽을 봐요
+    ({ look, move } = steady(key, pos, look, move));
+  }
+  const fr = spriteFrame(pose, move, now(), seed, v.step);
   return { pose, look, fr, sideX, lift: poseLift(pose, p) + fr.hop, kit: kitOf(e.team, p), touch: e.walkTo ? null : touchFace(e.team, e.i) }; // touch = 공에 닿는 중이면 고정할 방향 (js/view/touch.js)
 }
 // 얼굴을 화면 어느 쪽으로 돌릴지 (+1 오른쪽, -1 왼쪽): 보는 곳(랠리 중엔 공)이 화면에서 왼쪽/오른쪽 어디인지.
