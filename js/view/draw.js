@@ -506,7 +506,9 @@ function actorState(e) {
   const seed = ((e.i * 0.37) + (e.team === 'opp' ? 0.5 : 0)) % 1;
   const sideX = pose && pose.side ? Math.sign(pose.side) : (seed < 0.5 ? -1 : 1); // 모르면 선수마다 정해진 쪽
   const key = e.team + ':' + e.i, v = velocityOf(key, pos), turn = artRuns(p);
-  let look = e.walkTo || lookOfPlayer(e, pos), move = moveKind(v, look, pos, turn);
+  // 때리거나 블록하는 동안은 공이 어디 있든 네트 쪽을 봐요 (공을 맞히는 선수는 touch 가 방향을 정해요)
+  const net = pose && /^(spike|tip|block)$/.test(pose.kind) ? { x: pos.x, y: netAhead(e.team, pos.y) } : null;
+  let look = e.walkTo || net || lookOfPlayer(e, pos), move = moveKind(v, look, pos, turn);
   if (turn && !pose) {
     if (move === 'run') look = { x: pos.x + v.vx * 5, y: pos.y + v.vy * 5 }; // 달릴 때는 뛰는 쪽을 봐요
     ({ look, move } = steady(key, pos, look, move));

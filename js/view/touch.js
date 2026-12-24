@@ -9,7 +9,6 @@
 
 const TOUCH = {
   VIA: 0.07,   // 공격수 손에서 블로커 손까지 가는 시간 (초)
-  FACE: 0.25,  // 닿는 순간 앞뒤로 보는 방향을 고정하는 시간 (초)
   STEP: 0.45,  // 스파이크: 손이 공에 오도록 선수를 뒤로 옮겨 보여주는 시간 (초, 앞뒤로 부드럽게)
   HIT_H: 2.6,  // 스파이크 공은 적어도 이 높이(m)에서 맞아요 (네트 2.24m 를 넘어가게)
   NET_H: 2.42, // 네트를 넘어가는 공은 적어도 이 높이(m)로 넘어가요 (네트 2.24m + 공 반지름)
@@ -25,7 +24,7 @@ const HANDS = {
   avatar: {
     side_recv: [66, 53], side_set: [44, 5], side_block: [61, 8], side_dig: [60, 69], side_hit: [24, 0], side_hold: [60, 62], side_reach: [90, 53], side_serveHit: [16, 4], side_tip: [20, 0], side_tossUp: [67, 12], side_underHit: [61, 57],
     side_hitL: [65, 0], side_tipL: [68, 10], side_serveHitL: [62, 1], side_tossUpL: [75, 22], side_underHitL: [63, 60],
-    front_recv: [28, 78], front_set: [33, 10], front_block: [52, 5], front_dig: [28, 85], front_hit: [8, 2], front_hold: [25, 72], front_reach: [62, 69], front_serveHit: [7, 2], front_tip: [8, 16], front_tossUp: [75, 16], front_underHit: [64, 67],
+    front_recv: [28, 78], front_set: [33, 10], front_block: [52, 5], front_dig: [33, 84], front_hit: [8, 2], front_hold: [25, 72], front_reach: [84, 61], front_serveHit: [7, 2], front_tip: [8, 16], front_tossUp: [75, 16], front_underHit: [64, 67],
     back_recv: [23, 66], back_set: [34, 14], back_block: [57, 10], back_dig: [35, 76], back_hit: [48, 0], back_hold: [24, 63], back_reach: [83, 62], back_serveHit: [54, 4], back_tip: [48, 0], back_tossUp: [4, 16], back_underHit: [55, 48] },
   baek: { side_recv: [62, 67], side_set: [48, 0], side_hit: [88, 22], side_block: [68, 4],
     front_recv: [26, 86], front_set: [35, 9], front_hit: [81, 7], front_block: [78, 7],
@@ -105,7 +104,7 @@ function rallyTouches(tl) {
   const touch = (key, kind, t, look, side = 0) => {
     const [team, n] = key.split(':'), i = +n;
     const pos = tlPos(tl, key, t), h = touchAt(team, i, kind, pos, look, { kind, q: 0, side });
-    const f = { key, t, dir: h.dir, face: h.face };
+    const f = { key, kind, t, dir: h.dir, face: h.face };
     faces.push(f);
     if (HAND_OF[kind] !== 'hit') return h;
     // 스파이크: 팔을 앞으로 뻗은 그림이라, 공을 앞으로 옮기면 네트를 넘어가 버려요. 대신 선수가 공 뒤에서 때리게 해요
@@ -118,13 +117,14 @@ function rallyTouches(tl) {
     add[k] = null;
     if (q && q.kind === 'serve') {
       const [team, n] = q.key.split(':'), h = serveHit(team, +n, q.serve);
-      faces.push({ key: q.key, t: b.t0, dir: h.dir, face: h.face });
+      faces.push({ key: q.key, kind: 'serve', t: b.t0, dir: h.dir, face: h.face });
       add[k] = minus(h, from);
     } else if (q) {
       const pos = tlPos(tl, q.key, b.t0);
       const turned = tl.marks.find((m) => m.type === 'face' && m.key === q.key && b.t0 >= m.t0 && b.t0 <= m.t1); // 세터가 몸을 돌린 쪽
       const look = turned ? { x: pos.x + turned.dir.x * 3, y: pos.y + turned.dir.y * 3 }
-        : HAND_OF[q.kind] === 'hit' || /^set/.test(q.kind) ? b.to
+        : HAND_OF[q.kind] === 'hit' ? { x: b.to.x, y: netAhead(q.key.split(':')[0], b.to.y) } // 블록에 막혀 되돌아오는 공이어도 네트 쪽을 보고 때려요
+        : /^set/.test(q.kind) ? b.to
         : k ? tl.balls[k - 1].from : SERVER_SPOT; // 받을 때는 공이 온 쪽
       if (dist(pos, from) < TOUCH.FAR) add[k] = minus(touch(q.key, q.kind, b.t0, look, q.side), from);
     }
@@ -133,6 +133,8 @@ function rallyTouches(tl) {
   touchMemo = { tl, view, n: tl.balls.length, faces, add, via, gap: [] };
   return touchMemo;
 }
+// 네트 너머의 y: 이미 너머면 그대로, 아니면 네트 3m 뒤
+const netAhead = (team, y) => (team === 'our' ? Math.min(y, RULES.NET_Y - 3) : Math.max(y, RULES.NET_Y + 3));
 const minus = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, h: a.h - b.h });
 // 공 b 를 u 만큼은 d0, v 만큼은 d1 쪽으로 옮긴 자리
 const shifted = (b, d0, u, d1, v) => {
@@ -204,7 +206,7 @@ function flightTouch(s) {
     const i = plan.idx, pos = receiverEnd(i), end = ballPath(s, s.flightEnd);
     if (dist(pos, end) < TOUCH.FAR) {
       const h = touchAt('opp', i, kind, pos, SERVER_SPOT, { kind, q: 0, side: (s.hitPoint || s.landing).x - pos.x });
-      Object.assign(flightMemo, { i, dir: h.dir, face: h.face, add: minus(h, end) });
+      Object.assign(flightMemo, { i, kind, dir: h.dir, face: h.face, add: minus(h, end) });
     }
   }
   return flightMemo;
@@ -226,7 +228,8 @@ function touchStep(team, i) {
   const v = 1 - Math.abs(t - f.t) / TOUCH.STEP, w = v * v * (3 - 2 * v);
   return { x: f.step.x * w, y: f.step.y * w };
 }
-// 지금 이 선수가 공에 닿는 중이면 고정할 방향 { dir, face }, 아니면 null (js/view/draw.js actorState)
+// 지금 이 선수가 공에 닿는 동작 중이면 고정할 방향 { dir, face }, 아니면 null (js/view/draw.js actorState)
+//  동작이 시작할 때부터 끝날 때까지 같은 쪽을 봐요. 공만 보면 스파이크하러 뛰는 동안 등 뒤에서 오는 토스를 보느라 네트를 등져요 (12/24 사용자)
 function touchFace(team, i) {
   if (!touchOn()) return null;
   const sv = servingNow();
@@ -234,10 +237,15 @@ function touchFace(team, i) {
   if (!game.shot) return null;
   if (inRally()) {
     const t = rallyT(), key = team + ':' + i;
-    return rallyTouches(game.shot.tl).faces.find((f) => f.key === key && Math.abs(t - f.t) <= TOUCH.FACE) || null;
+    let best = null; // 두 동작이 겹치면 나중 것 (js/core/scene.js poseAt 과 같게)
+    for (const f of rallyTouches(game.shot.tl).faces) {
+      const w = POSE_WIN[f.kind], q = t - f.t;
+      if (f.key === key && q >= w[0] && q <= w[1] && (!best || f.t > best.t)) best = f;
+    }
+    return best;
   }
   if (game.phase !== 'flight') return null;
   if (team === 'our') return i === game.serverIdx && now() - game.phaseStart <= POSE_WIN.serve[1] ? flightTouch(game.shot).hit : null;
   const f = flightTouch(game.shot), left = game.shot.flight * game.shot.flightEnd - (now() - game.phaseStart);
-  return f.i === i && left <= TOUCH.FACE ? f : null;
+  return f.i === i && left <= -POSE_WIN[f.kind][0] ? f : null;
 }
