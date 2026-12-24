@@ -15,7 +15,7 @@ const GRADE_COLOR = {
 const VIEW = { x0: -2.2, x1: 11.2, y0: -3, y1: 21.4 };
 
 // ---------- 시점 (카메라) ----------
-//  top  = 위에서 내려다보는 탑뷰. 12/24 사용자: 캐릭터 대신 초창기처럼 원(옷 색 + 등번호)으로, 경기장 그림도 없이 단색 코트.
+//  top  = 위에서 내려다보는 탑뷰. 12/24 사용자: 캐릭터 대신 초창기처럼 원(옷 색 + 등번호)으로, 경기장 그림도 없이 단색 코트 (색은 다른 시점과 같게). 주심·감독도 원.
 //         가로 화면에서는 코트를 눕혀요 (중계 시점처럼 우리 팀이 왼쪽). 공 높이는 화면 위쪽으로 VZ 만큼 올려서 보여요
 //  VZ = 높이 방향 크기 (선수·공 높이·네트가 같이 커져서 서로 맞아요). 12/19 사용자 결정: 처음 크기(1.5배 키우기 전)로
 //  tilt = 비스듬한 시점 (훕랜드처럼 아래쪽 팀 뒤 높은 곳에서 비스듬히 내려다봄). 먼 쪽 코트가 조금 작아 보여요
@@ -306,6 +306,25 @@ function floorEnd() {
 }
 
 // ---------- 그리기 ----------
+// 단색 코트 (탑뷰, 도트 경기장을 껐을 때). 색은 도트 경기장 바닥과 같아요 (js/view/arena.js FLOOR_COLOR)
+function drawPlainCourt(W, H) {
+  ctx.fillStyle = FLOOR_COLOR.free[1]; // 바깥(프리존)
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = FLOOR_COLOR.back[1];
+  rectM(0, 0, 9, 18);
+  ctx.fillStyle = FLOOR_COLOR.front[1]; // 어택 라인 안쪽
+  rectM(0, 6, 9, 6);
+
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = Math.max(2, scale * 0.08);
+  rectM(0, 0, 9, 18, true);
+  for (const y of [6, 12]) {
+    line(0, y, 9, y); // 어택 라인, 코트 밖은 점선으로 1.75m
+    for (let i = 0; i < 5; i++) { const d = 0.2 + i * 0.35; line(-d, y, -d - 0.15, y); line(9 + d, y, 9.15 + d, y); }
+  }
+  if (tiltOn()) line(0, 9, 9, 9); // 가운데 선 (탑뷰는 네트 띠에 가려요)
+}
+
 function draw() {
   dramaClock(); // 퍼펙트 스파이크 슬로모션 (js/view/drama.js)
   // 리그 · 시나리오 메뉴처럼 코트가 숨어 있으면 캔버스 크기가 0이에요. 그릴 게 없으니 건너뛰어요
@@ -318,22 +337,7 @@ function draw() {
   const gl = glView(), hd = !!gl; // 입체 도트: 코트·네트·선수·공은 뒤쪽 캔버스(js/view/hd2d.js)가 그리고, 여기서는 그 위에 원·글자만 그려요
   if (hd) ctx.clearRect(0, 0, W, H);
   else if (arenaOn()) drawArena(W, H); // 도트 바닥 · 광고판 · 관중석 (js/view/arena.js)
-  else {
-    // 바깥(프리존)
-    ctx.fillStyle = '#1f5f8b';
-    ctx.fillRect(0, 0, W, H);
-
-    // 코트
-    ctx.fillStyle = '#e0894a';
-    rectM(0, 0, 9, 18);
-
-    // 라인
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = Math.max(2, scale * 0.08);
-    rectM(0, 0, 9, 18, true);
-    line(0, 6, 9, 6); line(0, 12, 9, 12); // 어택 라인
-    if (tiltOn()) line(0, 9, 9, 9); // 가운데 선 (탑뷰는 네트 띠에 가려요)
-  }
+  else drawPlainCourt(W, H);
 
   if (hd) floorBegin(); // 입체 도트: 여기부터 바닥에 붙는 원·선은 바닥 그림판에 그려요
 
@@ -424,7 +428,8 @@ function draw() {
     for (const e of people) spriteBoxes.push(box3d(e));
   } else if (!tiltOn()) { // 탑뷰: 네트는 바닥에 그린 띠, 선수는 원
     drawNet();
-    for (const e of people) drawTopPlayer(e);
+    drawTopStaff();
+    for (const e of [...benchPlayers(), ...people]) drawTopPlayer(e); // benchPlayers = 교체되어 걸어 나가는 선수
   } else {
     // 선수 세우기: 화면에서 먼 쪽(위)부터. 비스듬한 시점은 네트도 같이 순서대로
     const order = people.map((e) => ({ e, Y: P(e.pos.x, e.pos.y).Y }));
@@ -872,14 +877,40 @@ function drawFloorMarks(e, lit = false) {
   }
 }
 
-// 탑뷰 선수: 옷 색 원 + 전위/후위 띠 + 등번호, 이름은 원 아래 (도트 그림 전의 초창기 모양. 12/24 사용자: 탑뷰는 원으로)
-function drawTopPlayer(e) {
-  const { pos, p, kit } = e, r = 0.42, band = 0.1;
+// 탑뷰 사람 한 명의 바탕: 그림자 + 색 원
+const TOP_R = 0.42, TOP_STAFF_R = 0.5; // 원 반지름 (m): 선수 / 주심·감독 (글자가 들어가게 조금 커요)
+const TOP_REF_X = 10.6; // 주심 자리: 세로 화면에서 안 잘리게 네트 기둥 쪽으로
+function topDisc(pos, color, r = TOP_R) {
   const c = P(pos.x, pos.y);
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath(); ctx.arc(c.X + 0.08 * c.k, c.Y + 0.1 * c.k, r * c.k, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = kit.fill;
+  ctx.fillStyle = color;
   circle(pos.x, pos.y, r, true);
+  return c;
+}
+// 탑뷰 주심과 감독: 원 안에 글자. 주심 = 흰 옷에 남색 테두리, 감독 = 남색 정장에 팀 색 테두리 (12/24 사용자)
+function drawTopStaff() {
+  const r = TOP_STAFF_R;
+  const one = (o, name, fill, edge, text) => {
+    const pos = arenaToCourt(o.x, o.y), c = topDisc(pos, fill, r), w = 0.08;
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = Math.max(2, w * scale);
+    circle(pos.x, pos.y, r - w / 2, false);
+    ctx.fillStyle = text;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = fontOf(9, scale * 0.35);
+    ctx.fillText(name, c.X, c.Y + 1);
+  };
+  one({ x: TOP_REF_X, y: REFEREE.Y }, '주심', REFEREE.WEAR.shirt, REFEREE.WEAR.trim, REFEREE.WEAR.trim);
+  const color = crowdTeams();
+  for (const o of benchStaff()) if (o.how === 'stand') one(o, '감독', BENCH.SUIT.shirt, color[o.team], '#ffffff');
+}
+
+// 탑뷰 선수: 옷 색 원 + 전위/후위 띠 + 등번호, 이름은 원 아래 (도트 그림 전의 초창기 모양. 12/24 사용자: 탑뷰는 원으로)
+function drawTopPlayer(e) {
+  const { pos, p, kit } = e, r = TOP_R, band = 0.1;
+  const c = topDisc(pos, kit.fill);
   // 가장자리 띠: 전위(흰색) / 후위(검은색). 흰 옷에서도 보이게 띠 안쪽·바깥쪽에 얇은 어두운 선
   ctx.strokeStyle = e.front ? ROW_EDGE.front : ROW_EDGE.back;
   ctx.lineWidth = band * scale;

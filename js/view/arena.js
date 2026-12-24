@@ -199,14 +199,18 @@ function backWallTex() {
   }), WALL_PPM);
 }
 
+// 바닥 색 [어두움, 보통, 밝음, 빛]. 단색 코트(탑뷰, 경기장을 껐을 때)도 여기 '보통' 색을 써요 (js/view/draw.js drawPlainCourt)
+const FLOOR_COLOR = {
+  front: ['#c8642f', '#cf6b34', '#d5733b', '#dc7d45'],
+  back: ['#dc8f5c', '#e29764', '#e79f6d', '#ecaa7a'],
+  free: ['#2b7099', '#2f769f', '#357da6', '#3f89b1'],
+};
 // 바닥: 앞 구역(어택 라인 안)은 진하게, 뒤 구역은 연하게, 바깥은 파랗게. 은은한 조명 빛과 매트 이음선
 function floorTex() {
   const { x: X0, y: Y0, w, h, ppm } = FLOOR_BOX;
   const W = w * ppm, H = h * ppm, out = new Int32Array(W * H);
   const zone = (names) => names.map(packHex); // [어두움, 보통, 밝음, 빛]
-  const FRONT = zone(['#c8642f', '#cf6b34', '#d5733b', '#dc7d45']);
-  const BACK = zone(['#dc8f5c', '#e29764', '#e79f6d', '#ecaa7a']);
-  const FREE = zone(['#2b7099', '#2f769f', '#357da6', '#3f89b1']);
+  const FRONT = zone(FLOOR_COLOR.front), BACK = zone(FLOOR_COLOR.back), FREE = zone(FLOOR_COLOR.free);
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const x = X0 + (i + 0.5) / ppm, y = Y0 + (j + 0.5) / ppm;
