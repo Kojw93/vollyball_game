@@ -270,10 +270,12 @@ function overlapCells() {
 //    q = 기준 순간(공에 닿는 순간·뛰는 순간)에서 지난 시간(초). 기준 순간 전이면 음수. serveToss 는 0~1 (공을 얼마나 띄웠는지)
 //    side = 공이 몸의 어느 쪽에 있었는지 (코트 x 차이, 몸 던지는 방향), serve = 서브 종류
 const POSE_WIN = {
-  receive: [-0.4, 0.35], dig: [-0.4, 0.35], over: [-0.35, 0.3], overJump: [-0.45, 0.4], dive: [-0.35, 1.1],
+  receive: [-0.4, 0.35], dig: [-0.4, 0.35], over: [-0.35, 0.3], overJump: [-0.45, 0.4], dive: [-0.35, 0.8],
   set: [-0.4, 0.3], setJump: [-0.45, 0.4], spike: [-0.75, 0.45], tip: [-0.75, 0.45],
   block: [-0.45, 0.5], serve: [-0.05, 0.45], fall: [0, 1.6],
 };
+// 뛰었다가 발이 바닥에 닿을 때까지 (초, 아래 poseLift 의 끝)
+const LAND_T = { block: 0.42, spike: 0.34, tip: 0.34 };
 const JUMP_SERVES = ['jumpFloat', 'jumpSpike'];
 const UNDER_SERVES = ['under', 'side', 'highBall', 'banana']; // 아래나 옆에서 치는 서브 (js/core/serves.js FLIGHT 의 contact 가 낮은 것)
 
@@ -281,11 +283,17 @@ function poseAt(team, i) {
   const key = team + ':' + i;
   if (inRally()) {
     const tl = game.shot.tl, rt = rallyT();
-    let best = null;
+    let best = null, air = null;
     for (const e of tl.poses || []) {
       if (e.key !== key || !POSE_WIN[e.kind]) continue;
       const w = POSE_WIN[e.kind], q = rt - e.t;
+      if (LAND_T[e.kind] && q >= 0 && q < LAND_T[e.kind]) air = e;
       if (q >= w[0] && q <= w[1] && (!best || e.t > best.t)) best = e;
+    }
+    // 뛴 선수가 바로 다음 동작(블록 뒤 수비 등)을 해야 하면, 공중에서 자세가 바뀌지 않게 조금 빨리 내려온 다음에 해요
+    if (air && best && best !== air) {
+      const land = LAND_T[air.kind], quick = Math.max(0.18, Math.min(land, best.t - air.t - 0.15)), q = rt - air.t;
+      if (q < quick) return { kind: air.kind, q: (q * land) / quick, side: 0, serve: null };
     }
     if (best) return { kind: best.kind, q: rt - best.t, side: best.side || 0, serve: best.serve || null };
     // 랠리가 끝나면 득점한 팀은 기뻐하고, 실점한 팀은 아쉬워해요
@@ -309,13 +317,12 @@ function poseAt(team, i) {
       return q >= 0 ? { kind: 'fall', q } : null;
     }
     if (i !== plan.idx) return null;
-    const kind = plan.touched ? recvPoseOf(plan.zone) : plan.actualIn ? 'dive' : null;
+    const hp = game.shot.hitPoint || game.shot.landing, me = receiverPos(i);
+    const kind = plan.touched || plan.actualIn ? recvPoseOf(plan.touched ? plan.zone : 'dive', false, dist(receiverEnd(i), hp)) : null;
     if (!kind) return null;
     const tc = game.shot.flight * (game.shot.flightEnd ?? 1);
     const q = game.phase === 'flight' ? t - tc : game.phase === 'receive' ? t : 0.2;
     const w = POSE_WIN[kind];
-    const hp = game.shot.hitPoint || game.shot.landing;
-    const me = receiverPos(i);
     return q >= w[0] && q <= w[1] ? { kind, q, side: hp ? hp.x - me.x : 0 } : null;
   }
   return null;

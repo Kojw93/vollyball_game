@@ -163,8 +163,45 @@ const segEnd = (s) => s.t0 + s.dur * s.qEnd;
 // 리시브·디그 방법(js/core/rules.js ZONE) → 화면 동작 이름
 //  몸쪽·리시브 범위 = 언더핸드 리시브, 다이빙 범위 = 몸 던지기, 머리 위 = 오버핸드, 머리 위 높이 = 점프 오버핸드
 //  dig = 서브가 아닌 공(스파이크 등)을 받을 때는 더 낮은 디그 자세
-function recvPoseOf(zone, dig = false) {
+//  d = 선수와 공 사이 거리(m). 다이빙 범위라도 LUNGE.MAX 안이면 눕지 않고 한 발 내디디며 팔을 뻗어요 (12/24 사용자: 가까운 공은 서서 살려야 자연스러움)
+const LUNGE = {
+  MAX: 1.5,    // 이 거리까지는 몸을 던지지 않고 발을 내디뎌 받아요 (m)
+  SLOW: 2.0,   // 느린 공(팁·원터치·찬스볼 등)은 여유가 있어서 이 거리까지 (m)
+  ARM: 0.8,    // 제자리에서 팔이 닿는 거리 (m)
+  STEP: 1.2,   // 내딛는 거리는 많아야 이만큼 (m)
+  TIME: 0.3,   // 내딛는 데 걸리는 시간 (초)
+};
+function recvPoseOf(zone, dig = false, d = Infinity, slow = false) {
+  if (zone === 'dive' && d <= (slow ? LUNGE.SLOW : LUNGE.MAX)) return dig ? 'dig' : 'receive';
   return { dive: 'dive', over: 'over', overJump: 'overJump' }[zone] || (dig ? 'dig' : 'receive');
+}
+
+// 넘어지거나 몸을 던진 선수가 다시 일어나 움직이기까지 (동작 기준 순간부터, 초). 그림 길이는 js/view/sprites.js ANIM
+const DOWN = { dive: 0.75, fall: 1.4 };
+const CATCH_UP = 5.5; // 일어난 뒤 원래 가던 길을 따라잡는 빠르기 (m/초)
+// 다 계산한 랠리의 선수 발걸음을 동작에 맞춰 다듬어요. 결과(점수·등급)는 이미 정해져 있어서 안 바뀌고, 보이는 자리만 바뀌어요
+//  - 누워 있는 동안은 그 자리에 있다가, 일어난 다음 원래 가던 길을 따라잡아요
+//  - 발을 내디뎌 받는 선수(pose.lunge = 공 자리)는 공 쪽으로 한 발 나가요
+function settleMoves(tl) {
+  const poses = (tl.poses || []).slice().sort((a, b) => a.t - b.t);
+  poses.forEach((p, n) => {
+    if (!DOWN[p.kind] && !p.lunge) return;
+    const w = tl.tracks[p.key], was = { tracks: { [p.key]: w.slice() } }, at = (t) => tlPos(was, p.key, t);
+    const before = poses.slice(0, n).filter((o) => o.key === p.key).pop(), next = poses.slice(n + 1).find((o) => o.key === p.key);
+    let from = p.t, hold = at(p.t), up = p.t + (DOWN[p.kind] || 0.2);
+    if (p.lunge) {
+      const d = dist(hold, p.lunge), step = Math.min(LUNGE.STEP, Math.max(0, d - LUNGE.ARM));
+      if (step < 0.05) return;
+      from = Math.max(0, p.t - LUNGE.TIME, before ? Math.min(before.t + 0.15, p.t - 0.1) : 0);
+      hold = { x: hold.x + ((p.lunge.x - hold.x) / d) * step, y: hold.y + ((p.lunge.y - hold.y) / d) * step };
+    }
+    const last = next ? Math.max(up + 0.1, next.t - 0.3) : Infinity;
+    let back = up + 0.05;
+    while (back < last && dist(hold, at(back)) > CATCH_UP * (back - up)) back += 0.05;
+    back = Math.min(back, last);
+    tl.tracks[p.key] = [...w.filter((k) => k.t < from), { t: from, ...at(from) }, { t: Math.max(p.t, from + 1e-3), ...hold }, { t: up, ...hold },
+      { t: back, ...at(back) }, ...w.filter((k) => k.t > back)];
+  });
 }
 
 // ---------- 랠리 계산 ----------
@@ -258,9 +295,12 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     for (const [i, wf] of Object.entries(plan.wfs || {})) if (wf && wf.fell) pose(D, +i, 'fall', b.t0 + RULES.REACTION);
     if (plan.miscomm && plan.miscomm.type === 'collide') (plan.miscomm.who || plan.involved).forEach((i) => { if (i !== plan.idx) pose(D, i, 'fall', tC); });
     if (plan.idx != null && !(plan.wfs && plan.wfs[plan.idx] && plan.wfs[plan.idx].fell)) {
-      const side = cp.x - pos(D, plan.idx, tC).x;
-      if (plan.touched) pose(D, plan.idx, recvPoseOf(plan.zone, b.kind !== 'serve'), tC, { side });
-      else if (plan.actualIn) pose(D, plan.idx, 'dive', tC, { side }); // 못 받았지만 몸을 던져 봄
+      const at = pos(D, plan.idx, tC), side = cp.x - at.x;
+      const slow = b.kind !== 'serve' && b.kind !== 'spike';
+      if (plan.touched || plan.actualIn) { // 못 받았어도 몸을 던져 봄
+        const kind = recvPoseOf(plan.touched ? plan.zone : 'dive', b.kind !== 'serve', dist(at, cp), slow);
+        pose(D, plan.idx, kind, tC, { side, ...((plan.zone === 'dive' || !plan.touched) && kind !== 'dive' ? { lunge: { x: cp.x, y: cp.y } } : {}) });
+      }
     }
     mark({ type: 'range', team: D, t0: b.t0 - 0.8, t1: tC + 0.2, idx: plan.idx });
 
@@ -655,4 +695,4 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   return { incoming, attackPhase, overPass };
 }
 
-if (typeof module !== 'undefined') module.exports = { RALLY_RULES, recvPoseOf, rallyBuilder, makeTimeline, tlPos, segAt, segEnd, flip, passDest };
+if (typeof module !== 'undefined') module.exports = { RALLY_RULES, recvPoseOf, settleMoves, rallyBuilder, makeTimeline, tlPos, segAt, segEnd, flip, passDest };
