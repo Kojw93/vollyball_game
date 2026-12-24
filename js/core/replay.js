@@ -53,7 +53,7 @@ const canReplay = () => !!replay.last && !replay.on && !(game.autoPlay && game.a
 function replayOpen(rec = replay.last) {
   if (!rec || replay.on || (game.autoPlay && game.autoPlay.fast)) return false;
   now(); // 지금까지 흐른 시간은 진짜 경기 쪽에
-  const live = { game: {}, match: { ...match }, clock: { t: clock.t, skip: clock.skip, paused: clock.paused }, speed: clock.speed };
+  const live = { game: {}, match: { ...match }, clock: { t: clock.t, skip: clock.skip, paused: false }, speed: clock.speed };
   for (const k of [...REPLAY_FIELDS, ...Object.keys(REPLAY_EMPTY), 'shot', 'phase', 'phaseStart']) live.game[k] = game[k];
   const { segs, end } = replaySegs(rec.shot);
   replay.on = { rec, segs, end, cast: replayCast(rec, segs), said: -1, t: 0, live };
@@ -69,7 +69,7 @@ function replayOpen(rec = replay.last) {
   ui.speed();
   return true;
 }
-// 다시 보기 끝: 진짜 경기를 멈췄던 그 순간으로
+// 다시 보기 끝: 진짜 경기를 멈췄던 그 순간으로 (일시정지하고 열었어도 닫으면 이어져요. 안 그러면 경기가 멈춘 것처럼 보여요)
 function replayClose() {
   const r = replay.on;
   if (!r) return;

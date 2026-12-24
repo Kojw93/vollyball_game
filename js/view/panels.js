@@ -410,6 +410,8 @@ function defRow(full) {
 }
 
 function renderCoach() {
+  // 랠리 다시 보는 중(🔄 를 누르면 여기로 와요): 진짜 경기의 버튼·지시 창은 그대로 둬요. 안 그러면 닫은 뒤에 사라져 있어요
+  if (replay.on) { placeOverlays(); return; }
   const coach = isCoach();
   const o = game.order;
   const ap = !!game.autoPlay; // 자동 진행 중에는 지시 창을 숨겨요
