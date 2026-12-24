@@ -2,7 +2,7 @@
 //  경기장 사람들 파일 (주심 · 관중) — 그림만, 게임 상태는 읽기만 해요
 //  - 주심: 심판대 위에 서서 공을 보고, 휘슬을 불고, 실제 배구 순서대로 신호를 해요 (국제배구연맹 규칙).
 //      서브 전: 휘슬 → 서브 허락 / 랠리 끝: 휘슬 → 서브권을 얻은 팀 쪽으로 팔 → 이유(인 · 아웃 · 터치아웃) / 세트 끝: 가슴 앞에서 팔 엇갈리기
-//      판정은 아직 늘 정확해요. 오심이나 성격은 나중에 정해서 js/core 에 넣어요.
+//      판정과 오심, 감독 항의는 js/core/referee.js. 여기는 그 결과를 신호로 보여주기만 해요.
 //  - 관중: 관중석 의자에 앉아 있다가, 응원하는 팀이 득점하면 일어나서 환호해요. 화면 왼쪽은 우리 팀 팬, 오른쪽은 상대 팀 팬.
 //      얼마나 찼는지는 CROWD.FILL. 나중에 관중 수가 정해지면 여기만 바꾸면 돼요.
 //  - 2D 시점은 js/view/arena.js 가, 입체 도트 시점은 js/view/hd2d.js 가 이 그림을 가져다 써요. 3D 시점에는 없어요.
@@ -36,7 +36,7 @@ function rallyOver() {
 const REFEREE = {
   W: 128, H: 142, FOOT: 140, TALL: 129, CHIN: 61, // 한 칸 크기, 발바닥 줄, 키, 턱 줄 (칸). 턱보다 위에 있는 손은 얼굴 앞에 그려요
   FRAMES: ['idle', 'whistle', 'point', 'swing', 'in', 'block', 'touch', 'cross', 'up'], // block = 블로킹 반칙 · 스크린 (아직 안 씀)
-  // 국제 규칙 수신호 (signal.png 의 칸). 지금 게임에서 쓰는 것은 net · timeout · sub · courts · out, 나머지는 그 반칙이 생기면 써요
+  // 국제 규칙 수신호 (signal.png 의 칸). 지금 게임에서 쓰는 것은 net · timeout · sub · courts · out · yellow · red, 나머지는 그 반칙이 생기면 써요
   SIGNALS: ['net', 'over', 'timeout', 'sub', 'courts', // 네트 터치, 오버네트, 작전타임, 선수 교체, 코트 체인지
     'yellow', 'red', 'cards', 'cards2', 'delayY', 'delayR', // 경고, 벌점, 세트 퇴장(두 장 한 손), 경기 퇴장(두 장 따로), 지연 경고 · 지연 벌점(손목에 카드)
     'two', 'four', 'eight', 'catch', 'rotate', 'back', // 더블 컨택, 포히트, 서브 8초, 캐치, 로테이션 반칙, 후위 공격 반칙
@@ -48,7 +48,7 @@ const REFEREE = {
   EXTRA: ['horn', 'thin', 'beard'], // 뿔테 안경, 얇은 테 안경, 짧은 수염
   // 이번 시즌 여자부 심판 옷: 흰 몸통, 회색 소매, 남색 깃, 검은 바지
   WEAR: { shirt: '#f6f8fd', sleeve: '#80838e', pants: '#2c2c32', trim: '#242e60' },
-  // 심판들 (임시): 경기하는 두 팀에 따라 한 명이 정해져요
+  // 심판들 (임시): 경기하는 두 팀에 따라 한 명이 정해져요 (능력은 js/core/referee.js REF_RULES.ABILITY, 순서가 같아요)
   PEOPLE: [
     { body: 'w', face: '45', hair: 'bun', skin: '#ffb292', hairColor: '#2c2c42' },
     { body: 'm', face: '55', hair: 'side', skin: '#ffb292', hairColor: '#5c5c6c', glasses: 'thin' },
@@ -63,6 +63,7 @@ const REFEREE = {
   LOOK: 1.2, // 공이 네트에서 이만큼(m) 넘게 떨어지면 그쪽으로 고개를 돌려요
   WHISTLE: 0.4, POINT: 1.5, REASON: 3, CROSS: [2, 4], // 랠리가 끝난 뒤 각 동작이 끝나는 때 (초). CROSS = 세트가 끝났을 때 팔을 엇갈리는 동안
   BREAK: 1.3, COURTS: 2.6, // 작전타임 · 교체 신호를 하는 시간, 코트 체인지 신호를 하는 시간 (초)
+  CARD: 2.2, // 카드를 들고 있는 시간 (초)
   ALLOW: [0.45, 0.75, 1.3], // 서브 전: 휘슬 · 팔 뻗기 · 팔 접기가 끝나는 때 (초)
 };
 const REF_SRC = ['img/referee/body.png', 'img/referee/face.png', 'img/referee/hair.png', 'img/referee/extra.png'];
@@ -70,12 +71,7 @@ const REF_SIGNAL = 'img/referee/signal.png';
 const REF_TURN = ['img/referee/turn-face.png', 'img/referee/turn-hair.png', 'img/referee/turn-extra.png'];
 [...REF_SRC, ...REF_TURN, REF_SIGNAL].forEach(artImage); // 미리 불러오기
 // 이 경기의 주심
-function refPerson() {
-  const id = game.teams.our + '/' + game.teams.opp;
-  let n = 2166136261; // 글자를 골고루 섞은 숫자로 (FNV 해시)
-  for (let i = 0; i < id.length; i++) n = Math.imul(n ^ id.charCodeAt(i), 16777619);
-  return REFEREE.PEOPLE[((n ^ (n >>> 15)) >>> 0) % REFEREE.PEOPLE.length];
-}
+const refPerson = () => REFEREE.PEOPLE[refereeNo()];
 const refFrames = new Map();
 // 그림 한 칸: 겹마다 색을 곱해서 겹쳐요 (아직 불러오는 중이면 null). name = FRAMES · SIGNALS 중 하나, 또는 'turn' (가만히 서서 고개만 돌림)
 function refFrame(name) {
@@ -131,6 +127,22 @@ function refBreakSignal() {
   }
   return refBreak.list.find((b) => t >= b.from && t < b.to) || null;
 }
+// 감독이 항의했을 때 (js/core/referee.js): 설명 = 방금 판정 신호를 다시, 카드 = 휘슬 → 카드 (레드카드는 이어서 점수를 얻은 상대 팀 쪽으로 팔). 끝났으면 null
+function protestSignal(over) {
+  const p = game.phase === 'result' && game.shot && game.shot.protest, R = REFEREE;
+  if (!p || !over) return null;
+  const s = now() - p.at;
+  if (s < 0) return null;
+  if (p.act === 'explain') return s < R.POINT ? reasonSignal(over) : null;
+  if (s < R.WHISTLE) return { act: 'whistle' };
+  if (s < R.WHISTLE + R.CARD) return { act: p.act };
+  return p.act === 'red' && s < R.WHISTLE + R.CARD + R.BREAK ? { act: 'point', team: 'opp' } : null;
+}
+// 점수가 난 이유를 알리는 신호
+function reasonSignal(over) {
+  if (/네트 터치/.test(over.why)) return { act: 'net', team: otherTeam(over.team) }; // 반칙한 팀 쪽 네트
+  return { act: /터치아웃/.test(over.why) ? 'touch' : /아웃/.test(over.why) ? 'out' : 'in', team: over.team };
+}
 // 지금 주심이 하는 신호: { act, team } (team = 팔로 가리킬 팀, 흔드는 신호는 s = 시작한 뒤 몇 초)
 function refSignal() {
   const R = REFEREE, over = rallyOver(), stop = refBreakSignal();
@@ -139,14 +151,13 @@ function refSignal() {
     return stop.act === 'timeout' && s > R.BREAK / 2 ? { act: 'point', team: stop.team } : { act: stop.act, s }; // 작전타임: T 자 → 부른 팀
   }
   if (game.phase === 'swap') { const s = now() - game.phaseStart; return s < R.COURTS ? { act: 'courts', s } : { act: 'idle' }; }
+  const answer = protestSignal(over);
+  if (answer) return answer;
   if (over) {
     if (over.s < R.WHISTLE) return { act: 'whistle' };
     if (over.s < R.POINT) return { act: 'point', team: over.team };
     if (match.over && over.s >= R.CROSS[0]) return { act: over.s < R.CROSS[1] ? 'cross' : 'idle' };
-    if (over.s < R.REASON) {
-      if (/네트 터치/.test(over.why)) return { act: 'net', team: over.team === 'our' ? 'opp' : 'our' }; // 반칙한 팀 쪽 네트
-      return { act: /터치아웃/.test(over.why) ? 'touch' : /아웃/.test(over.why) ? 'out' : 'in', team: over.team };
-    }
+    if (over.s < R.REASON) return reasonSignal(over);
     return { act: 'idle' };
   }
   // 서브 허락: 서버 쪽으로 팔을 뻗었다가 가슴 앞으로

@@ -63,7 +63,10 @@ function renderResult() {
   if (pt && !pt.replay) add(`📋 ${TEAM_NAME.our} ${match.score.our} : ${match.score.opp} ${TEAM_NAME.opp}`, '#ffd23f', true);
   if (pt && pt.matchOver) add(`🏆 경기 끝! ${TEAM_NAME[pt.matchOver]} 세트 ${setLine()} 승리`, pt.matchOver === 'our' ? '#7fb8ff' : '#ff7a7a', true);
   else if (pt && pt.over) add(`🏁 ${match.setNo}세트 끝! ${TEAM_NAME[pt.over]} 승리 (세트 ${match.sets.our}:${match.sets.opp})`, pt.over === 'our' ? '#7fb8ff' : '#ff7a7a', true);
+  const call = closeCall(s);
+  if (call) add(`⚖️ 아슬아슬한 공 · 주심 판정: ${CALL_NAME[call.call]}`, '#ffd9a0');
   const nHead = lines.length;
+  if (call) add(`🔍 실제: ${truthText(call)} → ${call.wrong ? '오심이에요' : '맞는 판정이에요'}`, '#ffd9a0');
   pointLines(add);
 
   // 2) 서브와 첫 리시브 (다른 줄과 같은 글자 크기)
@@ -103,10 +106,29 @@ function renderResult() {
   resultEl.classList.toggle('bottom', !low);
   resultEl.hidden = false;
   resultEl.scrollTop = 0;
+  resultEl.querySelector('.rs-head').insertAdjacentHTML('afterend', protestHtml(s));
+}
+const truthText = (c) => (c.truth === 'touch' ? '블로커 손에 맞고 나간 공'
+  : `${CALL_NAME[c.truth]} (선에서 ${Math.round(Math.abs(c.gap) * 100)}cm ${c.truth === 'in' ? '안쪽' : '바깥쪽'})`);
+
+// ---------- 감독 항의 (js/core/referee.js) ----------
+const PROTEST_BTN = { explain: '🙋 항의하기', yellow: '🙋 계속 항의하기 (옐로카드를 받아요)', red: '🙋 계속 항의하기 (레드카드: 상대 1점)' };
+const PROTEST_WHY = { in: '공이 선에 닿았어요. 인이에요.', out: '공이 선 밖에 떨어졌어요. 아웃이에요.', touch: '공이 블로커 손에 맞고 나갔어요. 터치아웃이에요.' };
+const PROTEST_SAY = {
+  yellow: '🟨 주심: 옐로카드예요. 이번 경기에서 또 계속 항의하면 레드카드예요.',
+  red: '🟥 주심: 레드카드예요. 벌점으로 상대가 1점을 얻어요.',
+};
+// 결과 상자에 넣는 주심의 대답과 항의 버튼
+function protestHtml(s) {
+  const p = s.protest, next = protestNext(), call = closeCall(s);
+  const why = p && p.act === 'explain' && (call.truth === 'touch' && call.call === 'out' ? '블로커 손에 안 맞았어요. 그냥 아웃이에요.' : PROTEST_WHY[call.call]);
+  return (p ? `<p class="rs-ref">${why ? `주심: ${why} 판정은 그대로예요.` : PROTEST_SAY[p.act]}</p>` : '') +
+    (next ? `<p><button class="small" data-protest>${PROTEST_BTN[next]}</button></p>` : '');
 }
 // 결과 상자를 누르면 세부 내용(서브·리시브·랠리 기록)을 펼치거나 접어요
 resultEl.addEventListener('click', (ev) => {
   ev.stopPropagation();
+  if (ev.target.closest('[data-protest]')) { protest(); return; }
   resultEl.classList.toggle('open');
   resultEl.scrollTop = 0;
 });

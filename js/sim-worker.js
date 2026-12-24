@@ -4,7 +4,7 @@
 //  - 여기는 브라우저 저장소가 없어서, 저장은 하지 않아요 (화면 쪽 게임에는 영향이 없어요).
 //  받는 값: { id, home, away }  돌려주는 값: { id, res } 또는 { id, error }
 // =====================================================================
-importScripts(...['storage', 'rules', 'serves', 'tosses', 'attacks', 'cast', 'rally', 'match', 'formation', 'coach', 'players', 'teams',
+importScripts(...['storage', 'rules', 'serves', 'tosses', 'attacks', 'cast', 'referee', 'rally', 'match', 'formation', 'coach', 'players', 'teams',
   'squad', 'stats', 'scene', 'game', 'league'].map((f) => `core/${f}.js`));
 
 onmessage = (e) => {

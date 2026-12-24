@@ -519,8 +519,12 @@ const RULES = {
 
   // 공이 코트 안에 떨어졌는지 (라인에 걸치면 인)
   isIn(p) {
+    return this.outBy(p) <= 0 && p.y <= this.NET_Y;
+  },
+  // 사이드라인·뒷라인에서 벗어난 거리(m): 0 이하면 인 (안쪽이면 음수). 라인에 걸치면 인이라 공 반지름만큼 봐줘요
+  outBy(p) {
     const BALL = 0.1;
-    return p.x >= -BALL && p.x <= this.COURT_W + BALL && p.y >= -BALL && p.y <= this.NET_Y;
+    return Math.max(-p.x, p.x - this.COURT_W, -p.y) - BALL;
   },
 };
 
