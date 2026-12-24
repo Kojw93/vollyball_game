@@ -197,6 +197,7 @@ function liberoIn(team, slot) {
   lib.orig = match.lineup[team][slot];
   lib.slot = slot;
   lib.lastAt = pointsPlayed();
+  ui.subWalk(team, slot, lib.orig, lib.idx, true);
   match.lineup[team][slot] = lib.idx;
   slotChanged(team, slot);
   const r = game.roster[team];
@@ -207,6 +208,7 @@ function liberoOut(team) {
   const lib = match.libero[team];
   if (lib.slot == null) return '리베로가 경기장에 없어요';
   const slot = lib.slot;
+  ui.subWalk(team, slot, lib.idx, lib.orig, true);
   match.lineup[team][slot] = lib.orig;
   const r = game.roster[team];
   news(team, `🟨 리베로 ${r[lib.idx].num}번 ${r[lib.idx].name} 나가고 ${r[lib.orig].num}번 ${r[lib.orig].name} 돌아옴`);

@@ -1,7 +1,7 @@
 // =====================================================================
 //  벤치 사람들 파일 (감독 · 코치 · 후보 선수) — 그림만, 게임 상태는 읽기만 해요
 //  - 감독: 사이드라인 옆에 서서 경기를 봐요. 코치 세 명은 벤치 의자에 앉아 있어요.
-//  - 후보 선수: 벤치 쪽 구석, 화면에 거의 안 보이는 곳에 서 있어요. 교체할 때만 걸어 나와서 들어가고, 나온 선수는 구석으로 걸어가요.
+//  - 후보 선수: 벤치 쪽 구석, 화면에 거의 안 보이는 곳에 서 있어요. 득점하면 환호하고, 교체 · 리베로 교대 때 뛰어나와서 들어가요. 나온 선수는 구석으로 돌아가요.
 //  - 자리는 모두 경기장 좌표예요 (js/view/arena.js arenaP: 코트를 뒤집어도 화면에서 그대로). 왼쪽(y 9~18) 팀 자리를 적고, 반대 팀은 뒤집어 써요.
 //  - 2D 시점은 js/view/draw.js 가, 입체 도트 시점은 js/view/hd2d.js 가 그려요. 3D 시점에는 없어요.
 //  - 끄고 켜기: "코트에 보일 것"의 "감독 · 코치 · 후보 선수" (display.bench)
@@ -15,7 +15,9 @@ const BENCH = {
   TALL: { coach: [-1.4, 13], chair: -2.7, subs: [[-2.3, 3.4], [-3.4, 3.1], [-3.4, 4.3], [-4.5, 3.4], [-4.5, 4.6], [-5.6, 3.4], [-5.6, 4.6]], far: -3.4 },
   FIRST: 13.2, GAP: 0.7, SEATS: [1, 3, 5], // 몇 번째 의자에 앉는지 (0부터)
   SEAT_H: 0.33,   // 의자 앉는 높이 (m). 3등신 다리 길이에 맞춰 낮아요
-  WALK: { SPEED: 3.6, MIN: 1.6, MAX: 3 }, // 교체 선수가 걷는 빠르기 (m/초)와 가장 짧게 · 길게 걸리는 시간 (초)
+  CHEER: 2.4, SAD: 1.4, // 득점 · 실점 뒤 후보 선수들이 기뻐하고 아쉬워하는 시간 (초)
+  WALK: { SPEED: 3.6, MIN: 1.6, MAX: 3 },   // 교체 선수가 걷는 빠르기 (m/초)와 가장 짧게 · 길게 걸리는 시간 (초)
+  LIBERO: { SPEED: 6.5, MIN: 0.8, MAX: 1.8 }, // 리베로 교대: 자주 있어서 더 빨리 뛰어요 (실제로도 뛰어서 바꿔요)
   HIP: 95,        // 그림에서 엉덩이 줄 (칸)
   // 뒷모습 그림: 칸 = [여자 몸, 남자 몸], 줄 = 주심 몸과 같은 6겹. 뒷머리는 HAIR 순서. 만드는 법: 프로젝트 파일 bench/coach.py
   BACK: ['img/bench/back.png', 'img/bench/back-hair.png'],
@@ -153,12 +155,13 @@ function subSpot(team, n) {
   return left ? arenaToCourt(x, 18 + away) : arenaToCourt(x + benchSpot().far, -away);
 }
 // 후보 선수들: 코트 선수와 같은 모양의 목록이라 같은 방법으로 그려요 (bench = 이름표가 없고 마우스로 고를 수 없음)
-//  눈에 띄지 않게 가만히 서 있어요 (12/24 사용자: "너무 정신없네")
+//  평소에는 가만히 서서 보다가, 득점하면 환호하고 실점하면 아쉬워해요
 function benchPlayers() {
   if (!benchOn() || game.phase === 'swap') return [];
-  const out = [], walks = subWalks();
+  const out = [], walks = subWalks(), over = rallyOver();
   for (const team of ['our', 'opp']) subsOf(team).forEach((ri, n) => {
     if (ri == null) return;
+    const won = over && over.team === team, kind = !over || !over.team || over.s > (won ? BENCH.CHEER : BENCH.SAD) ? 'watch' : won ? 'cheer' : 'sad';
     const p = game.roster[team][ri], home = subSpot(team, n), kit = kitOf(team, p);
     const w = walks.find((o) => o.team === team && o.out === ri), e = { team, i: 'b' + n, p, bench: true, sideX: 1, kit };
     if (w) { // 방금 교체된 선수: 코트에서 구석으로 걸어 나가는 중
@@ -166,7 +169,7 @@ function benchPlayers() {
       const fr = spriteFrame(null, moveKind(v, home, pos), now(), 0);
       out.push({ ...e, pos, look: home, fr, lift: fr.hop });
     } else {
-      const fr = spriteFrame({ kind: 'watch' }, null, now(), (n * 0.37) % 1);
+      const fr = spriteFrame({ kind }, null, now(), (n * 0.37) % 1);
       out.push({ ...e, pos: home, look: { x: 4.5, y: 9 }, fr, lift: fr.hop });
     }
   });
@@ -175,16 +178,16 @@ function benchPlayers() {
 
 // ---------- 교체: 들어올 선수는 구석에서 자기 자리로, 나갈 선수는 구석으로 걸어가요 ----------
 //  그림만이에요. 교체는 이미 끝났고, 서브는 다 걸어온 뒤에 넣어요 (js/core/game.js update 의 ui.subWalking).
-//  리베로 교대는 랠리마다 있을 만큼 잦아서 걷지 않고 바로 바뀌어요
-let walkList = []; // { team, slot, out 나간 선수, ri 들어온 선수, from 나간 선수가 서 있던 곳, t0 ~ end 나가는 시간, leg 들어올 선수가 걷는 길 { a, to, t0, end } }
-// 교체하기 바로 전에 불러요 (js/core/squad.js substitute)
-function startSubWalk(team, slot, out, ri) {
+//  리베로 교대도 같은데, 자주 있어서 더 빨리 뛰어요 (libero)
+let walkList = []; // { team, slot, out 나간 선수, ri 들어온 선수, pace 빠르기, from 나간 선수가 서 있던 곳, t0 ~ end 나가는 시간, leg 들어올 선수가 걷는 길 { a, to, t0, end } }
+// 교체하기 바로 전에 불러요 (js/core/squad.js substitute, liberoIn, liberoOut)
+function startSubWalk(team, slot, out, ri, libero = false) {
   walkList = walkList.filter((w) => w.team !== team || w.slot !== slot);
   if (!benchOn() || display.cam === '3d' || (game.autoPlay && game.autoPlay.fast)) return;
   const at = team === 'our' ? ourPos(slot) : receiverPos(slot), seat = Math.max(0, subsOf(team).indexOf(ri));
   if (!at || !Number.isFinite(at.x)) return;
-  const from = { x: at.x, y: at.y }, home = subSpot(team, seat), t0 = now(), end = t0 + walkTime(from, home);
-  walkList.push({ team, slot, out, ri, from, t0, end, leg: { a: home, to: from, t0, end } });
+  const from = { x: at.x, y: at.y }, home = subSpot(team, seat), pace = libero ? BENCH.LIBERO : BENCH.WALK, t0 = now(), end = t0 + walkTime(from, home, pace);
+  walkList.push({ team, slot, out, ri, pace, from, t0, end, leg: { a: home, to: from, t0, end } });
   motion.delete(team + ':' + slot); motion.delete(team + ':b' + seat);
 }
 // 지금 걷고 있는 교체들. 랠리가 시작됐거나 자리가 또 바뀌었으면 그만 걸어요
@@ -200,15 +203,15 @@ function walkPos(a, b, t0, end) {
   return { x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q };
 }
 // 걷는 데 걸리는 시간 (초)
-function walkTime(a, b, min = BENCH.WALK.MIN) {
-  return Math.max(min, Math.min(BENCH.WALK.MAX, dist(a, b) / BENCH.WALK.SPEED));
+function walkTime(a, b, { SPEED, MIN, MAX }, min = MIN) {
+  return Math.max(min, Math.min(MAX, dist(a, b) / SPEED));
 }
 // 들어오는 선수가 지금 있는 곳과 보는 곳. to = 가야 할 자리 (걷는 중에 바뀌면 지금 있는 곳에서 새 자리로 이어서 걸어요)
 function walkIn(w, to) {
   const { leg } = w;
   if (dist(leg.to, to) > 0.01) {
     const a = walkPos(leg.a, leg.to, leg.t0, leg.end), t0 = now();
-    w.leg = { a, to: { x: to.x, y: to.y }, t0, end: Math.max(leg.end, t0 + walkTime(a, to, 0.2)) };
+    w.leg = { a, to: { x: to.x, y: to.y }, t0, end: Math.max(leg.end, t0 + walkTime(a, to, w.pace, 0.2)) };
   }
   return { pos: { ...to, ...walkPos(w.leg.a, to, w.leg.t0, w.leg.end) }, walkTo: { x: to.x, y: to.y }, facing: null };
 }

@@ -39,7 +39,7 @@ const ui = {
   squad() {},                       // 선수단 (교체·리베로·체력·작전타임)
   autoPlay() {},                    // 자동 진행 버튼·상태
   speed() {},                       // 일시정지 · 경기 속도 버튼
-  subWalk(team, slot, out, ri) {},   // 교체 직전: 나갈 선수(out)와 들어올 선수(ri)가 걸어서 바뀌는 모습 준비 (js/view/bench.js)
+  subWalk(team, slot, out, ri, libero) {}, // 교체·리베로 교대 직전: 나갈 선수(out)와 들어올 선수(ri)가 뛰어서 바뀌는 모습 준비 (js/view/bench.js)
   subWalking() { return false; },   // 교체 선수가 아직 걸어가는 중인지 (서브는 다 바뀐 뒤에 넣어요)
   showSwap() { return false; },     // 코트 체인지 때 선수들이 걸어가는 모습을 보여줄지 (화면이 없으면 바로 바꿔요)
   squadNews(items) {},              // 코트 위 알림: CPU 가 한 교체·작전타임 [{ team, text }]
