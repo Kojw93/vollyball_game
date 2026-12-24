@@ -892,7 +892,7 @@ const hd2d = (() => {
     const lean = leanOf(base, P(e.pos.x, e.pos.y, 1)), up = e.lift * VZ;
     stand(a.root, 9 - y - lean * up, up, x - 9, view, lean);
     // 눕기·통통 튀기는 sprites.js blitSprite 와 같은 방법 (여기는 위쪽이 +)
-    const k = (heightM(e.p) * VZ) / s.H, rot = (fr.rot || 0) * (face < 0 ? 1 : -1);
+    const k = (heightM(e.p) * VZ) / s.H, rot = pick.rot * (face < 0 ? 1 : -1);
     const pivot = rot ? s.H * 0.45 * k : 0;
     a.tip.position.y = pivot * (1 - Math.min(1, Math.abs(rot) / 1.5) * 0.75);
     a.tip.rotation.z = rot;

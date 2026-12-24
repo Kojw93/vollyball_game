@@ -520,6 +520,8 @@ const faceMem = new Map();
 function faceSide(e, pos, base) {
   const key = e.team + ':' + e.i;
   if (e.touch) { faceMem.set(key, e.touch.face); return e.touch.face; }
+  if (e.fr && e.fr.keep && faceMem.has(key)) return faceMem.get(key); // 몸을 던지거나 넘어지는 동안은 돌아눕지 않아요
+  if (e.fr && e.fr.lie && e.sideX && !CAMS[display.cam].side) { const f = flipped ? -e.sideX : e.sideX; faceMem.set(key, f); return f; } // 공이 떨어지는 쪽으로 몸을 던져요
   const dx = P(e.look.x, e.look.y).X - base.X;
   const tol = Math.max(3, base.k * 0.5);
   let f = faceMem.get(key);

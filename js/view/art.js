@@ -19,7 +19,7 @@
 //  12/21 중계 시점용: 다섯 묶음 모두 side_ 16개(오른쪽을 보는 비스듬한 옆모습, 3/4) 추가. 옆을 볼 때 정면 대신 이걸 써요
 //  real = 12/24 시험: 실제 신체 비율(약 7등신) 선수 하나. 켜면(realBody) 모든 선수가 이 그림을 써요. 12/20 에 만들어 둔 그림을 다시 씀
 //  avatar = 12/21, 자기 그림이 없는 선수 모두가 쓰는 기본 선수(상대팀 전부). 파란 옷을 그린 뒤 팀 옷 색으로 바꿔 칠해요(ART_TINT)
-//    12/24 달리기(옆 8장, 앞·뒤 4장)와 옆걸음(방향마다 2장) 추가: <방향>_run0…, <방향>_shuffle0…. 다른 선수는 아직 예전 2장(side_runA/B)
+//    12/24 달리기·옆걸음(<방향>_run0…, <방향>_shuffle0…)과 스파이크·팁·서브·디그·다이빙·넘어짐 전용 그림 추가. 다른 선수는 아직 비슷한 동작을 빌려 써요(ART_FALLBACK)
 // 선수 이름 → 그림 묶음(폴더). 12/20 7등신도 만들어 비교했는데 사용자가 3등신으로 정했어요
 const ART_PLAYERS = { '백채림': 'baek', '인쿠시': 'ink', '츠바키': 'tsu', '황연주': 'hwang' };
 // 자기 그림이 없는 선수는 기본 선수 그림을 써요 (사용자 12/21: 상대팀은 전부 기본 아바타 하나로)
@@ -57,16 +57,22 @@ function tintedArt(im, folder, key, color) {
 }
 // 장면 이름(SKEL) → 그림 동작
 const ART_POSE = {
-  stand: 'ready', ready0: 'ready', ready1: 'ready', serveHold: 'recv', // 서브 전: 앞으로 뻗은 손 위에 공을 들고 있어요
+  stand: 'ready', ready0: 'ready', ready1: 'ready', serveHold: 'hold', // 서브 전: 앞으로 뻗은 손 위에 공을 들고 있어요
   shuffle0: 'fists', shuffle1: 'ready', run0: 'fists', run1: 'ready', run2: 'fists', run3: 'ready',
-  recvPrep: 'recvPrep', recv: 'recv', recvSide: 'recv', dig: 'recv', underHit: 'recv', stretch: 'recv',
-  setPrep: 'setPrep', set: 'set', setOut: 'setOut', tossUp: 'set',
-  approach1: 'approach', approach2: 'approach', approach: 'approach', rise: 'rise',
-  cock: 'spike', tossCock: 'spike', hit: 'hit', tipHit: 'hit', follow: 'follow', land: 'land',
+  recvPrep: 'recvPrep', recv: 'recv', recvSide: 'reach', dig: 'dig', leap: 'leap', stretch: 'slide', getUp: 'getUp',
+  tumble: 'tumble', sit: 'sit', standUp: 'standUp',
+  setPrep: 'setPrep', set: 'set', setOut: 'setOut', tossUp: 'tossUp',
+  tossCock: 'tossCock', standHit: 'serveHit', standFollow: 'serveEnd', underBack: 'underBack', underHit: 'underHit', underEnd: 'underEnd',
+  approach1: 'approach1', approach2: 'approach2', approach: 'crouch', rise: 'rise',
+  cock: 'cock', hit: 'hit', tipHit: 'tip', follow: 'follow', land: 'land',
   blockPrep: 'blockPrep', blockUp: 'block', cheer0: 'cheer', cheer1: 'fists', sad: 'sad', watch: 'stand',
 };
 // 그 방향에 그림이 없을 때 대신 쓸 동작
-const ART_FALLBACK = { setPrep: 'set', rise: 'jump', follow: 'hit', hit: 'spike', approach: 'recvPrep', recvPrep: 'ready', land: 'ready', blockPrep: 'fists', setOut: 'block', sad: 'ready', stand: 'ready', cheer: 'jump' };
+const ART_FALLBACK = {
+  hold: 'recv', reach: 'recv', dig: 'recv', leap: 'recv', slide: 'recv', getUp: 'land', tumble: 'ready', sit: 'recv', standUp: 'land',
+  tossUp: 'set', tossCock: 'spike', serveHit: 'hit', serveEnd: 'follow', underBack: 'ready', underHit: 'recv', underEnd: 'recv',
+  approach1: 'approach', approach2: 'approach', crouch: 'approach', cock: 'spike', tip: 'hit',
+  setPrep: 'set', rise: 'jump', follow: 'hit', hit: 'spike', approach: 'recvPrep', recvPrep: 'ready', land: 'ready', blockPrep: 'fists', setOut: 'block', sad: 'ready', stand: 'ready', cheer: 'jump' };
 const artImgs = new Map();
 function artImage(src) {
   let im = artImgs.get(src);
@@ -95,6 +101,7 @@ function setRealBody(on) {
 }
 // 여러 장짜리 달리기(run0, run1 …)·옆걸음(shuffle0 …) 그림: 방향마다 장수가 달라도 돼요. 없는 선수는 0
 const cycleLen = (man, name) => { let n = 0; while (man[name + n]) n++; return n; };
+const artLies = (p) => !!ART_SETS[artSetOf(p)].man.side_slide; // 다이빙·넘어짐 그림이 있는 선수
 const artRuns = (p) => !!ART_SETS[artSetOf(p)].man.front_run0;
 const artLast = new WeakMap(); // 선수마다 마지막으로 그린 그림 (새 그림이 아직 안 불러와졌으면 이걸 그대로 써요)
 function artFrame(p, d, fr, kit) {
@@ -109,16 +116,15 @@ function artFrame(p, d, fr, kit) {
   if (d === 'side') {
     // 옆모습: 달리기는 2장으로 번갈아. 다른 동작은 옆모습 그림이 있으면(비슷한 동작 포함) 쓰고, 없으면 앞모습 그림을 써요
     // 스파이크 도움닫기는 도움닫기 그림(side_approach)이 있으면 그걸로
-    if (/^approach/.test(name) && man.side_approach) act = 'approach';
-    else if (/^run|^shuffle|^approach/.test(name)) act = /[13]$|approach2/.test(name) ? 'runB' : 'runA';
+    if (/^run|^shuffle/.test(name) || (/^approach/.test(name) && !man['side_' + act] && !man.side_approach)) act = /[13]$|approach2/.test(name) ? 'runB' : 'runA';
     else {
       let a = act;
-      for (let n = 0; n < 3 && !man['side_' + a]; n++) a = ART_FALLBACK[a] || 'ready';
+      for (let n = 0; n < 6 && !man['side_' + a]; n++) a = ART_FALLBACK[a] || 'ready';
       if (man['side_' + a]) act = a;
       else {
         // 옆모습 그림이 없으면 비스듬한 앞모습(q_), 그것도 없으면 정면
         a = act;
-        for (let n = 0; n < 3 && !man['q_' + a]; n++) a = ART_FALLBACK[a] || 'ready';
+        for (let n = 0; n < 6 && !man['q_' + a]; n++) a = ART_FALLBACK[a] || 'ready';
         if (man['q_' + a]) { dir = 'q'; act = a; } else dir = 'front';
       }
     }
@@ -126,7 +132,7 @@ function artFrame(p, d, fr, kit) {
   let key = dir + '_' + act;
   const len = fr.move ? cycleLen(man, d + '_' + fr.move) : 0;
   if (len) key = d + '_' + fr.move + Math.floor((((fr.step % 1) + 1) % 1) * len);
-  for (let n = 0; n < 3 && !man[key]; n++) { act = ART_FALLBACK[act] || 'ready'; key = dir + '_' + act; }
+  for (let n = 0; n < 6 && !man[key]; n++) { act = ART_FALLBACK[act] || 'ready'; key = dir + '_' + act; }
   const im = man[key] && artImage('img/players/' + folder + '/' + key + '.png');
   if (im) { const f = { im: paint(im, key), H, key, folder, ...man[key] }; artLast.set(lastKey, f); return f; }
   // 아직 불러오는 중: 마지막 그림 → 같은 방향 준비 자세 → 그래도 없으면 코드 도트

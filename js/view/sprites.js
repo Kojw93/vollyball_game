@@ -117,6 +117,14 @@ SKEL.cheer0 = skel({ P: [0, -0.47, 0], N: [0, -0.78, 0], E: [0.2, -0.93, 0], W: 
 SKEL.cheer1 = skel({ P: [0, -0.44, 0], N: [0, -0.75, 0.02], E: [0.19, -0.73, 0.04], W: [0.14, -0.84, 0.07], K: [0.09, -0.22, 0.04], F: [0.1, 0, 0] });
 SKEL.sad = skel({ P: [0, -0.42, -0.04], N: [0, -0.7, 0.1], H: [0, -0.8, 0.16], E: [0.13, -0.55, 0.1], W: [0.1, -0.36, 0.12], K: [0.09, -0.21, 0.1], F: [0.1, 0, 0] });
 
+// 그림 파일이 따로 있는 장면들 (js/view/art.js ART_POSE). 코드 도트로 그릴 때는 비슷한 뼈대를 같이 써요
+Object.assign(SKEL, {
+  standHit: SKEL.hit, standFollow: SKEL.follow,                           // 서서 치는 서브
+  underBack: SKEL.ready0, underEnd: SKEL.underHit,                        // 언더 서브: 팔 뒤로, 치고 나서
+  leap: SKEL.recvSide, getUp: SKEL.land,                                  // 다이빙: 몸 던지기, 일어나기 (엎드리기 = stretch)
+  tumble: SKEL.stand, sit: SKEL.stretch, standUp: SKEL.land,              // 넘어짐: 뒤로 넘어가기, 주저앉기, 일어서기
+});
+
 // ---------- 동작 = 장면 순서 ----------
 //  [기준 순간에서 지난 시간(초), 장면 이름, 몸 눕히는 각도(라디안)]  (js/core/scene.js poseAt 의 q 기준)
 const ANIM = {
@@ -132,13 +140,14 @@ const ANIM = {
   tip: [[-0.75, 'approach1'], [-0.6, 'approach2'], [-0.45, 'approach'], [-0.3, 'rise'], [-0.12, 'cock'], [-0.05, 'cock'],
     [0, 'tipHit'], [0.18, 'tipHit'], [0.32, 'land'], [0.45, 'ready0']],
   block: [[-0.45, 'blockPrep'], [-0.3, 'blockPrep'], [-0.15, 'blockUp'], [0.3, 'blockUp'], [0.42, 'land'], [0.5, 'ready0']],
-  dive: [[-0.35, 'recvPrep', 0], [-0.12, 'recvSide', 0.5], [0.05, 'stretch', 1.45], [0.75, 'stretch', 1.5], [0.95, 'land', 0.3], [1.1, 'ready0', 0]],
-  fall: [[0, 'stand', 0], [0.15, 'stand', 0.8], [0.3, 'stretch', 1.55], [1.2, 'stretch', 1.55], [1.4, 'land', 0.3], [1.6, 'ready0', 0]],
+  dive: [[-0.35, 'recvPrep', 0], [-0.12, 'leap', 0.5], [0.05, 'stretch', 1.45], [0.75, 'stretch', 1.5], [0.95, 'getUp', 0.3], [1.1, 'ready0', 0]],
+  fall: [[0, 'stand', 0], [0.15, 'tumble', 0.8], [0.3, 'sit', 1.55], [1.2, 'sit', 1.55], [1.4, 'standUp', 0.3], [1.6, 'ready0', 0]],
   serveOver: [[0, 'hit'], [0.08, 'hit'], [0.2, 'follow'], [0.45, 'stand']],
-  serveUnder: [[0, 'underHit'], [0.3, 'underHit'], [0.45, 'stand']],
+  serveStand: [[0, 'standHit'], [0.08, 'standHit'], [0.2, 'standFollow'], [0.45, 'stand']],
+  serveUnder: [[0, 'underHit'], [0.1, 'underHit'], [0.3, 'underEnd'], [0.45, 'stand']],
   tossOver: [[0, 'serveHold'], [0.25, 'tossUp'], [0.5, 'tossCock'], [1, 'tossCock']],
   tossJump: [[0, 'serveHold'], [0.25, 'tossUp'], [0.55, 'approach2'], [0.8, 'approach'], [0.9, 'rise'], [1, 'cock']],
-  tossUnder: [[0, 'serveHold'], [0.5, 'serveHold'], [0.62, 'ready0'], [1, 'ready0']], // 팔을 내렸다가, 때리는 순간 앞으로 들어 올려요
+  tossUnder: [[0, 'serveHold'], [0.5, 'serveHold'], [0.62, 'underBack'], [1, 'underBack']], // 팔을 내렸다가, 때리는 순간 앞으로 들어 올려요
 };
 function animTrack(keys, q) {
   if (q <= keys[0][0]) return { a: keys[0][1], b: keys[0][1], w: 0, rot: keys[0][2] || 0 };
@@ -185,14 +194,14 @@ function spriteFrame(pose, move, clock, seed, step = 0) {
     }
     case 'over': case 'overJump': case 'set': case 'setJump': case 'spike': case 'tip': case 'block':
       return done(animTrack(ANIM[pose.kind], q));
-    case 'dive': return done(animTrack(ANIM.dive, q), { reach: Math.sign(pose.side || 1) });
-    case 'fall': return done(animTrack(ANIM.fall, q));
+    case 'dive': return done(animTrack(ANIM.dive, q), { reach: Math.sign(pose.side || 1), lie: true, keep: q > -0.2 });
+    case 'fall': return done(animTrack(ANIM.fall, q), { lie: true, keep: q > 0.05 });
     case 'serveHold': return done({ a: 'serveHold', b: 'serveHold', w: 0, rot: 0 });
     case 'serveToss':
       if (UNDER_SERVES.includes(pose.serve)) return done(animTrack(ANIM.tossUnder, q));
       return done(animTrack(JUMP_SERVES.includes(pose.serve) ? ANIM.tossJump : ANIM.tossOver, q));
     case 'serve':
-      return done(animTrack(UNDER_SERVES.includes(pose.serve) ? ANIM.serveUnder : ANIM.serveOver, q));
+      return done(animTrack(UNDER_SERVES.includes(pose.serve) ? ANIM.serveUnder : JUMP_SERVES.includes(pose.serve) ? ANIM.serveOver : ANIM.serveStand, q));
     case 'cheer': {
       const b = Math.abs(Math.sin(clock * 6 + seed * 3));
       return done(animCycle(['cheer0', 'cheer1'], clock * 3 + seed * 2), { hop: 0.15 * b, sy: b < 0.15 ? 0.9 : 1 + 0.06 * b });
@@ -638,6 +647,9 @@ function spriteImage(p, kit, dir, fr, mirror) {
 //  돌려주는 값: s = { canvas 그림, H 선수 키 칸 수, ax·ay 발 위치 }, flipX = 좌우로 뒤집을지
 //  plain = 등번호를 찍지 않은 그림 (입체 도트는 그래픽카드가 번호를 찍어요)
 function spritePick(p, kit, dir, fr, sideScreen, faceScreen, plain = false) {
+  // 눕는 그림이 따로 있는 선수: 옆모습으로 그리고, 그림을 돌리지 않아요
+  const flat = !!fr.lie && artLies(p);
+  if (flat) dir = faceScreen < 0 ? 'left' : 'right';
   const d = dir === 'left' || dir === 'right' ? 'side' : dir;
   // 옆 리시브 그림은 선수의 왼쪽으로 팔을 뻗어요: 앞모습이면 화면 오른쪽, 뒷모습이면 화면 왼쪽
   const mirror = fr.reach ? (d === 'front' ? sideScreen < 0 : d === 'back' ? sideScreen > 0 : false) : false;
@@ -647,7 +659,7 @@ function spritePick(p, kit, dir, fr, sideScreen, faceScreen, plain = false) {
   const s = art
     ? { canvas: num != null && !plain ? numberedArt(art, art.folder, num, kit.text, flipX) : art.im, H: art.H, ax: art.ax, ay: art.h }
     : spriteImage(p, kit, d, fr, mirror);
-  return { s, art, flipX };
+  return { s, art, flipX, rot: flat ? 0 : fr.rot || 0 };
 }
 
 // 코트 위에 선수 한 명 붙이기
@@ -656,10 +668,10 @@ function spritePick(p, kit, dir, fr, sideScreen, faceScreen, plain = false) {
 //  faceScreen = 얼굴을 화면 어느 쪽으로 돌릴지(+ 오른쪽). AI 그림은 모두 화면 오른쪽을 보고 있어서, 왼쪽이면 좌우로 뒤집어요
 //  돌려주는 값: 화면에서 그림이 차지한 네모 (마우스로 선수를 고를 때 써요)
 function blitSprite(p, kit, X, Y, pxPerM, dir, fr, sideScreen = 1, faceScreen = 1) {
-  const { s, art, flipX } = spritePick(p, kit, dir, fr, sideScreen, faceScreen);
+  const { s, art, flipX, rot: lean } = spritePick(p, kit, dir, fr, sideScreen, faceScreen);
   const heightM = (p.height || 180) / 100;
   const k = (heightM * pxPerM) / s.H; // 작은 그림 1픽셀 → 화면 픽셀
-  const rot = (fr.rot || 0) * (sideScreen < 0 ? -1 : 1);
+  const rot = lean * (sideScreen < 0 ? -1 : 1);
   ctx.save();
   // 도트는 칸이 또렷하게. 단 AI 그림을 작게 줄일 때는 부드럽게 줄여야 눈·입이 안 뭉개져요 (12/21)
   ctx.imageSmoothingEnabled = !!art && k < 1;
