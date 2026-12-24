@@ -26,15 +26,21 @@ function rallyOver() {
 // ---------- 주심 ----------
 //  신호를 할 때는 정면, 공을 볼 때는 고개만 돌려요(turn). 몸 + 얼굴 + 머리 모양을 겹쳐서 한 사람을 만들어요
 //   img/referee/body.png: 칸 = 자세 9개(FRAMES), 줄 = 여자 6겹 + 남자 6겹. 겹 = [그대로, 살, 셔츠 몸통, 소매, 바지, 깃과 소매 줄]
+//   img/referee/signal.png: 칸 = 수신호 20개(SIGNALS), 줄은 body.png 와 같음
 //   img/referee/face.png: 칸 = 여자 얼굴 5개 + 남자 얼굴 5개(FACES), 줄 = [눈·눈썹·테두리, 살]
 //   img/referee/hair.png: 칸 = 머리 모양(HAIR), 줄 = [몸 뒤로 가는 머리, 얼굴 위에 덮는 머리]
 //   img/referee/extra.png: 칸 = 안경과 수염(EXTRA). 수염은 머리색을 곱해요
 //   img/referee/turn-*.png: 고개를 화면 오른쪽으로 돌린 얼굴 · 머리 · 안경과 수염. 칸 순서는 위와 같고, 얼굴만 줄 = [그대로, 살, 셔츠, 소매, 깃] (목과 깃까지 들어 있어요)
 //   그대로인 겹 말고는 흰색~회색이라, 색을 곱해서 옷·살·머리 색을 마음대로 바꿔요
-//   만드는 법: 프로젝트 파일 referee/build.py, 고개 돌린 그림은 turn3.py (힉스필드로 그린 시트를 도트 칸으로 줄이고 겹을 나눔)
+//   만드는 법: 프로젝트 파일 referee/build.py, 고개 돌린 그림은 turn/, 수신호는 signal/ (힉스필드로 그린 시트를 도트 칸으로 줄이고 겹을 나눔)
 const REFEREE = {
   W: 128, H: 142, FOOT: 140, TALL: 129, CHIN: 61, // 한 칸 크기, 발바닥 줄, 키, 턱 줄 (칸). 턱보다 위에 있는 손은 얼굴 앞에 그려요
-  FRAMES: ['idle', 'whistle', 'point', 'swing', 'in', 'out', 'touch', 'cross', 'up'],
+  FRAMES: ['idle', 'whistle', 'point', 'swing', 'in', 'block', 'touch', 'cross', 'up'], // block = 블로킹 반칙 · 스크린 (아직 안 씀)
+  // 국제 규칙 수신호 (signal.png 의 칸). 지금 게임에서 쓰는 것은 net · timeout · sub · courts · out, 나머지는 그 반칙이 생기면 써요
+  SIGNALS: ['net', 'over', 'timeout', 'sub', 'courts', // 네트 터치, 오버네트, 작전타임, 선수 교체, 코트 체인지
+    'yellow', 'red', 'cards', 'cards2', 'delayY', 'delayR', // 경고, 벌점, 세트 퇴장(두 장 한 손), 경기 퇴장(두 장 따로), 지연 경고 · 지연 벌점(손목에 카드)
+    'two', 'four', 'eight', 'catch', 'rotate', 'back', // 더블 컨택, 포히트, 서브 8초, 캐치, 로테이션 반칙, 후위 공격 반칙
+    'replay', 'challenge', 'out'], // 노카운트(다시 하기), 비디오 판독, 아웃
   BODY: { w: 0, m: 1 },
   FACES: ['30', '45', '55', '65', 'round'], // 나이대. round = 볼이 통통한 얼굴
   HAIR: ['bun', 'ponytail', 'bob', 'short', 'pixie', 'buzz', // 랜덤 선수 머리에서 가져온 것
@@ -56,11 +62,13 @@ const REFEREE = {
   X: 10.75, Y: 9, STAND: 1.7, HEIGHT: 1.75, // 서 있는 자리 (경기장 좌표 m, 네트 가운데 선 위), 발판 높이 (네트 위로 얼굴이 보이게 높였어요. 심판대 그림은 arena.js refStand), 키
   LOOK: 1.2, // 공이 네트에서 이만큼(m) 넘게 떨어지면 그쪽으로 고개를 돌려요
   WHISTLE: 0.4, POINT: 1.5, REASON: 3, CROSS: [2, 4], // 랠리가 끝난 뒤 각 동작이 끝나는 때 (초). CROSS = 세트가 끝났을 때 팔을 엇갈리는 동안
+  BREAK: 1.3, COURTS: 2.6, // 작전타임 · 교체 신호를 하는 시간, 코트 체인지 신호를 하는 시간 (초)
   ALLOW: [0.45, 0.75, 1.3], // 서브 전: 휘슬 · 팔 뻗기 · 팔 접기가 끝나는 때 (초)
 };
 const REF_SRC = ['img/referee/body.png', 'img/referee/face.png', 'img/referee/hair.png', 'img/referee/extra.png'];
+const REF_SIGNAL = 'img/referee/signal.png';
 const REF_TURN = ['img/referee/turn-face.png', 'img/referee/turn-hair.png', 'img/referee/turn-extra.png'];
-[...REF_SRC, ...REF_TURN].forEach(artImage); // 미리 불러오기
+[...REF_SRC, ...REF_TURN, REF_SIGNAL].forEach(artImage); // 미리 불러오기
 // 이 경기의 주심
 function refPerson() {
   const id = game.teams.our + '/' + game.teams.opp;
@@ -69,14 +77,14 @@ function refPerson() {
   return REFEREE.PEOPLE[((n ^ (n >>> 15)) >>> 0) % REFEREE.PEOPLE.length];
 }
 const refFrames = new Map();
-// 그림 한 칸: 겹마다 색을 곱해서 겹쳐요 (아직 불러오는 중이면 null). name = FRAMES 중 하나, 또는 'turn' (가만히 서서 고개만 돌림)
+// 그림 한 칸: 겹마다 색을 곱해서 겹쳐요 (아직 불러오는 중이면 null). name = FRAMES · SIGNALS 중 하나, 또는 'turn' (가만히 서서 고개만 돌림)
 function refFrame(name) {
-  const { W, H, CHIN, FRAMES, BODY, FACES, HAIR, EXTRA, WEAR } = REFEREE, who = refPerson();
+  const { W, H, CHIN, FRAMES, SIGNALS, BODY, FACES, HAIR, EXTRA, WEAR } = REFEREE, who = refPerson();
   const id = [name, who.body, who.face, who.hair, who.skin, who.hairColor, who.glasses, who.beard, ...Object.values(WEAR)].join();
   let out = refFrames.get(id);
   if (out) return out;
-  const turn = name === 'turn';
-  const [body, face, hair, extra] = (turn ? [REF_SRC[0], ...REF_TURN] : REF_SRC).map(artImage);
+  const turn = name === 'turn', signal = SIGNALS.includes(name);
+  const [body, face, hair, extra] = [signal ? REF_SIGNAL : REF_SRC[0], ...(turn ? REF_TURN : REF_SRC.slice(1))].map(artImage);
   if (!body || !face || !hair || !extra) return null;
   const canvas = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
   out = canvas();
@@ -90,7 +98,7 @@ function refFrame(name) {
     }
     g.drawImage(c, 0, 0);
   };
-  const col = FRAMES.indexOf(turn ? 'idle' : name), top = BODY[who.body] * 6, style = HAIR.indexOf(who.hair);
+  const col = signal ? SIGNALS.indexOf(name) : FRAMES.indexOf(turn ? 'idle' : name), top = BODY[who.body] * 6, style = HAIR.indexOf(who.hair);
   const wear = [null, who.skin, WEAR.shirt, WEAR.sleeve, WEAR.pants, WEAR.trim];
   const age = BODY[who.body] * FACES.length + FACES.indexOf(who.face);
   layer(hair, style, 0, who.hairColor);
@@ -105,15 +113,38 @@ function refFrame(name) {
 }
 
 const refX = () => (tiltOn() ? REFEREE.X : 10.6); // 탑뷰는 화면 오른쪽 끝에 잘리지 않게 조금 안쪽
-// 지금 주심이 하는 신호: { act, team } (team = 팔로 가리킬 팀)
+// 방금 부른 작전타임 · 선수 교체 신호 (알림 match.news 에 새로 생긴 것을 보고 알아요). 없으면 null
+const refBreak = { news: null, n: 0, list: [] };
+function refBreakSignal() {
+  const news = match.news || [], t = now();
+  if (news !== refBreak.news || news.length < refBreak.n) {
+    // 화면을 처음 열었을 때 이미 있던 알림은 지난 일이라 건너뛰어요
+    refBreak.n = refBreak.news ? 0 : news.length;
+    refBreak.news = news; refBreak.list = [];
+  }
+  for (; refBreak.n < news.length; refBreak.n++) {
+    const { team, text } = news[refBreak.n], act = /^⏸/.test(text) ? 'timeout' : /^🔁/.test(text) ? 'sub' : null;
+    const last = refBreak.list[refBreak.list.length - 1];
+    if (!act || last && last.act === act && last.team === team && t < last.to) continue; // 한꺼번에 여러 명을 바꾸면 한 번만
+    const from = last ? Math.max(t, last.to) : t;
+    refBreak.list.push({ act, team, from, to: from + REFEREE.BREAK });
+  }
+  return refBreak.list.find((b) => t >= b.from && t < b.to) || null;
+}
+// 지금 주심이 하는 신호: { act, team } (team = 팔로 가리킬 팀, 흔드는 신호는 s = 시작한 뒤 몇 초)
 function refSignal() {
-  const R = REFEREE, over = rallyOver();
+  const R = REFEREE, over = rallyOver(), stop = refBreakSignal();
+  if (stop) {
+    const s = now() - stop.from;
+    return stop.act === 'timeout' && s > R.BREAK / 2 ? { act: 'point', team: stop.team } : { act: stop.act, s }; // 작전타임: T 자 → 부른 팀
+  }
+  if (game.phase === 'swap') { const s = now() - game.phaseStart; return s < R.COURTS ? { act: 'courts', s } : { act: 'idle' }; }
   if (over) {
     if (over.s < R.WHISTLE) return { act: 'whistle' };
     if (over.s < R.POINT) return { act: 'point', team: over.team };
     if (match.over && over.s >= R.CROSS[0]) return { act: over.s < R.CROSS[1] ? 'cross' : 'idle' };
     if (over.s < R.REASON) {
-      if (/네트 터치/.test(over.why)) return { act: 'point', team: over.team };
+      if (/네트 터치/.test(over.why)) return { act: 'net', team: over.team === 'our' ? 'opp' : 'our' }; // 반칙한 팀 쪽 네트
       return { act: /터치아웃/.test(over.why) ? 'touch' : /아웃/.test(over.why) ? 'out' : 'in', team: over.team };
     }
     return { act: 'idle' };
@@ -130,7 +161,7 @@ function refSignal() {
 }
 // 지금 그릴 그림: { canvas, flip 좌우 뒤집기 }, 아직 못 불러왔으면 null
 function refPick() {
-  const { act, team } = refSignal();
+  const { act, team, s } = refSignal();
   const mid = P(4.5, 9), side = CAMS[display.cam].side;
   const at = team ? P(4.5, team === 'our' ? 13.5 : 4.5) : mid;
   let name = act, flip = false; // 그림 속 팔은 화면 오른쪽을 가리켜요 ('up' 만 왼쪽)
@@ -145,6 +176,7 @@ function refPick() {
     if (act === 'point') name = at.Y < mid.Y ? 'up' : 'in';
     flip = name !== 'up';
   }
+  if (act === 'sub' || act === 'courts') flip = Math.floor(s / (act === 'sub' ? 0.22 : 0.5)) % 2 === 1; // 두 팔을 번갈아 돌리기
   const canvas = refFrame(name);
   return canvas && { canvas, flip };
 }
