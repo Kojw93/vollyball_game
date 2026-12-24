@@ -24,13 +24,14 @@ function rallyOver() {
 }
 
 // ---------- 주심 ----------
-//  그림은 모두 정면. 몸 + 얼굴 + 머리 모양을 겹쳐서 한 사람을 만들어요
+//  신호를 할 때는 정면, 공을 볼 때는 고개만 돌려요(turn). 몸 + 얼굴 + 머리 모양을 겹쳐서 한 사람을 만들어요
 //   img/referee/body.png: 칸 = 자세 9개(FRAMES), 줄 = 여자 6겹 + 남자 6겹. 겹 = [그대로, 살, 셔츠 몸통, 소매, 바지, 깃과 소매 줄]
 //   img/referee/face.png: 칸 = 여자 얼굴 5개 + 남자 얼굴 5개(FACES), 줄 = [눈·눈썹·테두리, 살]
 //   img/referee/hair.png: 칸 = 머리 모양(HAIR), 줄 = [몸 뒤로 가는 머리, 얼굴 위에 덮는 머리]
 //   img/referee/extra.png: 칸 = 안경과 수염(EXTRA). 수염은 머리색을 곱해요
+//   img/referee/turn-*.png: 고개를 화면 오른쪽으로 돌린 얼굴 · 머리 · 안경과 수염. 칸 순서는 위와 같고, 얼굴만 줄 = [그대로, 살, 셔츠, 소매, 깃] (목과 깃까지 들어 있어요)
 //   그대로인 겹 말고는 흰색~회색이라, 색을 곱해서 옷·살·머리 색을 마음대로 바꿔요
-//   만드는 법: 프로젝트 파일 referee/build.py (힉스필드로 그린 시트를 도트 칸으로 줄이고 겹을 나눔)
+//   만드는 법: 프로젝트 파일 referee/build.py, 고개 돌린 그림은 turn3.py (힉스필드로 그린 시트를 도트 칸으로 줄이고 겹을 나눔)
 const REFEREE = {
   W: 128, H: 142, FOOT: 140, TALL: 129, CHIN: 61, // 한 칸 크기, 발바닥 줄, 키, 턱 줄 (칸). 턱보다 위에 있는 손은 얼굴 앞에 그려요
   FRAMES: ['idle', 'whistle', 'point', 'swing', 'in', 'out', 'touch', 'cross', 'up'],
@@ -53,11 +54,13 @@ const REFEREE = {
     { body: 'm', face: 'round', hair: 'slick', skin: '#ffb292', hairColor: '#2c2c42', beard: true },
   ],
   X: 10.75, Y: 9, STAND: 1.7, HEIGHT: 1.75, // 서 있는 자리 (경기장 좌표 m, 네트 가운데 선 위), 발판 높이 (네트 위로 얼굴이 보이게 높였어요. 심판대 그림은 arena.js refStand), 키
+  LOOK: 1.2, // 공이 네트에서 이만큼(m) 넘게 떨어지면 그쪽으로 고개를 돌려요
   WHISTLE: 0.4, POINT: 1.5, REASON: 3, CROSS: [2, 4], // 랠리가 끝난 뒤 각 동작이 끝나는 때 (초). CROSS = 세트가 끝났을 때 팔을 엇갈리는 동안
   ALLOW: [0.45, 0.75, 1.3], // 서브 전: 휘슬 · 팔 뻗기 · 팔 접기가 끝나는 때 (초)
 };
 const REF_SRC = ['img/referee/body.png', 'img/referee/face.png', 'img/referee/hair.png', 'img/referee/extra.png'];
-REF_SRC.forEach(artImage); // 미리 불러오기
+const REF_TURN = ['img/referee/turn-face.png', 'img/referee/turn-hair.png', 'img/referee/turn-extra.png'];
+[...REF_SRC, ...REF_TURN].forEach(artImage); // 미리 불러오기
 // 이 경기의 주심
 function refPerson() {
   const id = game.teams.our + '/' + game.teams.opp;
@@ -66,13 +69,14 @@ function refPerson() {
   return REFEREE.PEOPLE[((n ^ (n >>> 15)) >>> 0) % REFEREE.PEOPLE.length];
 }
 const refFrames = new Map();
-// 그림 한 칸: 겹마다 색을 곱해서 겹쳐요 (아직 불러오는 중이면 null)
+// 그림 한 칸: 겹마다 색을 곱해서 겹쳐요 (아직 불러오는 중이면 null). name = FRAMES 중 하나, 또는 'turn' (가만히 서서 고개만 돌림)
 function refFrame(name) {
   const { W, H, CHIN, FRAMES, BODY, FACES, HAIR, EXTRA, WEAR } = REFEREE, who = refPerson();
   const id = [name, who.body, who.face, who.hair, who.skin, who.hairColor, who.glasses, who.beard, ...Object.values(WEAR)].join();
   let out = refFrames.get(id);
   if (out) return out;
-  const [body, face, hair, extra] = REF_SRC.map(artImage);
+  const turn = name === 'turn';
+  const [body, face, hair, extra] = (turn ? [REF_SRC[0], ...REF_TURN] : REF_SRC).map(artImage);
   if (!body || !face || !hair || !extra) return null;
   const canvas = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
   out = canvas();
@@ -86,16 +90,16 @@ function refFrame(name) {
     }
     g.drawImage(c, 0, 0);
   };
-  const col = FRAMES.indexOf(name), top = BODY[who.body] * 6, style = HAIR.indexOf(who.hair);
+  const col = FRAMES.indexOf(turn ? 'idle' : name), top = BODY[who.body] * 6, style = HAIR.indexOf(who.hair);
   const wear = [null, who.skin, WEAR.shirt, WEAR.sleeve, WEAR.pants, WEAR.trim];
   const age = BODY[who.body] * FACES.length + FACES.indexOf(who.face);
   layer(hair, style, 0, who.hairColor);
   wear.forEach((color, k) => layer(body, col, top + k, color, CHIN, H - CHIN));
-  layer(face, age, 0); layer(face, age, 1, who.skin);
+  (turn ? [null, who.skin, WEAR.shirt, WEAR.sleeve, WEAR.trim] : [null, who.skin]).forEach((color, k) => layer(face, age, k, color));
   if (who.beard) layer(extra, EXTRA.indexOf('beard'), 0, who.hairColor);
   layer(hair, style, 1, who.hairColor);
   if (who.glasses) layer(extra, EXTRA.indexOf(who.glasses), 0);
-  wear.forEach((color, k) => layer(body, col, top + k, color, 0, CHIN)); // 얼굴 앞으로 올라온 손
+  if (!turn) wear.forEach((color, k) => layer(body, col, top + k, color, 0, CHIN)); // 얼굴 앞으로 올라온 손
   refFrames.set(id, out);
   return out;
 }
@@ -130,8 +134,14 @@ function refPick() {
   const mid = P(4.5, 9), side = CAMS[display.cam].side;
   const at = team ? P(4.5, team === 'our' ? 13.5 : 4.5) : mid;
   let name = act, flip = false; // 그림 속 팔은 화면 오른쪽을 가리켜요 ('up' 만 왼쪽)
-  if (side) flip = !!team && at.X < mid.X; // 카메라를 마주 보고 서 있어요: 팀은 화면 왼쪽 · 오른쪽
-  else { // 코트가 화면 왼쪽: 팀은 화면 위 · 아래
+  if (side) { // 카메라를 마주 보고 서 있어요: 팀은 화면 왼쪽 · 오른쪽
+    flip = !!team && at.X < mid.X;
+    if (act === 'idle') { // 공이 멀리 있으면 그쪽을 봐요
+      const list = ballView().balls, b = list[list.length - 1], d = b ? P(b.x, b.y).X - mid.X : 0;
+      if (Math.abs(d) > REFEREE.LOOK * mid.k) { name = 'turn'; flip = d < 0; }
+    }
+  } else { // 코트가 화면 왼쪽: 팀은 화면 위 · 아래
+    if (act === 'idle') name = 'turn'; // 코트를 봐요
     if (act === 'point') name = at.Y < mid.Y ? 'up' : 'in';
     flip = name !== 'up';
   }
