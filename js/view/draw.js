@@ -37,9 +37,7 @@ const CAMS = {
 const CAM_IDS = Object.keys(CAMS);
 
 // 입체 도트 시점에서 바닥에 붙일 그림판 (코트 좌표 m, PPM = 1m 에 몇 칸)
-const FLOOR_PASS = { x0: -5, y0: -6, x1: 14, y1: 24, PPM: 36, canvas: document.createElement('canvas') };
-FLOOR_PASS.canvas.width = (FLOOR_PASS.x1 - FLOOR_PASS.x0) * FLOOR_PASS.PPM;
-FLOOR_PASS.canvas.height = (FLOOR_PASS.y1 - FLOOR_PASS.y0) * FLOOR_PASS.PPM;
+const FLOOR_PASS = { x0: -5, y0: -6, x1: 14, y1: 24, PPM: 36, pen: new FloorPen() };
 let floorPass = null; // 그림판에 그리는 중이면 원래 ctx·scale 을 담아 둬요 (floorBegin)
 
 // 화면에 무엇을 보여줄지 (계산에는 영향 없음)
@@ -59,6 +57,7 @@ const display = {
   slowmo: load('vb_slowmo_v1', true), // 입체 도트 시점의 퍼펙트 스파이크 슬로모션·확대 (js/view/drama.js)
   streak: load('vb_streak_v1', true), // 입체 도트 시점의 공 빛줄기
   crowd: load('vb_crowd_v1', true), // 관중 (js/view/people.js)
+  bench: load('vb_bench_v1', true), // 감독 · 코치 · 후보 선수 (js/view/bench.js)
   arena: load('vb_arena_v1', true), // 도트 경기장 배경 (js/view/arena.js). 끄면 단색 코트
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
 };
@@ -279,15 +278,14 @@ function toCourt(clientX, clientY) {
 }
 
 // ---------- 바닥 그림판 (입체 도트 시점) ----------
-//  바닥에 붙는 원·선·그림자를 위에서 본 작은 그림에 그린 다음, js/view/hd2d.js 가 입체 바닥에 붙여요.
+//  바닥에 붙는 원·선·그림자를 위에서 본 그림으로 적은 다음, js/view/hd2d.js 가 입체 바닥에 붙여요.
 //  그동안은 ctx·scale·P() 가 이 그림판 기준이 돼서, 그리는 함수(circle·line·rectM …)를 그대로 써요. 글자는 모아 뒀다가 화면에 써요
 function floorBegin() {
   const F = FLOOR_PASS;
   floorPass = { ctx, scale, labels: [] };
-  ctx = F.canvas.getContext('2d');
+  ctx = F.pen; // 캔버스 대신 바닥 펜: 그림이 아니라 점의 자리와 색만 적어요 (js/view/floorpen.js)
+  ctx.clear();
   scale = F.PPM;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, F.canvas.width, F.canvas.height);
 }
 function floorEnd() {
   const { labels } = floorPass;
@@ -386,6 +384,10 @@ function draw() {
       facing: inRally() ? 'opp:' + i : swapping ? null : i, badge: posOf(match.rot.opp, i), tags });
   });
 
+  for (const e of people) { // 교체로 들어오는 선수: 구석에서 자기 자리까지 (js/view/bench.js)
+    const w = subWalkOf(e.team, e.i);
+    if (w) Object.assign(e, walkIn(w, e.pos));
+  }
   for (const e of people) { // 스파이크: 손이 공에 오게 선수를 살짝 뒤로 (js/view/touch.js)
     const step = touchStep(e.team, e.i);
     if (step) e.pos = { ...e.pos, x: e.pos.x + step.x, y: e.pos.y + step.y };
@@ -408,7 +410,7 @@ function draw() {
   spriteBoxes = [];
   if (three) {
     // 3D: 선수·네트·공은 3D 캔버스에 (js/view/view3d.js · hd2d.js)
-    gl.render(people, mainBalls, flipped);
+    gl.render(hd ? [...people, ...benchPlayers()] : people, mainBalls, flipped);
     for (const e of people) spriteBoxes.push(box3d(e));
   } else {
     if (!tiltOn()) drawNet(); // 탑뷰: 네트는 바닥에 그린 띠라서 선수보다 먼저
@@ -423,10 +425,15 @@ function draw() {
       }
     } else if (tiltOn()) order.push({ net: true, Y: P(4.5, RULES.NET_Y).Y });
     if (arenaOn()) for (const o of arenaProps()) order.push({ prop: o, Y: arenaP(o.x, o.y, 0).Y }); // 심판대 · 벤치 · 카메라
+    for (const e of benchPlayers()) order.push({ e, Y: P(e.pos.x, e.pos.y).Y }); // 후보 선수 (js/view/bench.js)
+    // 앉은 코치: 뒤에서 보면 의자 등받이에 가리고, 옆에서 보면 의자보다 앞
+    for (const o of benchStaff()) order.push({ staff: o, Y: arenaP(o.x, o.y, 0).Y + (o.how === 'seat' ? (CAMS[display.cam].side ? -0.5 : 0.5) : 0) });
     order.sort((a, b) => a.Y - b.Y);
     for (const o of order) {
       if (o.prop) { drawProp(o.prop); if (o.prop.art === 'refStand') drawReferee(); } // 주심은 심판대 위에 (js/view/people.js)
       else if (o.net) drawNet(o.net === true ? null : o.net);
+      else if (o.staff) drawBenchStaff(o.staff);
+      else if (o.e.bench) { benchShade(P(o.e.pos.x, o.e.pos.y)); drawSpritePlayer(o.e); }
       else { drawSpritePlayer(o.e); drawName(o.e.pos, o.e.p); } // 이름은 그 선수 바로 다음에: 앞(아래)에 선 선수가 뒤 선수 이름을 덮어요
     }
   }
@@ -492,6 +499,8 @@ function drawFastCover(W, H) {
   ctx.fillText(`세트 ${TEAM_NAME.our} ${match.sets.our} : ${match.sets.opp} ${TEAM_NAME.opp}`, W / 2, H / 2 + 42);
 }
 
+// 굵은 글자. 크기를 정수로 맞춰요: 카메라가 움직이는 동안(서브 직후) 크기가 매번 달라지면 글자를 새로 만드느라 느려요
+const fontOf = (min, px) => `700 ${Math.max(min, Math.round(px))}px sans-serif`;
 // 로테이션 자리 번호 (1~6) 작은 동그라미: 서브 전에만 보여요
 function drawPosBadge(pos, n, p) {
   const c = P(pos.x - 0.42, pos.y, heightM(p) * 0.98);
@@ -502,7 +511,7 @@ function drawPosBadge(pos, n, p) {
   ctx.lineWidth = 1.2;
   ctx.stroke();
   ctx.fillStyle = n === 1 ? '#ffd23f' : '#ffffff';
-  ctx.font = `700 ${Math.max(8, c.k * 0.28)}px sans-serif`;
+  ctx.font = fontOf(8, c.k * 0.28);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(n, c.X, c.Y + 0.5);
@@ -515,7 +524,7 @@ function drawTags(p, tags, player) {
   const block = tags.some((s) => s.includes('🙌')); // 블록 글자는 뻗은 손 위로: 손에 맞는 공을 가리지 않게
   const c = P(p.x, p.y, block ? TAG_BLOCK_H : heightM(player) + 0.55);
   ctx.fillStyle = '#ffd23f';
-  ctx.font = `700 ${Math.max(9, c.k * 0.36)}px sans-serif`;
+  ctx.font = fontOf(9, c.k * 0.36);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(tags.join(' '), c.X, c.Y);
@@ -523,7 +532,7 @@ function drawTags(p, tags, player) {
 // 글자 + 어두운 배경
 function boxLabel(text, x, y, color, h = 0) {
   const c = P(x, y, h);
-  ctx.font = `700 ${Math.max(9, scale * 0.34)}px sans-serif`;
+  ctx.font = fontOf(9, scale * 0.34);
   const w = ctx.measureText(text).width + 10;
   ctx.fillStyle = 'rgba(10,18,32,0.75)';
   roundRect(c.X - w / 2, c.Y - scale * 0.25, w, scale * 0.5, 6); ctx.fill();
@@ -621,7 +630,7 @@ function label(text, x, y, color, h = 0) {
   if (floorPass) { floorPass.labels.push([text, x, y, color, h, ctx.globalAlpha]); return; }
   const c = P(x, y, h);
   ctx.fillStyle = color;
-  ctx.font = `700 ${Math.max(9, scale * 0.32)}px sans-serif`;
+  ctx.font = fontOf(9, scale * 0.32);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, c.X, c.Y);
@@ -816,8 +825,11 @@ function inkOn(color) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
   return 0.299 * r + 0.587 * g + 0.114 * b > 170 ? '#14181f' : '#ffffff';
 }
+let kitMemo = { key: '', kits: null }; // 선수마다 매 화면 불러서, 팀이 그대로면 지난번 것을 써요
 function kitOf(team, p) {
-  const k = teamKits(game.teams)[team];
+  const key = game.teams.our + '|' + game.teams.opp;
+  if (kitMemo.key !== key) kitMemo = { key, kits: teamKits(game.teams) };
+  const k = kitMemo.kits[team];
   if (isLibero(p)) return { fill: k.libero, text: inkOn(k.libero) };
   return { fill: k.main, text: k.text };
 }
@@ -900,12 +912,12 @@ let spriteBoxes = []; // 이번 화면에서 선수 그림이 차지한 곳 (js/
 //  actorState: 지금 동작·보는 곳·점프 높이. sideX = 공이 코트 x 로 어느 쪽인지(+/-)
 function actorState(e) {
   const { pos, p } = e;
-  const pose = poseAt(e.team, e.i);
+  const pose = e.walkTo ? null : poseAt(e.team, e.i);
   const seed = ((e.i * 0.37) + (e.team === 'opp' ? 0.5 : 0)) % 1;
   const sideX = pose && pose.side ? Math.sign(pose.side) : (seed < 0.5 ? -1 : 1); // 모르면 선수마다 정해진 쪽
-  const look = lookOfPlayer(e, pos);
+  const look = e.walkTo || lookOfPlayer(e, pos);
   const fr = spriteFrame(pose, moveKind(velocityOf(e.team + ':' + e.i, pos), look, pos), now(), seed);
-  return { pose, look, fr, sideX, lift: poseLift(pose, p) + fr.hop, kit: kitOf(e.team, p), touch: touchFace(e.team, e.i) }; // touch = 공에 닿는 중이면 고정할 방향 (js/view/touch.js)
+  return { pose, look, fr, sideX, lift: poseLift(pose, p) + fr.hop, kit: kitOf(e.team, p), touch: e.walkTo ? null : touchFace(e.team, e.i) }; // touch = 공에 닿는 중이면 고정할 방향 (js/view/touch.js)
 }
 // 얼굴을 화면 어느 쪽으로 돌릴지 (+1 오른쪽, -1 왼쪽): 보는 곳(랠리 중엔 공)이 화면에서 왼쪽/오른쪽 어디인지.
 //  거의 정면(바로 앞·뒤)이면 지난번 쪽을 그대로 써요 (좌우로 깜빡이지 않게). 처음엔 코트 가운데 쪽을 봐요
@@ -927,7 +939,7 @@ function drawSpritePlayer(e) {
   const vz = vzAt(base);
   const sideScreen = flipped ? -e.sideX : e.sideX; // 공이 화면에서 어느 쪽인지 (몸 던지기·옆 리시브 방향)
   const box = blitSprite(p, e.kit, base.X, base.Y - e.lift * vz, vz, facingDir(e, pos, e.look), e.fr, sideScreen, faceSide(e, pos, base));
-  spriteBoxes.push({ team: e.team, i: e.i, Y: base.Y, ...box });
+  if (!e.bench) spriteBoxes.push({ team: e.team, i: e.i, Y: base.Y, ...box });
 }
 // 3D 선수가 화면에서 차지하는 네모 (마우스로 고를 때)
 function box3d(e) {

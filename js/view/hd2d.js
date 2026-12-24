@@ -6,7 +6,7 @@
 //    4단계: 공 빛줄기 ("공 빛줄기" 부분). 슬로모션·확대와 빛줄기 계산은 js/view/drama.js
 //  - 이 시점을 처음 고를 때 불러와요 (js/view/draw.js loadGl).
 //  - 도트 무늬(바닥·광고판·벽·소품)는 js/view/arena.js 것을, 선수 그림은 js/view/sprites.js spritePick 을 같이 써요.
-//  - 바닥에 그리는 원·선은 draw.js 가 작은 캔버스(floorPass)에 그려 주고, 여기서 바닥에 붙여요. 글자는 맨 위 2D 캔버스에 그려요.
+//  - 바닥에 그리는 원·선은 draw.js 가 바닥 펜(js/view/floorpen.js)으로 적어 주고, 여기서 작은 그림으로 그려 바닥에 붙여요. 글자는 맨 위 2D 캔버스에 그려요.
 //  - 카메라는 draw.js 의 원근 계산(tiltRaw)과 똑같이 맞춰서, 위에 그린 글자와 딱 겹쳐요.
 //  - 좌표: X = 화면 오른쪽(9 - 코트 y), Y = 높이(× VZ), Z = 카메라 쪽(+). 가까운 사이드라인이 Z = 0, 먼 쪽이 -9
 //    경기장(벽·관중석·소품)은 코트를 뒤집어 봐도 그대로예요.
@@ -180,6 +180,7 @@ const hd2d = (() => {
     referee.scale.set(R.W * k * (pick.flip ? -1 : 1), R.H * k, 1);
   }
 
+  const props = []; // 세워 둔 소품: { geo, list } (straightProps 가 똑바로 세워요)
   function buildStands() {
     stands = new T.Group();
     const add = (b, canvas, opt = {}) => stands.add(meshOf(b, { map: texture(canvas, { repeat: true }), ...opt }));
@@ -241,9 +242,25 @@ const hd2d = (() => {
       const m = meshOf(g, { map: texture(art[name]), alphaTest: 0.5 }), at = arenaProps().filter((o) => o.art === name);
       const mid = (k) => at.reduce((n, o) => n + o[k], 0) / at.length;
       m.userData.prop = true;
+      if (name !== 'refStand') props.push({ geo: m.geometry, list: at, base: m.geometry.attributes.position.array.slice() }); // 심판대는 주심과 맞춰야 해서 그대로
       stands.add(m, castShadow(m, 0.28, 9 - mid('y'), -mid('x')));
     }
     scene.add(stands);
+  }
+  // 소품도 사람처럼 똑바로: 네모마다 위쪽 두 꼭짓점을 옆으로 밀어요. 카메라가 움직였을 때만 다시 계산해요
+  let propsKey = '';
+  function straightProps() {
+    const key = [tilt.F, tilt.ox, tilt.oy, camera.position.x, flipped].join();
+    if (key === propsKey) return;
+    propsKey = key;
+    for (const { geo, list, base } of props) {
+      const pos = geo.attributes.position;
+      list.forEach((o, i) => {
+        const lean = leanOf(arenaP(o.x, o.y, 0), arenaP(o.x, o.y, 1));
+        for (const k of [i * 4 + 2, i * 4 + 3]) pos.setX(k, base[k * 3] - lean * base[k * 3 + 1]);
+      });
+      pos.needsUpdate = true;
+    }
   }
 
   // ---------- 바닥 ----------
@@ -271,10 +288,60 @@ const hd2d = (() => {
     plain = meshOf(b, { color: '#2f769f', depthWrite: false });
     plain.renderOrder = -11;
     // 원·선·그림자를 그리는 얇은 판 (draw.js floorPass)
-    const F = FLOOR_PASS;
-    decal = meshOf(floorQuad(F.x0, F.y0, F.x1, F.y1, 0, false), { map: texture(F.canvas, { mip: false }), transparent: true, depthWrite: false });
+    const F = FLOOR_PASS, wide = (F.x1 - F.x0) * F.PPM, tall = (F.y1 - F.y0) * F.PPM;
+    marks.sheet = new T.WebGLRenderTarget(wide, tall, { depthBuffer: false, samples: 4 });
+    marks.sheet.texture.magFilter = T.NearestFilter; // 도트처럼
+    marks.scene = new T.Scene();
+    marks.ink = new T.ShaderMaterial({
+      transparent: true, depthTest: false, depthWrite: false, blending: 5, blendSrc: 201, blendDst: 205, ...BOTH, // 1·색 + (1 - 진하기)·바탕
+      uniforms: { size: { value: new T.Vector2(wide, tall) } },
+      vertexShader: 'attribute vec4 ink; uniform vec2 size; varying vec4 c; void main() { c = vec4( ink.rgb * ink.a, ink.a ); gl_Position = vec4( position.x / size.x * 2.0 - 1.0, 1.0 - position.y / size.y * 2.0, 0.0, 1.0 ); }',
+      fragmentShader: 'varying vec4 c; void main() { gl_FragColor = c; }',
+    });
+    decal = meshOf(floorQuad(F.x0, F.y0, F.x1, F.y1, 0, false));
+    decal.material = new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: 5, blendSrc: 201, blendDst: 205, ...BOTH,
+      uniforms: { sheet: { value: marks.sheet.texture } },
+      vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+      fragmentShader: 'uniform sampler2D sheet; varying vec2 at; void main() { gl_FragColor = texture2D( sheet, at ); }',
+    });
     decal.renderOrder = 0;
     scene.add(plain, floor, decal);
+  }
+  // 바닥 펜이 적은 삼각형을 그래픽카드가 바닥 그림(sheet)에 그려요. 지난 화면과 똑같으면 아무것도 안 해요
+  const marks = { sheet: null, scene: null, ink: null, mesh: null, n: -1, room: 0 };
+  function drawFloor() {
+    const { pen } = FLOOR_PASS, S = FloorPen.SIZE;
+    if (pen.n > marks.room) { // 자리가 모자라면 더 크게 새로
+      if (marks.mesh) { marks.scene.remove(marks.mesh); marks.mesh.geometry.dispose(); }
+      marks.room = Math.ceil(pen.n * 1.5);
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(marks.room * 3), 3));
+      geo.setAttribute('ink', new T.Float32BufferAttribute(new Float32Array(marks.room * 4), 4));
+      marks.mesh = new T.Mesh(geo, marks.ink);
+      marks.mesh.frustumCulled = false;
+      marks.scene.add(marks.mesh);
+      marks.n = -1;
+    }
+    if (!marks.mesh) return;
+    const { position, ink } = marks.mesh.geometry.attributes, xy = position.array, c = ink.array, d = pen.data;
+    let same = marks.n === pen.n;
+    for (let i = 0, at = 0; i < pen.n; i++, at += S) {
+      if (same && xy[i * 3] === d[at] && xy[i * 3 + 1] === d[at + 1] && c[i * 4] === d[at + 2] && c[i * 4 + 1] === d[at + 3] && c[i * 4 + 2] === d[at + 4] && c[i * 4 + 3] === d[at + 5]) continue;
+      same = false;
+      xy[i * 3] = d[at]; xy[i * 3 + 1] = d[at + 1];
+      c[i * 4] = d[at + 2]; c[i * 4 + 1] = d[at + 3]; c[i * 4 + 2] = d[at + 4]; c[i * 4 + 3] = d[at + 5];
+    }
+    if (same) return;
+    marks.n = pen.n;
+    marks.mesh.geometry.setDrawRange(0, pen.n);
+    for (const a of [position, ink]) { a.clearUpdateRanges(); a.addUpdateRange(0, pen.n * a.itemSize); a.needsUpdate = true; }
+    camera.layers.enableAll();
+    renderer.setRenderTarget(marks.sheet);
+    renderer.setClearColor('#000000', 0);
+    renderer.render(marks.scene, camera);
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(BACK, 1);
   }
 
   // ---------- 네트 (x = 코트 가로로 -0.5 ~ 9.5) ----------
@@ -344,11 +411,20 @@ const hd2d = (() => {
     streak.layers.set(1);
     scene.add(streak);
   }
-  // 공이 보일 자리 (v 에 담아요). 선수를 화면 끝에서도 똑바로 세우니까(placeActor), 공도 같은 만큼 세워야 손에 맞아요
+  // 화면 끝에 선 것은 원근 때문에 바깥으로 기울어 보여요. 그만큼 되돌려 똑바로 세우는 값:
+  //  높이 1m 마다 옆으로 몇 m 밀지. base = 발밑, top = 같은 자리 높이 1m (둘 다 화면 좌표)
+  const leanOf = (base, top) => (top.X - base.X) / (base.k * VZ);
+  // 그림을 세워요. 통째로 돌리면 그림이 삐뚤어 보여서, 가로줄은 그대로 두고 위로 갈수록 옆으로 밀어요
+  const tilt4 = new T.Matrix4();
+  function stand(root, x, y, z, view, lean) {
+    root.matrix.makeRotationY(-view.yaw).multiply(tilt4.set(view.c, -lean, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)); // c: 내려다보면 키가 조금 눌려 보이는 만큼 너비도 맞춰요
+    root.matrix.setPosition(x, y, z);
+    root.matrixWorldNeedsUpdate = true;
+  }
+  // 공이 보일 자리 (v 에 담아요). 선수를 화면 끝에서도 똑바로 세우니까(placeActor), 공도 같은 만큼 옮겨야 손에 맞아요
   function ballSpot(v, o) {
-    const base = P(o.x, o.y), top = P(o.x, o.y, 1), lean = Math.atan2(top.X - base.X, base.Y - top.Y);
     const h = Math.max(0.17, o.h * VZ);
-    return v.set(9 - (flipped ? 18 - o.y : o.y) - Math.sin(lean) * h, Math.cos(lean) * h, (flipped ? 9 - o.x : o.x) - 9);
+    return v.set(9 - (flipped ? 18 - o.y : o.y) - leanOf(P(o.x, o.y), P(o.x, o.y, 1)) * h, h, (flipped ? 9 - o.x : o.x) - 9);
   }
   const at3 = new T.Vector3(), way = new T.Vector3(), side3 = new T.Vector3();
   function placeStreak(D) { // D = 공 지름
@@ -495,6 +571,7 @@ const hd2d = (() => {
   // ---------- 화면 효과: 앞뒤 흐림과 빛 번짐 ----------
   //  ① 배경(바닥·관중석·소품·그림자, layer 0)을 그리고 ② 그 화면을 복사해서 흐림·빛 번짐을 입힌 다음
   //  ③ 선수·공·네트·이름(layer 1)을 그 위에 그려요. 그래서 경기에 필요한 것은 늘 또렷해요.
+  const BACK = '#10162a'; // 아무것도 없는 곳의 색
   const FX = {
     FAR: [-10.5, 0, -19, 3], // 먼 쪽: 바닥 Z = -10.5 부터 흐려지기 시작해서, 관중석(Z -19, 높이 3m)에서 가장 흐려요
     NEAR: [1.6, 0, 4.6, 0],  // 가까운 쪽: 사이드라인 1.6m 앞부터 4.6m 앞(벤치)까지
@@ -530,16 +607,20 @@ const hd2d = (() => {
           // 코트에서는 흰 선처럼 하얀 것만, 코트 뒤(line 위쪽)에서는 색이 진한 광고판도 화면처럼 빛나요
           gl_FragColor = vec4( c * smoothstep( from, 1.0, mix( low, top, at.y > line ? 0.85 : 0.2 ) ), 1.0 ); }`),
         soft: fxMaterial({ src: null, hop: new T.Vector2() }, soft),
-        // 흐림: 살짝 흐린 곳은 원래 화면을 조금만 섞고, 많이 흐린 곳은 작게 줄여 흐린 그림으로
+        // 흐림: 살짝 흐린 곳은 원래 화면의 둘레 네 곳을 섞고, 많이 흐린 곳은 작게 줄여 흐린 그림으로
         blur: fxMaterial({ src: null, wide: null, far: new T.Vector2(), near: new T.Vector2(), hop: new T.Vector2() }, `
           uniform sampler2D wide; uniform vec2 far, near, hop;
           void main() {
             float m = max( smoothstep( far.x, far.y, at.y ), 1.0 - smoothstep( near.y, near.x, at.y ) );
             if ( m < 0.01 ) discard;
-            vec2 r = hop * min( 1.0, m * 1.6 );
-            vec3 c = texture2D( src, at ).rgb * 0.2;
-            for ( int i = 0; i < 8; i ++ ) { float a = float( i ) * 0.7854; c += texture2D( src, at + vec2( cos( a ), sin( a ) ) * r * ( i % 2 == 0 ? 1.0 : 0.55 ) ).rgb * 0.1; }
-            gl_FragColor = vec4( mix( c, texture2D( wide, at ).rgb, smoothstep( 0.3, 0.9, m ) ), 1.0 );
+            float k = smoothstep( 0.3, 0.9, m );
+            vec3 c = texture2D( wide, at ).rgb;
+            if ( k < 0.99 ) { // 아주 흐린 곳(관중석 위쪽)은 작은 그림 하나로 충분해요. 나머지만 둘레 네 곳을 섞어요
+              vec2 r = hop * min( 1.0, m * 1.6 ), u = vec2( r.x * 0.35, r.y * 0.72 ), v = vec2( r.x * 0.72, -r.y * 0.35 );
+              vec3 near4 = ( texture2D( src, at + u ).rgb + texture2D( src, at - u ).rgb + texture2D( src, at + v ).rgb + texture2D( src, at - v ).rgb ) * 0.2 + texture2D( src, at ).rgb * 0.2;
+              c = mix( near4, c, k );
+            }
+            gl_FragColor = vec4( c, 1.0 );
           }`),
         glow: fxMaterial({ src: null, power: FX.GLOW }, 'uniform float power; void main() { gl_FragColor = vec4( texture2D( src, at ).rgb * power, 1.0 ); }', { blending: 2, transparent: true }),
       };
@@ -611,7 +692,7 @@ const hd2d = (() => {
     document.getElementById('courtWrap').insertBefore(cv, document.getElementById('court'));
     renderer.outputColorSpace = T.SRGBColorSpace;
     scene = new T.Scene();
-    renderer.setClearColor('#10162a', 1); // scene.background 를 쓰면 두 번에 나눠 그릴 때(화면 효과) 앞 그림이 지워져요
+    renderer.setClearColor(BACK, 1); // scene.background 를 쓰면 두 번에 나눠 그릴 때(화면 효과) 앞 그림이 지워져요
     camera = new T.PerspectiveCamera(40, 1, 0.5, 200);
     buildFloor();
     buildStands();
@@ -679,27 +760,28 @@ const hd2d = (() => {
   }
   // 앞으로 쓸 선수 그림을 한가할 때 한 화면에 한 장씩 미리 만들어 그래픽카드에 올려 둬요
   //  (처음 하는 동작이 나올 때 한꺼번에 만들면 그 순간 화면이 끊겨요)
-  const warmed = new Set();
+  const warmed = new Set(), BENCH_KEYS = ['side_stand', 'side_cheer', 'side_fists', 'side_sad']; // 후보 선수가 쓰는 동작
   let warmKey = '', warmList = [];
   function warmUp(people) {
-    const who = (e) => [e.team, e.p.name, e.p.num, e.kit.fill, e.kit.text].join();
+    const who = (e) => [e.team, e.p.name, e.p.num, e.kit.fill, e.kit.text, e.bench ? 'bench' : ''].join();
     const key = people.map(who).join('|');
     if (key !== warmKey) { // 선수가 바뀌면(교체 · 새 경기) 새로 온 선수 것만
       warmKey = key;
       warmList = [];
-      const come = people.filter((e) => !warmed.has(who(e)));
+      const come = people.filter((e) => !warmed.has(who(e))); // 이미 다 만든 선수는 빼고
       // 옆모습을 가장 많이 쓰니까 먼저
-      for (const side of [true, false]) for (const e of come) for (const k of artKeys(e.p)) {
+      for (const side of [true, false]) for (const e of come) for (const k of e.bench ? BENCH_KEYS : artKeys(e.p)) {
         if (k.startsWith('side_') === side) for (const flip of [false, true]) warmList.push({ e, k, flip, who: who(e) });
       }
       warmList.reverse(); // 뒤에서부터 꺼내 써요
     }
-    if (fresh || !warmList.length || skins.size >= MAX_SKINS - 100) return;
+    // 서브가 날아가는 동안은 쉬어요: 카메라도 움직여서 할 일이 가장 많을 때예요
+    if (fresh || !warmList.length || skins.size >= MAX_SKINS - 100 || game.phase === 'toss' || game.phase === 'flight') return;
     const { e, k, flip, who: id } = warmList[warmList.length - 1];
     const c = artReady(e.p, e.kit, k, flip);
     if (!c) return; // 그림 파일을 아직 불러오는 중
     warmList.pop();
-    warmed.add(id);
+    if (!warmList.some((o) => o.who === id)) warmed.add(id);
     if (!skins.has(c)) renderer.initTexture(skin(c));
   }
   // 이름표 (발밑 글자). 뒤 선수 이름은 앞 선수 몸에 가려요
@@ -740,12 +822,42 @@ const hd2d = (() => {
       return m;
     });
     a.under = blobMesh();
+    a.root.matrixAutoUpdate = false; // stand() 이 직접 정해요
 
     a.body.layers.set(1); a.name.layers.set(1);
     a.root.add(a.tip); a.tip.add(a.body);
     scene.add(a.root, a.name);
     actors.set(id, a);
     return a;
+  }
+  // 조명 그림자: 몸 그림 모양 그대로 바닥에 + 발밑의 둥근 그림자
+  function castActor(a, x, z, lift) {
+    a.under.visible = true;
+    a.root.updateMatrixWorld(true);
+    const list = shadowsAt(display.shadow, x, z);
+    list.forEach((o, i) => { a.shades[i].visible = true; a.shades[i].matrix.multiplyMatrices(o.m, a.body.matrixWorld); });
+    a.dark.mat.map = a.body.material.map;
+    a.dark.mat.opacity = SHADOW.ALPHA * list[0].alpha * (1 - Math.min(0.5, lift * 0.55));
+    a.dark.soft.value = 1 + Math.min(2.5, lift * 2.6);
+    // 발밑 그림자: 땅에 붙어 있을 때 진하고, 뜨면 넓고 옅게
+    a.under.position.set(x, 0.003, z);
+    a.under.scale.set(0.8 + lift * 0.5, 0.6 + lift * 0.4, 1);
+    a.under.material.opacity = 0.55 / (1 + lift * 2.5);
+  }
+  // 감독 · 코치 (js/view/bench.js). 앉은 코치는 의자와 같은 배경 겹이라 의자 등받이에 가려요
+  function placeStaff(o, n, view, order) {
+    const pick = benchPick(o);
+    if (!pick) return;
+    const a = actor('staff' + n), { W, H } = REFEREE, k = pick.k * VZ, seat = o.how === 'seat';
+    const x = 9 - o.y, z = -o.x - (seat ? 0.06 : 0);
+    a.root.visible = true;
+    stand(a.root, x, 0, z, view, leanOf(arenaP(o.x, o.y, 0), arenaP(o.x, o.y, 1)));
+    a.body.layers.set(seat ? 0 : 1);
+    a.body.position.set(-(W / 2 - 2) * k, (pick.foot - H) * k, 0);
+    a.body.scale.set(W * k, H * k, 1);
+    a.body.material.map = skin(pick.canvas);
+    a.body.renderOrder = order;
+    if (display.light && !seat) castActor(a, x, z, 0);
   }
   function placeActor(e, view, order) {
     const a = actor(e.team + ':' + e.i);
@@ -754,18 +866,14 @@ const hd2d = (() => {
     const pick = spritePick(e.p, e.kit, facingDir(e, e.pos, e.look), e.fr, face, face);
     const { s, flipX } = pick, fr = e.fr;
     const x = flipped ? 9 - e.pos.x : e.pos.x, y = flipped ? 18 - e.pos.y : e.pos.y;
-    a.root.visible = a.name.visible = a.under.visible = true;
-    a.root.position.set(9 - y, e.lift * VZ, x - 9);
-    a.root.rotation.y = -view.yaw;
-    a.root.scale.x = view.c; // 내려다보면 키가 조금 눌려 보이는 만큼 너비도 맞춰요 (그림 비율 그대로)
+    a.root.visible = a.under.visible = true;
+    a.name.visible = !e.bench; // 후보 선수는 이름표가 없어요
+    const lean = leanOf(base, P(e.pos.x, e.pos.y, 1)), up = e.lift * VZ;
+    stand(a.root, 9 - y - lean * up, up, x - 9, view, lean);
     // 눕기·통통 튀기는 sprites.js blitSprite 와 같은 방법 (여기는 위쪽이 +)
     const k = (heightM(e.p) * VZ) / s.H, rot = (fr.rot || 0) * (face < 0 ? 1 : -1);
     const pivot = rot ? s.H * 0.45 * k : 0;
     a.tip.position.y = pivot * (1 - Math.min(1, Math.abs(rot) / 1.5) * 0.75);
-    // 화면 끝에 선 선수가 바깥으로 기울어 보이지 않게, 원근 때문에 기우는 만큼 되돌려 똑바로 세워요
-    const top = P(e.pos.x, e.pos.y, 1);
-    a.root.rotation.order = 'YXZ';
-    a.root.rotation.z = Math.atan2(top.X - base.X, base.Y - top.Y);
     a.tip.rotation.z = rot;
     const sy = fr.sy || 1, kx = ((flipX ? -1 : 1) * k) / Math.sqrt(sy), ky = k * sy;
     const w = s.canvas.width, h = s.canvas.height;
@@ -773,19 +881,8 @@ const hd2d = (() => {
     a.body.scale.set(w * kx, h * ky, 1);
     a.body.material.map = skin(s.canvas);
     a.body.renderOrder = order;
-    if (display.light) {
-      const lift = Math.max(0, e.lift);
-      a.root.updateMatrixWorld(true);
-      const list = shadowsAt(display.shadow, 9 - y, x - 9);
-      list.forEach((o, i) => { a.shades[i].visible = true; a.shades[i].matrix.multiplyMatrices(o.m, a.body.matrixWorld); });
-      a.dark.mat.map = a.body.material.map;
-      a.dark.mat.opacity = SHADOW.ALPHA * list[0].alpha * (1 - Math.min(0.5, lift * 0.55));
-      a.dark.soft.value = 1 + Math.min(2.5, lift * 2.6);
-      // 발밑 그림자: 땅에 붙어 있을 때 진하고, 뜨면 넓고 옅게
-      a.under.position.set(9 - y, 0.003, x - 9);
-      a.under.scale.set(0.8 + lift * 0.5, 0.6 + lift * 0.4, 1);
-      a.under.material.opacity = 0.55 / (1 + lift * 2.5);
-    }
+    if (display.light) castActor(a, 9 - y, x - 9, Math.max(0, e.lift));
+    if (e.bench) return;
     // 이름: 카메라를 똑바로 보게, 화면에서 발 바로 아래
     const px = base.k, size = Math.max(9, Math.round(px * 0.26)), R = Math.min(2, dpr);
     // 글자는 크기가 바뀔 때마다 새로 그려야 또렷한데, 줌을 당기는 동안 모두 새로 그리면 화면이 끊겨요.
@@ -810,6 +907,7 @@ const hd2d = (() => {
     zooming = Math.abs(tilt.F - zoomWas) > 0.01; zoomWas = tilt.F;
     const view = aim();
     stands.visible = display.arena;
+    straightProps();
     placeCrowd();
     placeReferee();
     const teams = game.teams.our + '|' + game.teams.opp + '|' + flipped;
@@ -819,13 +917,15 @@ const hd2d = (() => {
       boards.material.map = texture(pixelsCanvas(boardTex(teamBoards())[0]), { repeat: true });
       boards.material.needsUpdate = true;
     }
-    decal.material.map.needsUpdate = true;
+    drawFloor();
     setLight(display.light);
     for (const a of actors.values()) a.root.visible = a.name.visible = a.under.visible = a.shades[0].visible = a.shades[1].visible = a.shades[2].visible = a.shades[3].visible = false;
     // 먼 선수부터 그려요 (이름이 앞 선수에게 가려지게)
     // 선발을 고르는 첫 화면에서는 상대 선수 자리가 아직 없을 수 있어요 (그때는 안 그려요)
     const order = people.filter((e) => Number.isFinite(e.pos.x) && Number.isFinite(e.pos.y)).map((e) => ({ e, Y: P(e.pos.x, e.pos.y).Y })).sort((a, b) => a.Y - b.Y);
-    order.forEach((o, i) => placeActor(o.e, view, 10 + i));
+    benchStaff().forEach((o, n) => order.push({ staff: o, n, Y: arenaP(o.x, o.y, 0).Y })); // 감독은 카메라 쪽이라 선수보다 나중에
+    order.sort((a, b) => a.Y - b.Y);
+    order.forEach((o, i) => (o.staff ? placeStaff(o.staff, o.n, view, 10 + i) : placeActor(o.e, view, 10 + i)));
     const b = balls[balls.length - 1];
     ball.visible = ball.under.visible = !!b;
     placeStreak(b ? 2 * Math.max(0.18, 4 / P(b.x, b.y).k) : 0.36);

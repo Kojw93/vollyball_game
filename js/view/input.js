@@ -121,6 +121,9 @@ arenaEl.addEventListener('change', () => { display.arena = arenaEl.checked; save
 const crowdEl = document.getElementById('crowdOn');
 crowdEl.checked = display.crowd;
 crowdEl.addEventListener('change', () => { display.crowd = crowdEl.checked; save('vb_crowd_v1', display.crowd); crowdEl.blur(); });
+const benchEl = document.getElementById('benchOn');
+benchEl.checked = display.bench;
+benchEl.addEventListener('change', () => { display.bench = benchEl.checked; save('vb_bench_v1', display.bench); benchEl.blur(); });
 const lightEl = document.getElementById('lightOn');
 lightEl.checked = display.light;
 lightEl.addEventListener('change', () => { display.light = lightEl.checked; save('vb_light_v1', display.light); lightEl.blur(); });

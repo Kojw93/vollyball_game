@@ -72,28 +72,33 @@ const REF_TURN = ['img/referee/turn-face.png', 'img/referee/turn-hair.png', 'img
 [...REF_SRC, ...REF_TURN, REF_SIGNAL].forEach(artImage); // 미리 불러오기
 // 이 경기의 주심
 const refPerson = () => REFEREE.PEOPLE[refereeNo()];
+// 겹 한 장에 색을 곱하기: 그림 im 의 (col, row) 칸. y, h = 칸 안에서 그릴 줄
+function tintCell(im, W, H, col, row, color, y = 0, h = H) {
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const t = c.getContext('2d'), cut = () => t.drawImage(im, col * W, row * H + y, W, h, 0, y, W, h);
+  cut();
+  if (color) {
+    t.globalCompositeOperation = 'multiply'; t.fillStyle = color; t.fillRect(0, 0, W, H);
+    t.globalCompositeOperation = 'destination-in'; cut();
+  }
+  return c;
+}
 const refFrames = new Map();
 // 그림 한 칸: 겹마다 색을 곱해서 겹쳐요 (아직 불러오는 중이면 null). name = FRAMES · SIGNALS 중 하나, 또는 'turn' (가만히 서서 고개만 돌림)
-function refFrame(name) {
-  const { W, H, CHIN, FRAMES, SIGNALS, BODY, FACES, HAIR, EXTRA, WEAR } = REFEREE, who = refPerson();
+//  who · wear 를 넣으면 다른 사람 (감독 · 코치: js/view/bench.js)
+function refFrame(name, who = refPerson(), WEAR = REFEREE.WEAR) {
+  const { W, H, CHIN, FRAMES, SIGNALS, BODY, FACES, HAIR, EXTRA } = REFEREE;
   const id = [name, who.body, who.face, who.hair, who.skin, who.hairColor, who.glasses, who.beard, ...Object.values(WEAR)].join();
   let out = refFrames.get(id);
   if (out) return out;
   const turn = name === 'turn', signal = SIGNALS.includes(name);
   const [body, face, hair, extra] = [signal ? REF_SIGNAL : REF_SRC[0], ...(turn ? REF_TURN : REF_SRC.slice(1))].map(artImage);
   if (!body || !face || !hair || !extra) return null;
-  const canvas = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
-  out = canvas();
+  out = document.createElement('canvas');
+  out.width = W; out.height = H;
   const g = out.getContext('2d');
-  const layer = (im, col, row, color, y = 0, h = H) => { // y, h = 칸 안에서 그릴 줄
-    const c = canvas(), t = c.getContext('2d'), cut = () => t.drawImage(im, col * W, row * H + y, W, h, 0, y, W, h);
-    cut();
-    if (color) {
-      t.globalCompositeOperation = 'multiply'; t.fillStyle = color; t.fillRect(0, 0, W, H);
-      t.globalCompositeOperation = 'destination-in'; cut();
-    }
-    g.drawImage(c, 0, 0);
-  };
+  const layer = (im, col, row, color, y, h) => g.drawImage(tintCell(im, W, H, col, row, color, y, h), 0, 0);
   const col = signal ? SIGNALS.indexOf(name) : FRAMES.indexOf(turn ? 'idle' : name), top = BODY[who.body] * 6, style = HAIR.indexOf(who.hair);
   const wear = [null, who.skin, WEAR.shirt, WEAR.sleeve, WEAR.pants, WEAR.trim];
   const age = BODY[who.body] * FACES.length + FACES.indexOf(who.face);
