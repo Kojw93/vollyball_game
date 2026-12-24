@@ -97,7 +97,7 @@ function renderResult() {
     `<p style="color:${l.color}${l.bold ? ';font-weight:700' : ''}">${escapeHtml(l.text)}</p>`).join('');
   resultEl.innerHTML = `<div class="rs-head">${html(lines.slice(0, nHead))}</div>` +
     `<div class="rs-more">${html(lines.slice(nHead))}</div>` +
-    '<p class="rs-toggle"><span class="rs-open">▸ 눌러서 자세히 보기</span><span class="rs-close">▴ 접기</span></p>';
+    '<p class="rs-toggle"><button class="link rs-replay" data-replay>🎬 다시 보기</button><span class="rs-open">▸ 눌러서 자세히 보기</span><span class="rs-close">▴ 접기</span></p>';
   resultEl.classList.remove('open');
   resultEl.style.borderColor = headColor;
   // 공이 죽은 곳을 가리지 않게: 우리 코트에서 끝나면 위쪽, 상대 코트에서 끝나면 아래쪽에
@@ -410,6 +410,8 @@ function defRow(full) {
 }
 
 function renderCoach() {
+  // 랠리 다시 보는 중(코트 체인지 설정을 바꾸면 여기로 와요): 진짜 경기의 버튼·지시 창은 그대로 둬요. 안 그러면 닫은 뒤에 사라져 있어요
+  if (replay.on) { placeOverlays(); return; }
   const coach = isCoach();
   const o = game.order;
   const ap = !!game.autoPlay; // 자동 진행 중에는 지시 창을 숨겨요

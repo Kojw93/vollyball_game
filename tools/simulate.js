@@ -21,7 +21,7 @@ const SETS = Number(args[0]) || 1;
 const SEED = args[1] != null ? Number(args[1]) : null;
 
 // index.html 과 같은 순서로 계산 파일만 불러와요
-const CORE = ['storage', 'rules', 'serves', 'tosses', 'attacks', 'cast', 'referee', 'rally', 'match', 'formation', 'coach', 'players', 'teams', 'squad', 'stats', 'league', 'scenario', 'slots', 'scene', 'game'];
+const CORE = ['storage', 'rules', 'serves', 'tosses', 'attacks', 'cast', 'referee', 'rally', 'match', 'formation', 'coach', 'players', 'teams', 'squad', 'stats', 'league', 'scenario', 'slots', 'scene', 'replay', 'game'];
 const sandbox = { console, performance: { now: () => 0 }, Math: Object.create(Math) };
 if (SEED != null) {
   let s = SEED; // 시드가 있으면 매번 같은 난수

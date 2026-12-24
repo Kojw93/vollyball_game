@@ -246,7 +246,7 @@ function buildOppServe(o) {
     const last = tl.calls[tl.calls.length - 1];
     if (/^서브 에이스/.test(last.word)) Object.assign(last, { who: game.opp[si].name, act: '서브 에이스!', word: '' });
   }
-  return { oppServe: true, tl, serveId: prof.id, mode: prof.mode, timing: auto.timing, outcome, effects, info: o };
+  return { oppServe: true, tl, serveId: prof.id, mode: prof.mode, timing: auto.timing, outcome, effects, info: o, serve: base }; // serve = 서브 공 길 (js/core/replay.js 가 되살릴 때 써요)
 }
 
 // 상대 서브 차례: 먼저 우리 감독이 리시브 후 공격 · 수비 대형을 고르고 "서브 받기"를 눌러야 서브해요 (oppWait)
@@ -282,6 +282,7 @@ function runOppServe() {
   game.phase = 'rally';
   castReset();
   game.phaseStart = now();
+  replayMark();
 }
 
 if (typeof module !== 'undefined') module.exports = { MATCH_RULES, START_ROT, newMatch, setTarget, rotateOnce, lineupOrder, frontRow, posOf };

@@ -24,8 +24,6 @@ btn.addEventListener('click', onAction);
 document.getElementById('speedBox').addEventListener('click', (ev) => {
   const c = ev.target.closest('[data-cam]');
   if (c) { nextCam(); renderCam(); c.blur(); return; }
-  const t = ev.target.closest('[data-turn]');
-  if (t) { toggleTurn(); renderCam(); renderCoach(); t.blur(); return; }
   const b = ev.target.closest('[data-speed]');
   if (!b) return;
   if (b.dataset.speed === 'pause') togglePause();
@@ -38,7 +36,6 @@ document.addEventListener('keydown', (ev) => {
   else if (ev.code === 'BracketLeft') stepSpeed(-1);
   else if (ev.code === 'BracketRight') stepSpeed(1);
   else if (ev.code === 'KeyV') { nextCam(); renderCam(); }
-  else if (ev.code === 'KeyF') { toggleTurn(); renderCam(); renderCoach(); }
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.code === 'Space' || ev.code === 'Enter') {
@@ -221,7 +218,5 @@ document.getElementById('squadAlert').addEventListener('click', (ev) => {
 function renderCam() {
   const el = document.getElementById('camLabel');
   if (el) el.textContent = ' ' + CAMS[display.cam].label;
-  const t = document.querySelector('#speedBox [data-turn]');
-  if (t) t.classList.toggle('on', display.turn);
 }
 renderCam();
