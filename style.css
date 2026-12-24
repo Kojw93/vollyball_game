@@ -426,7 +426,6 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 #speedBox button:disabled { opacity: 0.35; cursor: default; }
 #speedBox.paused [data-speed="pause"] { background: var(--accent); color: #111; border-color: var(--accent); }
 #speedBox [data-cam] { font-size: 13px; padding: 0 6px; white-space: nowrap; }
-#speedBox [data-turn].on { background: var(--accent); color: #111; border-color: var(--accent); }
 #speedBox [data-cam] span { font-size: 11px; font-weight: 700; }
 #speedLabel { min-width: 34px; text-align: center; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
@@ -579,3 +578,33 @@ body.land.more-open #moreBox {
   background: rgba(10,18,32,0.95); border: 1px solid #3c5a85; border-radius: 12px; padding: 4px 10px 8px;
   box-shadow: 0 6px 18px rgba(0,0,0,0.5);
 }
+
+/* ---------- 랠리 다시 보기 (js/view/replay.js) ---------- */
+#resultBox .rs-replay { float: left; font-size: 13px; }
+#replayBar { text-align: center; }
+#replaySeek { width: 100%; margin: 0 0 8px; accent-color: var(--accent); }
+.rp-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
+.rp-row button {
+  font: inherit; font-size: 14px; min-width: 38px; height: 36px; padding: 0 9px; white-space: nowrap;
+  border-radius: 8px; border: 1px solid #2d4262; background: var(--panel); color: var(--text); cursor: pointer;
+}
+.rp-row [data-rp="copy"] { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 700; }
+#replayTime { min-width: 88px; font-size: 13px; font-variant-numeric: tabular-nums; }
+#replayMsg { margin: 6px 0 0; font-size: 12px; color: var(--muted); word-break: keep-all; }
+/* 다시 보는 동안: 경기를 진행하는 버튼과 창은 숨겨요 */
+body.replaying #actionBtn, body.replaying #squadAlert, body.replaying #lineupPanel, body.replaying #resultBox,
+body.replaying .court-ov, body.replaying #squadToast, body.replaying #controlsMore { display: none !important; }
+body.replaying #courtWrap { outline: 2px solid var(--accent); outline-offset: -2px; }
+body.land.replaying #controls { flex-direction: column; align-items: stretch; gap: 6px; }
+body.land.replaying #hint { align-self: flex-start; }
+/* 가로 화면: 코트를 덜 가리게 한 줄로 */
+body.land #replayBar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; box-sizing: border-box; width: min(980px, 100%); align-self: center;
+  padding: 5px 12px; background: rgba(10,18,32,0.9); border-radius: 12px;
+}
+body.land #replayBar[hidden] { display: none; }
+body.land #replaySeek { flex: 1 1 160px; width: auto; margin: 0; }
+body.land .rp-row { flex-wrap: nowrap; }
+body.land .rp-row button { height: 32px; }
+body.land #replayMsg { flex: 1 0 100%; margin: 0; }
+body.land #replayMsg.tip { display: none; }
