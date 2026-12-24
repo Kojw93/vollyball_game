@@ -234,14 +234,16 @@ function renderSettings() {
   const ourT = document.getElementById('ourTable');
   const num = (i, k, v, max) => `<td><input type="number" data-t="our" data-i="${i}" data-k="${k}" value="${v}" min="0" max="${max}"></td>`;
   const ten = (i, k, v) => `<td><input type="number" data-t="our" data-i="${i}" data-k="${k}" value="${v}" min="1" max="10"></td>`;
-  ourT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>체력</th><th>정확도</th><th>파워</th><th>키</th><th>윙스팬</th><th>점프력</th><th>타점 (스탠딩/제자리/러닝)</th>' +
+  const hand = (team, i, p) => `<td><select data-t="${team}" data-i="${i}" data-k="hand">${Object.entries(HAND_LABEL)
+    .map(([v, n]) => `<option value="${v}" ${handOf(p) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></td>`;
+  ourT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>쓰는 손</th><th>체력</th><th>정확도</th><th>파워</th><th>키</th><th>윙스팬</th><th>점프력</th><th>타점 (스탠딩/제자리/러닝)</th>' +
     OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') + '</tr>' +
     game.roster.our.map((p, i) => {
       const r = reachOf(p);
       return `<tr class="${match.lineup.our.includes(i) ? 'on-court' : ''}">
       ${num(i, 'num', p.num, 99)}
       <td><input data-t="our" data-i="${i}" data-k="name" value="${escapeHtml(p.name)}"></td>
-      <td>${posTag(p)}</td><td>${Math.floor(p.stamina)}/${staminaMax(p)}</td>
+      <td>${posTag(p)}</td>${hand('our', i, p)}<td>${Math.floor(p.stamina)}/${staminaMax(p)}</td>
       ${num(i, 'acc', p.acc, 100)}${num(i, 'pow', p.pow, 100)}
       ${num(i, 'height', p.height, 230)}${num(i, 'wingspan', p.wingspan, 250)}${num(i, 'jump', p.jump, 120)}
       <td class="reach">${r.standing} / ${r.standJump} / ${r.running}</td>
@@ -251,14 +253,14 @@ function renderSettings() {
 
   const oppT = document.getElementById('oppTable');
   const onum = (i, k, v, min, max) => `<td><input type="number" data-t="opp" data-i="${i}" data-k="${k}" value="${v}" min="${min}" max="${max}"></td>`;
-  oppT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>체력</th><th>서브 정확도</th><th>서브 파워</th>' + OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') +
+  oppT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>쓰는 손</th><th>체력</th><th>서브 정확도</th><th>서브 파워</th>' + OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') +
     '<th>키</th><th>윙스팬</th><th>점프력</th><th>범위 (리시브/다이빙/인지)</th><th>가진 서브</th></tr>' +
     game.roster.opp.map((p, i) => {
       const rg = RULES.receiveRanges(p);
       return `<tr class="${match.lineup.opp.includes(i) ? 'on-court' : ''}">
       ${onum(i, 'num', p.num, 0, 99)}
       <td><input data-t="opp" data-i="${i}" data-k="name" value="${escapeHtml(p.name)}"></td>
-      <td>${posTag(p)}</td><td>${Math.floor(p.stamina)}/${staminaMax(p)}</td>
+      <td>${posTag(p)}</td>${hand('opp', i, p)}<td>${Math.floor(p.stamina)}/${staminaMax(p)}</td>
       ${onum(i, 'acc', p.acc, 0, 100)}${onum(i, 'pow', p.pow, 0, 100)}
       ${OPP_STATS.map(([k]) => onum(i, k, p[k], 1, 10)).join('')}
       ${onum(i, 'height', p.height, 0, 230)}${onum(i, 'wingspan', p.wingspan, 0, 250)}${onum(i, 'jump', p.jump, 0, 120)}

@@ -70,6 +70,7 @@ function attackHtml(p, L) {
   const reach = reachOf(p);
   let h = '';
   if (main) h += textRow('메인 서브', `${SERVES[p.main].name} Lv${p.skills[p.main].lv}`);
+  h += textRow('쓰는 손', HAND_LABEL[handOf(p)]);
   h += statBar('서브 정확도', p.acc, 100);
   h += statBar('서브 파워', p.pow, 100);
   h += statBar('공격', p.spike);

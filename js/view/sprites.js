@@ -117,28 +117,39 @@ SKEL.cheer0 = skel({ P: [0, -0.47, 0], N: [0, -0.78, 0], E: [0.2, -0.93, 0], W: 
 SKEL.cheer1 = skel({ P: [0, -0.44, 0], N: [0, -0.75, 0.02], E: [0.19, -0.73, 0.04], W: [0.14, -0.84, 0.07], K: [0.09, -0.22, 0.04], F: [0.1, 0, 0] });
 SKEL.sad = skel({ P: [0, -0.42, -0.04], N: [0, -0.7, 0.1], H: [0, -0.8, 0.16], E: [0.13, -0.55, 0.1], W: [0.1, -0.36, 0.12], K: [0.09, -0.21, 0.1], F: [0.1, 0, 0] });
 
+// 그림 파일이 따로 있는 장면들 (js/view/art.js ART_POSE). 코드 도트로 그릴 때는 비슷한 뼈대를 같이 써요
+Object.assign(SKEL, {
+  standHit: SKEL.hit, standFollow: SKEL.follow,                           // 서서 치는 서브
+  underBack: SKEL.ready0, underEnd: SKEL.underHit,                        // 언더 서브: 팔 뒤로, 치고 나서
+  leap: SKEL.recvSide, getUp: SKEL.land,                                  // 다이빙: 몸 던지기, 일어나기 (엎드리기 = stretch)
+  recvIn: SKEL.recvPrep, recvOut: SKEL.recv, setEnd: SKEL.blockPrep,       // 리시브·토스 사이: 팔 모으기, 받고 들어 올리기, 팔 내리기
+  blockLoad: SKEL.blockPrep, blockRise: SKEL.setPrep, blockDown: SKEL.land, // 블록: 웅크리기, 팔 올리기, 내려오기
+  tumble: SKEL.stand, sit: SKEL.stretch, standUp: SKEL.land,              // 넘어짐: 뒤로 넘어가기, 주저앉기, 일어서기
+});
+
 // ---------- 동작 = 장면 순서 ----------
 //  [기준 순간에서 지난 시간(초), 장면 이름, 몸 눕히는 각도(라디안)]  (js/core/scene.js poseAt 의 q 기준)
 const ANIM = {
-  receive: [[-0.4, 'recvPrep'], [-0.12, 'recv'], [0.2, 'recv'], [0.35, 'ready0']],
-  dig: [[-0.4, 'recvPrep'], [-0.1, 'dig'], [0.22, 'dig'], [0.35, 'ready0']],
-  over: [[-0.35, 'setPrep'], [-0.05, 'set'], [0.1, 'setOut'], [0.3, 'ready0']],
-  overJump: [[-0.45, 'land'], [-0.3, 'setPrep'], [-0.05, 'set'], [0.1, 'setOut'], [0.3, 'land'], [0.4, 'ready0']],
-  set: [[-0.4, 'setPrep'], [-0.05, 'set'], [0.08, 'setOut'], [0.3, 'ready0']],
-  setJump: [[-0.45, 'land'], [-0.35, 'setPrep'], [-0.05, 'set'], [0.08, 'setOut'], [0.3, 'land'], [0.4, 'ready0']],
+  receive: [[-0.4, 'recvPrep'], [-0.24, 'recvIn'], [-0.12, 'recv'], [0.06, 'recv'], [0.16, 'recvOut'], [0.27, 'recvIn'], [0.35, 'ready0']],
+  dig: [[-0.4, 'recvPrep'], [-0.22, 'recvIn'], [-0.1, 'dig'], [0.18, 'dig'], [0.28, 'recvIn'], [0.35, 'ready0']],
+  over: [[-0.35, 'setPrep'], [-0.05, 'set'], [0.1, 'setOut'], [0.21, 'setEnd'], [0.3, 'ready0']],
+  overJump: [[-0.45, 'land'], [-0.3, 'setPrep'], [-0.05, 'set'], [0.1, 'setOut'], [0.21, 'setEnd'], [0.3, 'land'], [0.4, 'ready0']],
+  set: [[-0.4, 'setPrep'], [-0.05, 'set'], [0.08, 'setOut'], [0.2, 'setEnd'], [0.3, 'ready0']],
+  setJump: [[-0.45, 'land'], [-0.35, 'setPrep'], [-0.05, 'set'], [0.08, 'setOut'], [0.2, 'setEnd'], [0.3, 'land'], [0.4, 'ready0']],
   // 공이 날아가기 시작하는 순간(0)에 때리는 그림이 나오게
   spike: [[-0.75, 'approach1'], [-0.6, 'approach2'], [-0.45, 'approach'], [-0.3, 'rise'], [-0.12, 'cock'], [-0.05, 'cock'],
     [0, 'hit'], [0.08, 'hit'], [0.18, 'follow'], [0.32, 'land'], [0.45, 'ready0']],
   tip: [[-0.75, 'approach1'], [-0.6, 'approach2'], [-0.45, 'approach'], [-0.3, 'rise'], [-0.12, 'cock'], [-0.05, 'cock'],
     [0, 'tipHit'], [0.18, 'tipHit'], [0.32, 'land'], [0.45, 'ready0']],
-  block: [[-0.45, 'blockPrep'], [-0.3, 'blockPrep'], [-0.15, 'blockUp'], [0.3, 'blockUp'], [0.42, 'land'], [0.5, 'ready0']],
-  dive: [[-0.35, 'recvPrep', 0], [-0.12, 'recvSide', 0.5], [0.05, 'stretch', 1.45], [0.75, 'stretch', 1.5], [0.95, 'land', 0.3], [1.1, 'ready0', 0]],
-  fall: [[0, 'stand', 0], [0.15, 'stand', 0.8], [0.3, 'stretch', 1.55], [1.2, 'stretch', 1.55], [1.4, 'land', 0.3], [1.6, 'ready0', 0]],
+  block: [[-0.5, 'blockPrep'], [-0.36, 'blockLoad'], [-0.25, 'blockRise'], [-0.16, 'blockUp'], [0.22, 'blockUp'], [0.34, 'blockDown'], [0.43, 'blockLoad'], [0.5, 'ready0']],
+  dive: [[-0.35, 'recvPrep', 0], [-0.12, 'leap', 0.5], [0.05, 'stretch', 1.45], [0.75, 'stretch', 1.5], [0.95, 'getUp', 0.3], [1.1, 'ready0', 0]],
+  fall: [[0, 'stand', 0], [0.15, 'tumble', 0.8], [0.3, 'sit', 1.55], [1.2, 'sit', 1.55], [1.4, 'standUp', 0.3], [1.6, 'ready0', 0]],
   serveOver: [[0, 'hit'], [0.08, 'hit'], [0.2, 'follow'], [0.45, 'stand']],
-  serveUnder: [[0, 'underHit'], [0.3, 'underHit'], [0.45, 'stand']],
+  serveStand: [[0, 'standHit'], [0.08, 'standHit'], [0.2, 'standFollow'], [0.45, 'stand']],
+  serveUnder: [[0, 'underHit'], [0.1, 'underHit'], [0.3, 'underEnd'], [0.45, 'stand']],
   tossOver: [[0, 'serveHold'], [0.25, 'tossUp'], [0.5, 'tossCock'], [1, 'tossCock']],
   tossJump: [[0, 'serveHold'], [0.25, 'tossUp'], [0.55, 'approach2'], [0.8, 'approach'], [0.9, 'rise'], [1, 'cock']],
-  tossUnder: [[0, 'serveHold'], [0.5, 'serveHold'], [0.62, 'ready0'], [1, 'ready0']], // 팔을 내렸다가, 때리는 순간 앞으로 들어 올려요
+  tossUnder: [[0, 'serveHold'], [0.5, 'serveHold'], [0.62, 'underBack'], [1, 'underBack']], // 팔을 내렸다가, 때리는 순간 앞으로 들어 올려요
 };
 function animTrack(keys, q) {
   if (q <= keys[0][0]) return { a: keys[0][1], b: keys[0][1], w: 0, rot: keys[0][2] || 0 };
@@ -162,11 +173,12 @@ function animCycle(names, phase) {
 //  pose = js/core/scene.js poseAt 의 값 (null 이면 기본 자세/달리기), move = 'run' | 'shuffle' | null, clock = 애니메이션 시계(초)
 //  돌려주는 값: { a, b, w (두 장면 사이 어디쯤), rot (몸 눕히는 각도, 방향은 그리는 쪽이 공 쪽으로), hop (제자리 뛰기 m),
 //               reach (옆 리시브: 공이 있는 쪽 코트 x 부호, 없으면 0) }
-function spriteFrame(pose, move, clock, seed) {
+//  step = 발걸음(1 = 한 바퀴, js/view/draw.js velocityOf). 달리기 그림이 여러 장인 선수가 써요 (js/view/art.js)
+function spriteFrame(pose, move, clock, seed, step = 0) {
   const done = (f, extra = {}) => ({ hop: 0, reach: 0, face: faceOf(pose), sy: squashOf(pose), ...f, ...extra });
   if (!pose) {
-    if (move === 'shuffle') return done(animCycle(['shuffle0', 'shuffle1'], clock * 5 + seed * 2));
-    if (move) return done(animCycle(['run0', 'run1', 'run2', 'run3'], clock * 8 + seed * 4));
+    if (move === 'shuffle') return done(animCycle(['shuffle0', 'shuffle1'], clock * 5 + seed * 2), { move, step });
+    if (move) return done(animCycle(['run0', 'run1', 'run2', 'run3'], clock * 8 + seed * 4), { move, step });
     const f = animCycle(['ready0', 'ready1'], clock * 1.4 + seed * 2);
     f.w = 0.5 - 0.5 * Math.cos(f.w * Math.PI); // 부드럽게
     return done(f);
@@ -177,21 +189,21 @@ function spriteFrame(pose, move, clock, seed) {
       const f = animTrack(ANIM[pose.kind], q);
       // 공이 몸 옆(45cm 넘게)으로 오면 옆으로 팔을 뻗어 받아요
       if (Math.abs(pose.side || 0) > 0.45) {
-        const sw = (n) => (n === 'recv' || n === 'dig' ? 'recvSide' : n);
+        const sw = (n) => (/^(recv|dig|recvOut)$/.test(n) ? 'recvSide' : n);
         return done({ ...f, a: sw(f.a), b: sw(f.b) }, { reach: Math.sign(pose.side) });
       }
       return done(f);
     }
     case 'over': case 'overJump': case 'set': case 'setJump': case 'spike': case 'tip': case 'block':
       return done(animTrack(ANIM[pose.kind], q));
-    case 'dive': return done(animTrack(ANIM.dive, q), { reach: Math.sign(pose.side || 1) });
-    case 'fall': return done(animTrack(ANIM.fall, q));
+    case 'dive': return done(animTrack(ANIM.dive, q), { reach: Math.sign(pose.side || 1), lie: true, keep: q > -0.2 });
+    case 'fall': return done(animTrack(ANIM.fall, q), { lie: true, keep: q > 0.05 });
     case 'serveHold': return done({ a: 'serveHold', b: 'serveHold', w: 0, rot: 0 });
     case 'serveToss':
       if (UNDER_SERVES.includes(pose.serve)) return done(animTrack(ANIM.tossUnder, q));
       return done(animTrack(JUMP_SERVES.includes(pose.serve) ? ANIM.tossJump : ANIM.tossOver, q));
     case 'serve':
-      return done(animTrack(UNDER_SERVES.includes(pose.serve) ? ANIM.serveUnder : ANIM.serveOver, q));
+      return done(animTrack(UNDER_SERVES.includes(pose.serve) ? ANIM.serveUnder : JUMP_SERVES.includes(pose.serve) ? ANIM.serveOver : ANIM.serveStand, q));
     case 'cheer': {
       const b = Math.abs(Math.sin(clock * 6 + seed * 3));
       return done(animCycle(['cheer0', 'cheer1'], clock * 3 + seed * 2), { hop: 0.15 * b, sy: b < 0.15 ? 0.9 : 1 + 0.06 * b });
@@ -635,17 +647,23 @@ function spriteImage(p, kit, dir, fr, mirror) {
 
 // 지금 동작에 맞는 그림 고르기 (2D blitSprite 와 입체 도트 시점 js/view/hd2d.js 가 같이 써요)
 //  돌려주는 값: s = { canvas 그림, H 선수 키 칸 수, ax·ay 발 위치 }, flipX = 좌우로 뒤집을지
-function spritePick(p, kit, dir, fr, sideScreen, faceScreen) {
+//  plain = 등번호를 찍지 않은 그림 (입체 도트는 그래픽카드가 번호를 찍어요)
+function spritePick(p, kit, dir, fr, sideScreen, faceScreen, plain = false) {
+  // 눕는 그림이 따로 있는 선수: 옆모습으로 그리고, 그림을 돌리지 않아요
+  const flat = !!fr.lie && artLies(p);
+  if (flat) dir = faceScreen < 0 ? 'left' : 'right';
   const d = dir === 'left' || dir === 'right' ? 'side' : dir;
   // 옆 리시브 그림은 선수의 왼쪽으로 팔을 뻗어요: 앞모습이면 화면 오른쪽, 뒷모습이면 화면 왼쪽
   const mirror = fr.reach ? (d === 'front' ? sideScreen < 0 : d === 'back' ? sideScreen > 0 : false) : false;
-  const art = artFrame(p, d, fr, kit);
-  const flipX = art ? (d === 'side' ? dir === 'left' : faceScreen < 0) : dir === 'left';
+  const left = d === 'side' ? dir === 'left' : faceScreen < 0; // 그림을 뒤집으면 움직이는 쪽도 반대
+  const art = artFrame(p, d, fr, kit, dir === 'left', (fr.going || 0) * (left ? -1 : 1) < 0);
+  const byHand = art ? artHandFlip(p, art) : null;
+  const flipX = art ? (byHand !== null ? byHand : left) : dir === 'left';
   const num = p && p.num;
   const s = art
-    ? { canvas: num != null ? numberedArt(art, art.folder, num, kit.text, flipX) : art.im, H: art.H, ax: art.ax, ay: art.h }
+    ? { canvas: num != null && !plain ? numberedArt(art, art.folder, num, kit.text, flipX) : art.im, H: art.H, ax: art.ax, ay: art.h }
     : spriteImage(p, kit, d, fr, mirror);
-  return { s, art, flipX };
+  return { s, art, flipX, rot: flat ? 0 : fr.rot || 0 };
 }
 
 // 코트 위에 선수 한 명 붙이기
@@ -654,10 +672,10 @@ function spritePick(p, kit, dir, fr, sideScreen, faceScreen) {
 //  faceScreen = 얼굴을 화면 어느 쪽으로 돌릴지(+ 오른쪽). AI 그림은 모두 화면 오른쪽을 보고 있어서, 왼쪽이면 좌우로 뒤집어요
 //  돌려주는 값: 화면에서 그림이 차지한 네모 (마우스로 선수를 고를 때 써요)
 function blitSprite(p, kit, X, Y, pxPerM, dir, fr, sideScreen = 1, faceScreen = 1) {
-  const { s, art, flipX } = spritePick(p, kit, dir, fr, sideScreen, faceScreen);
+  const { s, art, flipX, rot: lean } = spritePick(p, kit, dir, fr, sideScreen, faceScreen);
   const heightM = (p.height || 180) / 100;
   const k = (heightM * pxPerM) / s.H; // 작은 그림 1픽셀 → 화면 픽셀
-  const rot = (fr.rot || 0) * (sideScreen < 0 ? -1 : 1);
+  const rot = lean * (sideScreen < 0 ? -1 : 1);
   ctx.save();
   // 도트는 칸이 또렷하게. 단 AI 그림을 작게 줄일 때는 부드럽게 줄여야 눈·입이 안 뭉개져요 (12/21)
   ctx.imageSmoothingEnabled = !!art && k < 1;

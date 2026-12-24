@@ -16,15 +16,17 @@ const TOUCH = {
   FAR: 2.2,    // 공이 선수에게서 이만큼(m)보다 멀면 안 맞춰요
 };
 
-// 그림마다 공이 닿는 자리 [가로, 세로] (그림 왼쪽 위에서 몇 칸). recv = 모은 팔 위, set = 두 손 사이 위, hit = 손끝, block = 네트 쪽 손
+// 그림마다 공이 닿는 자리 [가로, 세로] (그림 왼쪽 위에서 몇 칸). recv · dig(낮게) · reach(옆으로) = 모은 팔 위, set = 두 손 사이 위, hit · tip · serveHit = 손끝, block = 네트 쪽 손, hold = 공 든 손, tossUp = 띄우는 손, underHit = 아래에서 치는 주먹
 //  그림을 새로 만들면 여기도 재서 넣어요. 없는 그림은 HAND_ANY 를 써요
 const HANDS = {
   real: { side_recv: [79, 34], side_set: [28, 5], side_spike: [68, 3], side_block: [35, 6],
     front_recv: [64, 45], front_set: [26, 5], front_spike: [74, 4], front_block: [25, 5],
     back_recv: [54, 52], back_set: [27, 4], back_spike: [73, 3], back_block: [32, 4] },
-  avatar: { side_recv: [66, 53], side_set: [44, 5], side_hit: [90, 23], side_block: [61, 8],
-    front_recv: [28, 78], front_set: [33, 10], front_hit: [84, 18], front_block: [52, 5],
-    back_recv: [23, 66], back_set: [34, 14], back_spike: [48, 14], back_block: [57, 10] },
+  avatar: {
+    side_recv: [66, 53], side_set: [44, 5], side_block: [61, 8], side_dig: [60, 69], side_hit: [24, 0], side_hold: [60, 62], side_reach: [90, 53], side_serveHit: [16, 4], side_tip: [20, 0], side_tossUp: [67, 12], side_underHit: [61, 57],
+    side_hitL: [65, 0], side_tipL: [68, 10], side_serveHitL: [62, 1], side_tossUpL: [75, 22], side_underHitL: [63, 60],
+    front_recv: [28, 78], front_set: [33, 10], front_block: [52, 5], front_dig: [28, 85], front_hit: [8, 2], front_hold: [25, 72], front_reach: [62, 69], front_serveHit: [7, 2], front_tip: [8, 16], front_tossUp: [75, 16], front_underHit: [64, 67],
+    back_recv: [23, 66], back_set: [34, 14], back_block: [57, 10], back_dig: [35, 76], back_hit: [48, 0], back_hold: [24, 63], back_reach: [83, 62], back_serveHit: [54, 4], back_tip: [48, 0], back_tossUp: [4, 16], back_underHit: [55, 48] },
   baek: { side_recv: [62, 67], side_set: [48, 0], side_hit: [88, 22], side_block: [68, 4],
     front_recv: [26, 86], front_set: [35, 9], front_hit: [81, 7], front_block: [78, 7],
     back_recv: [60, 58], back_set: [34, 4], back_hit: [93, 15], back_block: [60, 3] },
@@ -100,9 +102,9 @@ function rallyTouches(tl) {
   const view = display.cam + flipped + realBody;
   if (touchMemo.tl === tl && touchMemo.view === view && touchMemo.n === tl.balls.length) return touchMemo;
   const faces = [], add = [], via = [];
-  const touch = (key, kind, t, look) => {
+  const touch = (key, kind, t, look, side = 0) => {
     const [team, n] = key.split(':'), i = +n;
-    const pos = tlPos(tl, key, t), h = touchAt(team, i, kind, pos, look);
+    const pos = tlPos(tl, key, t), h = touchAt(team, i, kind, pos, look, { kind, q: 0, side });
     const f = { key, t, dir: h.dir, face: h.face };
     faces.push(f);
     if (HAND_OF[kind] !== 'hit') return h;
@@ -124,7 +126,7 @@ function rallyTouches(tl) {
       const look = turned ? { x: pos.x + turned.dir.x * 3, y: pos.y + turned.dir.y * 3 }
         : HAND_OF[q.kind] === 'hit' || /^set/.test(q.kind) ? b.to
         : k ? tl.balls[k - 1].from : SERVER_SPOT; // 받을 때는 공이 온 쪽
-      if (dist(pos, from) < TOUCH.FAR) add[k] = minus(touch(q.key, q.kind, b.t0, look), from);
+      if (dist(pos, from) < TOUCH.FAR) add[k] = minus(touch(q.key, q.kind, b.t0, look, q.side), from);
     }
     via[k] = b.via ? touch(b.via, 'block', b.t0, from) : null;
   });
@@ -201,7 +203,7 @@ function flightTouch(s) {
   if (kind && HAND_OF[kind]) {
     const i = plan.idx, pos = receiverEnd(i), end = ballPath(s, s.flightEnd);
     if (dist(pos, end) < TOUCH.FAR) {
-      const h = touchAt('opp', i, kind, pos, SERVER_SPOT);
+      const h = touchAt('opp', i, kind, pos, SERVER_SPOT, { kind, q: 0, side: (s.hitPoint || s.landing).x - pos.x });
       Object.assign(flightMemo, { i, dir: h.dir, face: h.face, add: minus(h, end) });
     }
   }

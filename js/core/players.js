@@ -29,6 +29,12 @@ const POS_BASE = {
 };
 // 실제 키(cm)로 키·윙스팬 정하기. 윙스팬은 실제 값을 몰라서 키 + 포지션별 임시 차이 (임시)
 const bodyOf = (pos, height) => ({ height, wingspan: height + (POS_BASE[pos].wingspan - POS_BASE[pos].height) });
+// 왼손으로 때리는 선수 (나머지는 오른손). 선수마다 hand: 'L' | 'R' 로 저장하고, 설정의 능력치 표에서 바꿀 수 있어요
+//  지금은 그림에만 쓰고 경기 계산에는 안 써요
+//  출처: 나무위키 "왼손잡이/인물"의 배구 여자부 명단 중 게임에 있는 선수 (2026-12-24에 확인). 명단에 없는 왼손잡이가 더 있을 수 있어요
+const LEFT_HANDED = ['나현수', '문정원', '신은지', '이나연', '황연주'];
+const HAND_LABEL = { R: '오른손', L: '왼손' };
+const handOf = (p) => (p && (p.hand || (LEFT_HANDED.includes(p.name) ? 'L' : 'R'))) || 'R'; // 예전 저장에는 hand 가 없어요
 // d = 능력치를 기본값보다 얼마나 올리거나 내릴지 (1~10 능력치 기준, 서브 능력은 그 5배)
 function benchPlayer(num, name, pos, d = 0, extra = {}) {
   const b = POS_BASE[pos];
@@ -38,7 +44,7 @@ function benchPlayer(num, name, pos, d = 0, extra = {}) {
     ? { skills: { under: L(4), float: L(3) }, main: 'float', sub: 'under' }
     : { skills: { under: L(5), float: L(3), jumpFloat: L(2) }, main: 'jumpFloat', sub: 'float' };
   return {
-    num, name, pos,
+    num, name, pos, hand: handOf({ name }),
     acc: Math.max(0, Math.min(100, b.acc + d * 5)), pow: Math.max(0, Math.min(100, b.pow + d * 5)),
     height: b.height, wingspan: b.wingspan, jump: b.jump,
     skill, step, reflex, agility, predict, comm, toss: t(b.toss), spike: t(b.spike), block: t(b.block),
