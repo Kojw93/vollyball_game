@@ -111,8 +111,8 @@ const HAND_ACTS = /_(cock|hit|follow|tip|tossUp|tossCock|serveHit|serveEnd|under
 const artHands = (folder) => !!ART_SETS[folder].man.side_hitL;
 // 앞·뒷모습 때리는 그림을 뒤집을지: true/false, 손과 상관없는 그림이면 null
 const artHandFlip = (p, art) => (artHands(art.folder) && HAND_ACTS.test(art.key) && !art.key.startsWith('side') ? handOf(p) === 'L' : null);
-// left = 화면 왼쪽을 보는 옆모습인지 (그릴 때 뒤집어요)
-function artFrame(p, d, fr, kit, left = false) {
+// left = 화면 왼쪽을 보는 옆모습인지 (그릴 때 뒤집어요), back = 그림의 왼쪽으로 움직이는지 (옆걸음 그림을 거꾸로 넘겨요)
+function artFrame(p, d, fr, kit, left = false, back = false) {
   const folder = artSetOf(p);
   if (!folder) return null;
   const paint = (im, k) => (ART_TINT[folder] && kit ? tintedArt(im, folder, k, kit.fill) : im);
@@ -139,7 +139,11 @@ function artFrame(p, d, fr, kit, left = false) {
   }
   let key = dir + '_' + act;
   const len = fr.move ? cycleLen(man, d + '_' + fr.move) : 0;
-  if (len) key = d + '_' + fr.move + Math.floor((((fr.step % 1) + 1) % 1) * len);
+  if (len) {
+    const n = Math.floor((((fr.step % 1) + 1) % 1) * len);
+    // 옆걸음 순서: 0 벌리기 → 1 뒤따르는 발 당기기 → 2 모으기 → 3 앞발 내딛기 (그림의 오른쪽으로 갈 때)
+    key = d + '_' + fr.move + (back && fr.move === 'shuffle' ? (len - n) % len : n);
+  }
   for (let n = 0; n < 6 && !man[key]; n++) { act = ART_FALLBACK[act] || 'ready'; key = dir + '_' + act; }
   if (dir === 'side' && left !== (handOf(p) === 'L') && man[key + 'L']) key += 'L';
   const im = man[key] && artImage('img/players/' + folder + '/' + key + '.png');

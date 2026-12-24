@@ -653,9 +653,10 @@ function spritePick(p, kit, dir, fr, sideScreen, faceScreen, plain = false) {
   const d = dir === 'left' || dir === 'right' ? 'side' : dir;
   // 옆 리시브 그림은 선수의 왼쪽으로 팔을 뻗어요: 앞모습이면 화면 오른쪽, 뒷모습이면 화면 왼쪽
   const mirror = fr.reach ? (d === 'front' ? sideScreen < 0 : d === 'back' ? sideScreen > 0 : false) : false;
-  const art = artFrame(p, d, fr, kit, dir === 'left');
+  const left = d === 'side' ? dir === 'left' : faceScreen < 0; // 그림을 뒤집으면 움직이는 쪽도 반대
+  const art = artFrame(p, d, fr, kit, dir === 'left', (fr.going || 0) * (left ? -1 : 1) < 0);
   const byHand = art ? artHandFlip(p, art) : null;
-  const flipX = art ? (d === 'side' ? dir === 'left' : byHand !== null ? byHand : faceScreen < 0) : dir === 'left';
+  const flipX = art ? (byHand !== null ? byHand : left) : dir === 'left';
   const num = p && p.num;
   const s = art
     ? { canvas: num != null && !plain ? numberedArt(art, art.folder, num, kit.text, flipX) : art.im, H: art.H, ax: art.ax, ay: art.h }

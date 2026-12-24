@@ -512,6 +512,11 @@ function actorState(e) {
     ({ look, move } = steady(key, pos, look, move));
   }
   const fr = spriteFrame(pose, move, now(), seed, v.step);
+  if (fr.move) { // 화면에서 움직이는 쪽 (+1 오른쪽, -1 왼쪽). 거의 앞뒤로만 갈 때는 지난번 쪽 그대로
+    const m = motion.get(key), a = P(pos.x, pos.y), dX = P(pos.x + v.vx, pos.y + v.vy).X - a.X;
+    if (Math.abs(dX) > a.k * Math.hypot(v.vx, v.vy) * 0.3) m.going = Math.sign(dX);
+    fr.going = m.going || 1;
+  }
   return { pose, look, fr, sideX, lift: poseLift(pose, p) + fr.hop, kit: kitOf(e.team, p), touch: e.walkTo ? null : touchFace(e.team, e.i) }; // touch = 공에 닿는 중이면 고정할 방향 (js/view/touch.js)
 }
 // 얼굴을 화면 어느 쪽으로 돌릴지 (+1 오른쪽, -1 왼쪽): 보는 곳(랠리 중엔 공)이 화면에서 왼쪽/오른쪽 어디인지.
