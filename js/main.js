@@ -21,7 +21,6 @@ renderSettings();
 renderStats();
 nextServe();
 renderSquad();
-renderTeams();
 renderAutoPlay();
 renderSpeed();
 // 시작 화면(start.html)에서 고른 종류로 들어가요 (js/view/home.js). 고른 게 없으면 시작 화면으로

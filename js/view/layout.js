@@ -37,7 +37,7 @@ function wantLand() {
   if (gate && !gate.hidden) return false;
   return window.innerWidth > window.innerHeight && window.innerWidth >= 560;
 }
-// 바뀌었으면 true (draw.js resize 가 맨 처음에 불러요)
+// 바뀌었으면 true (camera.js resize 가 맨 처음에 불러요)
 function applyLayout() {
   const land = wantLand();
   if (land === landMode) return false;

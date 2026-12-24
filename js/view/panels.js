@@ -40,15 +40,10 @@ function renderResult() {
 
   // 1) 누가 점수를 땄는지
   let head, headColor, endY;
-  if (s.oppServe) {
-    const w = tl.win || { team: null, reason: '랠리 중단' };
-    head = w.team ? `${TEAM_ICON[w.team]} ${TEAM_NAME[w.team]} 득점 · ${w.reason}` : w.reason;
-    headColor = w.team === 'our' ? '#7fb8ff' : w.team === 'opp' ? '#ff7a7a' : '#cfd6e0';
-    endY = tl.lastBall ? tl.lastBall.to.y : 9;
-  } else if (s.outcome) {
+  if (!s.oppServe && s.outcome) {
     head = `${TEAM_ICON.opp} ${TEAM_NAME.opp} 득점 · 서브 범실 (${s.outcome === 'out' ? '아웃' : '네트'})`;
     headColor = GRADE_COLOR.E; endY = s.landing.y;
-  } else if (!tl) {
+  } else if (!s.oppServe && !tl) {
     head = `${TEAM_ICON.our} ${TEAM_NAME.our} 득점 · 서브 에이스!`;
     headColor = GRADE_COLOR['=']; endY = s.landing.y;
   } else {
@@ -297,10 +292,6 @@ function applyTeamColors() {
   }
 }
 
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
 // ---------- 서브 종류 / 세기 고르기 ----------
 const servePickEl = document.getElementById('servePick');
 const powerPickEl = document.getElementById('powerPick');
@@ -485,157 +476,6 @@ document.getElementById('serveDef').addEventListener('click', (ev) => {
   if (de) setDefSys(de.dataset.def);
 });
 
-// ---------- 선수단: 세트 전 선발 고르기 ----------
-const lineupEl = document.getElementById('lineupPanel');
-const posTag = (p) => `<span class="pos pos-${p.pos || 'OH'}" title="${POS_LABEL[p.pos] || ''}">${POS_SHORT[p.pos] || '?'}</span>`;
-const pname = (p) => `${p.num}번 ${escapeHtml(p.name)}${p.captain ? ` <small class="cap">${p.captain}</small>` : ''}${p.injured ? ' <small class="inj">부상</small>' : ''}`;
-// <option> 안에는 태그를 못 넣어서 글자만
-const pnameText = (p) => `${p.num}번 ${escapeHtml(p.name)}${p.captain ? ` (${p.captain})` : ''}${p.injured ? ' (부상)' : ''}`;
-// 체력 막대 (절반 아래는 노랑, 30% 아래는 빨강)
-function staminaBar(p) {
-  const f = Math.max(0, p.stamina) / staminaMax(p);
-  const cls = f < SQUAD_RULES.CPU_SUB_LOW ? 'low' : f < SQUAD_RULES.LOW ? 'mid' : '';
-  const mul = fatigueMul(p);
-  return `<span class="stam ${cls}" title="체력 ${Math.floor(p.stamina)}/${staminaMax(p)}"><i style="width:${Math.round(f * 100)}%"></i></span>` +
-    `<small class="stam-n">${Math.floor(p.stamina)}${mul < 1 ? ` · 능력 ${Math.round(mul * 100)}%` : ''}</small>`;
-}
-// 공격 시스템 고르기 (js/core/formation.js)
-const sysOptions = (cur) => SYSTEM_IDS.map((id) => `<option value="${id}" ${cur === id ? 'selected' : ''}>${SYSTEMS[id].label}</option>`).join('');
-// 선수단 화면의 시스템 줄: 지금 시스템 · 로테이션 · 바꾸기
-function systemBox() {
-  const cur = match.system.our;
-  const open = sysWindowOpen();
-  const f = game.form && game.form.our;
-  const runner = f && f.runner != null ? game.our[f.runner] : null;
-  const bad = systemProblem(cur, game.our, match.rot.our);
-  return `<div class="sq-sys">📋 공격 시스템 <select data-sys="1" ${open ? '' : 'disabled'}>${sysOptions(cur)}</select>
-    ${f && f.rotNo ? `· 로테이션 ${f.rotNo}` : ''}${runner ? ` · 토스: ${pname(runner)}` : ''}
-    <small class="note">${open ? '작전타임·교체를 해서 지금 바꿀 수 있어요' : '작전타임이나 교체를 하면 그 쉬는 시간에 바꿀 수 있어요'}</small>
-    ${bad ? `<div class="sq-alert">⚠ ${escapeHtml(bad)} → 지금은 세터 1명 기준(5-1처럼)으로 움직여요</div>` : ''}</div>`;
-}
-function renderLineup() {
-  if (game.phase !== 'lineup' || !game.draft) { lineupEl.hidden = true; return; }
-  lineupEl.hidden = false;
-  const r = game.roster.our;
-  const d = game.draft;
-  const field = r.map((p, i) => ({ p, i })).filter(({ p }) => !isLibero(p));
-  const cell = (n) => `<label class="lu-cell"><small>${n}번 자리 · ${POS_NAME[n]}${n === 1 ? ' (서버)' : ''}</small>
-    <select data-lu="${n}">${field.map(({ p, i }) => `<option value="${i}" ${d.pos[n - 1] === i ? 'selected' : ''}>${pnameText(p)} (${POS_SHORT[p.pos]})</option>`).join('')}</select></label>`;
-  const libs = r.map((p, i) => ({ p, i })).filter(({ p }) => isLibero(p));
-  const err = lineupProblem();
-  lineupEl.innerHTML = `<h3>${match.setNo}세트 선발 고르기</h3>
-    <p class="note">네트 ↑ · 앞줄 4·3·2, 뒷줄 5·6·1. 다른 자리에 있는 선수를 고르면 두 선수 자리가 바뀌어요.</p>
-    <label class="lu-lib">공격 시스템 <select data-lusys="1">${sysOptions(d.system)}</select></label>
-    <p class="note">${SYSTEMS[d.system].desc}. 6-2·4-2는 세터 2명을 서로 맞은편 자리(1↔4, 2↔5, 3↔6)에 넣어 주세요.</p>
-    <div class="lu-grid">${[4, 3, 2, 5, 6, 1].map(cell).join('')}</div>
-    <label class="lu-lib">리베로 <select data-lulib="1"><option value="">없음</option>
-      ${libs.map(({ p, i }) => `<option value="${i}" ${d.libero === i ? 'selected' : ''}>${pnameText(p)}</option>`).join('')}</select></label>
-    <button class="small" data-ludef="1">기본 선발로</button>
-    ${err ? `<p class="lu-err">⚠ ${err}</p>` : ''}`;
-}
-
-// ---------- 선수단: 교체 · 리베로 · 체력 · 작전타임 ----------
-const squadEl = document.getElementById('squadBox');
-function renderSquad() {
-  if (!squadEl) return;
-  const r = game.roster.our;
-  const sq = match.subs.our;
-  const lib = match.libero.our;
-  const can = canSquadAct();
-  const toErr = timeoutProblem('our');
-  // 리베로 알림
-  let libBox = '';
-  if (lib.idx != null) {
-    const L = r[lib.idx];
-    if (lib.slot != null && liberoMustLeave('our')) {
-      libBox = `<div class="sq-alert must">🟨 리베로 ${pname(L)}가 ${posOf(match.rot.our, lib.slot) === 1 ? '서브할 차례' : '앞줄로 가야'} 해서
-        원래 선수 ${pname(r[lib.orig])}와 바꿔야 해요. <button class="small" data-libout="1" ${can ? '' : 'disabled'}>리베로 빼기</button></div>`;
-    } else if (lib.slot != null) {
-      libBox = `<div class="sq-alert">🟨 리베로 ${pname(L)}가 ${posOf(match.rot.our, lib.slot)}번 자리에서 ${pname(r[lib.orig])} 대신 뛰고 있어요.
-        <button class="small" data-libout="1" ${can ? '' : 'disabled'}>리베로 빼기</button></div>`;
-    } else {
-      const spots = liberoSpots('our');
-      libBox = spots.length ? `<div class="sq-alert tip">💡 리베로 ${pname(L)}를 넣을 수 있어요:
-        ${spots.map((s) => `<button class="small" data-libin="${s.slot}" ${can ? '' : 'disabled'}>${s.pos}번 자리 ${pname(r[s.ri])}${s.mb ? ' (미들)' : ''} ↔ 리베로</button>`).join(' ')}</div>` : '';
-    }
-  }
-  // 경기장 6자리 (앞줄 4·3·2, 뒷줄 5·6·1)
-  const bySlotPos = (n) => match.rot.our[n - 1];
-  const rows = [4, 3, 2, 5, 6, 1].map((n) => {
-    const slot = bySlotPos(n);
-    const ri = match.lineup.our[slot];
-    const p = r[ri];
-    const opts = r.map((q, i) => ({ q, i })).filter(({ i }) => !subProblem('our', slot, i));
-    const sel = isLibero(p) ? '<small class="note">리베로</small>'
-      : opts.length ? `<select data-sub="${slot}" ${can ? '' : 'disabled'}><option value="">교체 ▾</option>
-        ${opts.map(({ q, i }) => `<option value="${i}">${pnameText(q)} (${POS_SHORT[q.pos]}, 체력 ${Math.floor(q.stamina)})</option>`).join('')}</select>`
-      : `<small class="note" title="${escapeHtml(subProblem('our', slot, -1) || '')}">교체 불가</small>`;
-    return `<tr class="${slot === game.serverIdx && match.serving === 'our' ? 'sv' : ''}"><td>${n}</td><td>${posTag(p)} ${pname(p)}</td><td>${staminaBar(p)}</td><td>${sel}</td></tr>`;
-  }).join('');
-  // 벤치
-  const on = new Set(match.lineup.our);
-  if (lib.orig != null) on.add(lib.orig);
-  const bench = r.map((p, i) => ({ p, i })).filter(({ i }) => !on.has(i)).map(({ p, i }) => {
-    const tag = isLibero(p) ? '리베로'
-      : sq.starters.includes(i) ? '선발 (자기 자리로만)'
-      : sq.entered.includes(i) ? '이번 세트 교체 사용' : '';
-    return `<tr><td>${posTag(p)} ${pname(p)}</td><td>${staminaBar(p)}</td><td><small class="note">${tag}</small></td></tr>`;
-  }).join('');
-  // 상대 팀 (간단히)
-  const ro = game.roster.opp;
-  const oppRows = [4, 3, 2, 5, 6, 1].map((n) => {
-    const p = ro[match.lineup.opp[match.rot.opp[n - 1]]];
-    return `<span class="sq-opp">${n} ${posTag(p)} ${pname(p)} ${staminaBar(p)}</span>`;
-  }).join('');
-  const newsLines = (match.news || []).map((n) => `<li class="${n.team}">${n.team === 'our' ? '🔵' : '🔴'} ${escapeHtml(TEAM_NAME[n.team])} ${escapeHtml(n.text)}</li>`).join('');
-  // 리베로를 꼭 빼야 할 때는 경기 화면에도 알림 (안 빼면 다음 랠리로 못 가요). 선수단 메뉴에도 빨간 점
-  const must = lib.slot != null && liberoMustLeave('our');
-  const alertEl = document.getElementById('squadAlert');
-  if (alertEl) alertEl.innerHTML = must ? libBox : '';
-  const badge = document.querySelector('#tabs [data-tab="squad"] .badge');
-  if (badge) badge.hidden = !must;
-  const mb = document.querySelector('#menuBtn .badge'); // 메뉴가 닫혀 있어도 알 수 있게 ☰ 버튼에도 빨간 점
-  if (mb) mb.hidden = !must;
-  squadEl.innerHTML = `
-    <div class="sq-head"><b>🔵 ${escapeHtml(TEAM_NAME.our)}</b> 교체 ${sq.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.our}/${SQUAD_RULES.TIMEOUTS_PER_SET}
-      <button class="small" data-to="1" ${can && !toErr ? '' : 'disabled'} title="${escapeHtml(toErr)}">⏸ 작전타임</button></div>
-    ${systemBox()}
-    ${newsLines ? `<ul class="sq-news">${newsLines}</ul>` : ''}
-    ${libBox}
-    ${!can && !match.over ? '<p class="note">교체·작전타임은 공이 죽어 있을 때(우리 서브 전, 랠리 결과 화면)만 할 수 있어요.</p>' : ''}
-    <table class="sq-table"><tr><th>자리</th><th>경기장</th><th>체력</th><th></th></tr>${rows}</table>
-    <h4>벤치</h4>
-    <table class="sq-table">${bench}</table>
-    <div class="sq-opts">
-      <label><input type="checkbox" data-opt="autoLibero" ${game.squadOpt.autoLibero ? 'checked' : ''}> 리베로 자동 교대 (뒷줄 미들과)</label>
-      <label><input type="checkbox" data-opt="autoAll" ${game.squadOpt.autoAll ? 'checked' : ''}> 우리 팀 교체·작전타임도 자동 (상대 팀과 같은 규칙)</label>
-    </div>
-    <h4>🔴 ${escapeHtml(TEAM_NAME.opp)} · 교체 ${match.subs.opp.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.opp}/${SQUAD_RULES.TIMEOUTS_PER_SET}</h4>
-    <div class="sq-opps">${oppRows}</div>`;
-}
-
-// ---------- 팀 고르기 ----------
-const teamEl = document.getElementById('teamBox');
-function renderTeams() {
-  if (!teamEl) return;
-  const choices = teamChoices();
-  const pick = (team) => `<label class="tm-pick">${team === 'our' ? '🔵 우리 팀' : '🔴 상대 팀'}
-    <select data-team="${team}" ${teamLocked() ? 'disabled' : ''}>
-      ${choices.map((c) => `<option value="${c.id}" ${game.teams[team] === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
-    </select></label>`;
-  // 팀 정보: 정식 이름, 감독, 포지션별 인원
-  const info = (team) => {
-    const t = teamInfo(game.teams[team]);
-    const r = game.roster[team];
-    const cnt = Object.keys(POS_LABEL).map((pos) => `${POS_SHORT[pos]} ${r.filter((p) => p.pos === pos).length}`).join(' · ');
-    return `${teamLocked() && team === 'our' ? '<li class="bad">🗓️ 리그에서는 팀을 리그가 정해요. 처음 화면에서 연습 경기를 고르면 팀을 마음대로 골라요</li>' : ''}<li><b>${escapeHtml(t.full)}</b>${t.coach ? ` · 감독 ${escapeHtml(t.coach)}` : ''} · ${r.length}명 (${cnt})</li>`;
-  };
-  teamEl.innerHTML = `<div class="tm-row">${pick('our')}${pick('opp')}</div>
-    <ul class="tm-info">${info('our')}${info('opp')}</ul>
-    <p class="note">실제 팀 명단은 2026-12-17 기준 (번호·이름·포지션). 능력치·키는 아직 포지션별 임시값이라 같은 포지션이면 실력이 똑같아요.
-      팀을 바꾸면 경기가 1세트 0:0부터 새로 시작해요. 서브·랠리 중에는 못 바꿔요.</p>`;
-}
-
 // ---------- 메뉴(탭) ----------
 //  화면에만 관계있어서 계산 쪽(game)이 아니라 여기서 기억해요
 //  시작 화면(start.html)에서 연습 경기 / 리그를 고르면 그쪽 메뉴만 보여요 (appMode, js/view/home.js)
@@ -661,82 +501,11 @@ function showTab(name, back = false) {
   if (name === 'game') resize(); // 숨어 있던 코트 크기 다시 맞추기
   if (name === 'stat') renderSettings();
   if (name === 'squad') renderSquad();
-  if (name === 'team') renderTeams();
   if (name === 'rec') renderRecords();
   if (name === 'league') renderLeague();
   if (name === 'scenario') renderScenario();
   if (name === 'game') renderGate();
   window.scrollTo(0, 0);
-}
-
-// ---------- 선수별 기록 (js/core/stats.js) ----------
-let recView = load('vb_recview_v1', 'now'); // 이번 경기(now) / 지난 경기(last) / 시즌(season)
-if (recView === 'career') recView = 'season';
-let recTeam = null; // 시즌 기록에서 보고 있는 팀 (null = 우리 팀 또는 1위 팀)
-// 기록표 하나 (lines = { 등번호: 기록 줄 }, crown = 트리플크라운 표시할지)
-function recTable(lines, crown) {
-  const tb = statTable(lines);
-  if (!tb.rows.length) return '<p class="note">아직 기록이 없어요.</p>';
-  const c = (v, g = '') => `<td class="${g}${v === 0 || v === '0/0' || v === '0%' ? ' zero' : ''}">${v}</td>`;
-  const typeCells = (r) => ATK_TYPES.map(([k], j) => c(`${r.t[k].k}/${r.t[k].a}`, j ? '' : 'g')).join('');
-  const row = (r, sum) => `<tr class="${sum ? 'sum' : ''}">
-    <td class="nm">${r.num}</td><td class="nm">${escapeHtml(r.name)}${crown && !sum && tripleCrown(r) ? ' <span class="crown">👑 트리플크라운</span>' : ''}</td><td class="nm">${r.pos || ''}</td>
-    ${c(r.sets)}${c(r.pts, 'g')}
-    ${c(r.atk, 'g')}${c(r.kill)}${c(r.atkE)}${c(r.atkB)}${c(r.atkPct + '%')}${c(sum ? '' : r.share + '%')}
-    ${typeCells(r)}
-    ${c(r.sv, 'g')}${c(r.ace)}${c(r.svE)}${c(r.svPS)}
-    ${c(r.blkA, 'g')}${c(r.blk)}${c(r.blkE)}${c(r.blkPS)}
-    ${c(r.digA, 'g')}${c(r.dig)}${c(r.digPS)}
-    ${c(r.setA, 'g')}${c(r.set)}${c(r.setPS)}
-    ${c(r.rec, 'g')}${c(r.recOk)}${c(r.recE)}${c(r.recEff + '%')}
-    ${c(r.err, 'g')}</tr>`;
-  const grp = (n, span) => `<th class="g" colspan="${span}">${n}</th>`;
-  return `<div class="scroll"><table class="rec-table">
-    <tr><th colspan="4"></th>${grp('득점', 1)}${grp('공격 종합', 6)}${grp('공격 종류 (성공/시도)', ATK_TYPES.length)}${grp('서브', 4)}${grp('블로킹', 4)}${grp('디그', 3)}${grp('세트', 3)}${grp('리시브', 4)}${grp('범실', 1)}</tr>
-    <tr><th>번호</th><th>이름</th><th>포지션</th><th>세트</th><th class="g"></th>
-      <th class="g">시도</th><th>성공</th><th>범실</th><th>차단</th><th>성공률</th><th>점유율</th>
-      ${ATK_TYPES.map(([, n], j) => `<th class="${j ? '' : 'g'}">${n}</th>`).join('')}
-      <th class="g">시도</th><th>에이스</th><th>범실</th><th>세트당</th>
-      <th class="g">시도</th><th>득점</th><th>유효</th><th>세트당</th>
-      <th class="g">시도</th><th>성공</th><th>세트당</th>
-      <th class="g">시도</th><th>성공</th><th>세트당</th>
-      <th class="g">시도</th><th>정확</th><th>실패</th><th>효율</th><th class="g"></th></tr>
-    ${tb.rows.map((r) => row(r, false)).join('')}${row(tb.total, true)}
-  </table></div>`;
-}
-// 한 경기 기록 (box = { teams, p: { our, opp } })
-function recMatch(box, info, tags = { our: '🔵', opp: '🔴' }) {
-  if (!box) return '<p class="note">아직 기록이 없어요. 경기를 하면 랠리마다 기록이 쌓여요.</p>';
-  const nm = (side) => escapeHtml(teamInfo(box.teams[side]).name);
-  return `<p class="note">${info}</p>` + ['our', 'opp'].map((side) =>
-    `<h3 class="rec-team">${tags[side]} ${nm(side)}</h3>${recTable(box.p[side], true)}`).join('');
-}
-function renderRecords() {
-  const view = recView === 'season' && appMode !== 'league' ? 'now' : recView; // 시즌 기록은 리그에서만
-  document.querySelectorAll('[data-recview]').forEach((b) => {
-    b.classList.toggle('on', b.dataset.recview === view);
-    b.hidden = !!b.dataset.modes && !b.dataset.modes.split(' ').includes(appMode);
-  });
-  const el = document.getElementById('recBody');
-  const setLine = (h) => (h && h.length ? ' · 세트 ' + h.map((s) => `${s.our}:${s.opp}`).join(', ') : '');
-  if (view === 'now') {
-    const m = match;
-    const state = m.matchOver ? `경기 끝 (${TEAM_NAME[m.matchOver]} 승리)` : `${m.setNo}세트 진행 중 (${m.score.our}:${m.score.opp})`;
-    el.innerHTML = recMatch(m.box, `${TEAM_NAME.our} ${m.sets.our} : ${m.sets.opp} ${TEAM_NAME.opp} · ${state}${setLine(m.history)}`);
-  } else if (view === 'last') {
-    const b = lastBox;
-    el.innerHTML = b ? recMatch(b, `${escapeHtml(teamInfo(b.teams.our).name)} ${b.sets.our} : ${b.sets.opp} ${escapeHtml(teamInfo(b.teams.opp).name)}${setLine(b.history)}`)
-      : '<p class="note">지난 경기가 없어요. 경기를 끝까지 하고 새 경기를 시작하면 여기로 와요.</p>';
-  } else {
-    const ss = seasonStats();
-    if (!season || !gamesPlayed()) { el.innerHTML = '<p class="note">리그 시즌 경기가 아직 없어요. 리그 메뉴에서 시즌을 진행하면 경기마다 더해져요.</p>'; return; }
-    const order = standings().map((r) => r.id);
-    const id = recTeam && ss[recTeam] ? recTeam : (season.my && ss[season.my] ? season.my : order.find((x) => ss[x]));
-    const pick = order.map((x) => `<button class="small ${x === id ? 'on' : ''}" data-recteam="${x}" ${ss[x] ? '' : 'disabled'}>${escapeHtml(teamInfo(x).name)}</button>`).join('');
-    el.innerHTML = `<p class="note">${escapeHtml(season.name)} · 리그에서 끝난 경기를 모두 더한 기록이에요 (우리 경기 + CPU 경기). 순위 순서로 팀을 골라요.</p>
-      <div class="rec-pick wrap">${pick}</div>
-      <h3 class="rec-team">${escapeHtml(teamInfo(id).name)} · ${ss[id].games}경기</h3>${recTable(ss[id].p, false)}`;
-  }
 }
 
 // ---------- 자동 진행 버튼 ----------
@@ -802,7 +571,6 @@ Object.assign(ui, {
   serverSelect: renderServerSelect,
   settings: renderSettings,
   lineup: renderLineup,
-  teams: renderTeams,
   squad: () => { renderSquad(); if (currentTab === 'stat') renderSettings(); },
   autoPlay: renderAutoPlay,
   speed: renderSpeed,
@@ -810,7 +578,7 @@ Object.assign(ui, {
   subWalk: startSubWalk,
   subWalking: () => subWalks().length > 0,
   showSwap: () => swapOn(),
-  league: () => { if (currentTab === 'league') renderLeague(); renderTeams(); if (typeof renderGate === 'function') renderGate(); },
+  league: () => { if (currentTab === 'league') renderLeague(); if (typeof renderGate === 'function') renderGate(); },
   goLeague: () => showTab('league'),
   scenario: () => { if (currentTab === 'scenario') renderScenario(); renderScore(); if (typeof renderGate === 'function') renderGate(); },
   goScenario: () => showTab('scenario'),

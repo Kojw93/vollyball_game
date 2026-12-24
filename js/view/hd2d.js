@@ -4,10 +4,10 @@
 //    2단계: 조명과 그림자 ("조명과 그림자" 부분, display.light 로 끄고 켜요)
 //    3단계: 앞뒤 흐림과 빛 번짐 ("화면 효과" 부분, display.blur · display.bloom)
 //    4단계: 공 빛줄기 ("공 빛줄기" 부분). 슬로모션·확대와 빛줄기 계산은 js/view/drama.js
-//  - 이 시점을 처음 고를 때 불러와요 (js/view/draw.js loadGl).
+//  - 이 시점을 처음 고를 때 불러와요 (js/view/camera.js loadGl).
 //  - 도트 무늬(바닥·광고판·벽·소품)는 js/view/arena.js 것을, 선수 그림은 js/view/sprites.js spritePick 을 같이 써요.
 //  - 바닥에 그리는 원·선은 draw.js 가 바닥 펜(js/view/floorpen.js)으로 적어 주고, 여기서 작은 그림으로 그려 바닥에 붙여요. 글자는 맨 위 2D 캔버스에 그려요.
-//  - 카메라는 draw.js 의 원근 계산(tiltRaw)과 똑같이 맞춰서, 위에 그린 글자와 딱 겹쳐요.
+//  - 카메라는 camera.js 의 원근 계산(tiltRaw)과 똑같이 맞춰서, 위에 그린 글자와 딱 겹쳐요.
 //  - 좌표: X = 화면 오른쪽(9 - 코트 y), Y = 높이(× VZ), Z = 카메라 쪽(+). 가까운 사이드라인이 Z = 0, 먼 쪽이 -9
 //    경기장(벽·관중석·소품)은 코트를 뒤집어 봐도 그대로예요.
 // =====================================================================
@@ -287,7 +287,7 @@ const hd2d = (() => {
     quad(b, [[-90, 0, 40], [90, 0, 40], [90, 0, -90], [-90, 0, -90]], UNIT);
     plain = meshOf(b, { color: '#2f769f', depthWrite: false });
     plain.renderOrder = -11;
-    // 원·선·그림자를 그리는 얇은 판 (draw.js floorPass)
+    // 원·선·그림자를 그리는 얇은 판 (camera.js floorPass)
     const F = FLOOR_PASS, wide = (F.x1 - F.x0) * F.PPM, tall = (F.y1 - F.y0) * F.PPM;
     marks.sheet = new T.WebGLRenderTarget(wide, tall, { depthBuffer: false, samples: 4 });
     marks.sheet.texture.magFilter = T.NearestFilter; // 도트처럼
@@ -716,7 +716,7 @@ const hd2d = (() => {
     cv.style.height = h + 'px';
   };
 
-  // 카메라: draw.js 의 값(CAMS.hd, tilt)을 그대로 따라가요
+  // 카메라: camera.js 의 값(CAMS.hd, tilt)을 그대로 따라가요
   const m4 = new T.Matrix4();
   function aim() {
     const C = CAMS.hd, phi = camPitch(C);

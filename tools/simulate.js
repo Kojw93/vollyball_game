@@ -4,7 +4,7 @@
 //    나중에 밸런스(숫자)를 바꿨을 때 결과가 어떻게 달라지는지 빠르게 볼 수 있어요.
 //  - 경기는 5세트 3선승이라, 세트 수를 넉넉히 주면 경기가 끝나고 새 경기가 이어서 시작돼요.
 //  - 우리 서브는 감독 모드 "선수 자율", 상대 서브는 원래대로 상대가 알아서.
-//  사용법:  node tools/simulate.js [세트 수] [시드] [--news] [--our=팀] [--opp=팀]   (한 세트에 10초쯤 걸려요)
+//  사용법:  node tools/simulate.js [세트 수] [시드] [--news] [--our=팀] [--opp=팀]   (한 세트에 1초도 안 걸려요)
 //    --news 를 붙이면 교체·리베로·작전타임 소식을 하나하나 보여줘요
 //    --our=hk --opp=gs 처럼 팀을 고를 수 있어요 (팀 id: hk 흥국생명, gs GS칼텍스, ex 한국도로공사, hd 현대건설,
 //      ibk IBK기업은행, kgc 정관장, soop SOOP). 안 쓰면 지난번에 고른 팀 (처음엔 흥국생명 vs GS칼텍스)
@@ -20,8 +20,9 @@ const opt = (name) => { const a = process.argv.find((x) => x.startsWith(`--${nam
 const SETS = Number(args[0]) || 1;
 const SEED = args[1] != null ? Number(args[1]) : null;
 
-// index.html 과 같은 순서로 계산 파일만 불러와요
-const CORE = ['storage', 'rules', 'serves', 'tosses', 'attacks', 'cast', 'referee', 'rally', 'match', 'formation', 'coach', 'players', 'teams', 'squad', 'stats', 'league', 'scenario', 'slots', 'scene', 'replay', 'game'];
+// index.html 에 적힌 계산 파일(js/core/)을 같은 순서로 불러와요
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const CORE = [...html.matchAll(/src="js\/core\/([\w-]+)\.js"/g)].map((m) => m[1]);
 const sandbox = { console, performance: { now: () => 0 }, Math: Object.create(Math) };
 if (SEED != null) {
   let s = SEED; // 시드가 있으면 매번 같은 난수

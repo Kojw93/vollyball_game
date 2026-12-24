@@ -410,13 +410,17 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
     const tSet = t + passT;
     if (note) log(A, note);
-    if (!set.reached) {
-      mark({ type: 'text', t0: tSet - 0.2, t1: tSet + 99, follow: key(A, set.index), dy: -1.35, text: '못 닿음', color: '#ff7a7a' });
-      say(tSet, A, set.index, '토스', '못 닿음', 'bad');
-      pose(A, set.index, 'dive', tSet, { side: destR.x - pos(A, set.index, tSet).x });
+    // 토스를 못 올림: 공이 그 자리에 떨어지고 상대 득점 (text = 머리 위 글자, word = 중계 멘트)
+    const tossFail = (text, word) => {
+      mark({ type: 'text', t0: tSet - 0.2, t1: tSet + 99, follow: key(A, set.index), dy: -1.35, text, color: '#ff7a7a' });
+      say(tSet, A, set.index, '토스', word, 'bad');
       ball({ t0: tSet, dur: 0.45, qEnd: 1, from: { ...destR, h: TOSS_RULES.CONTACT_H }, to: { x: destR.x + (rand() - 0.5), y: destR.y + (rand() - 0.5), h: 0 }, arc: 0.2 });
       ev({ k: 'set', team: A, i: set.index, err: true });
       end(D, `${TEAM_NAME[A]} 토스 연결 실패`, tSet + 0.45);
+    };
+    if (!set.reached) {
+      pose(A, set.index, 'dive', tSet, { side: destR.x - pos(A, set.index, tSet).x });
+      tossFail('못 닿음', '못 닿음');
       return;
     }
     // 공격 유형 고르기 (js/core/attacks.js PLAYS)
@@ -444,11 +448,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       ? [{ key: choice.id, spot: play.spot, flight: play.flight, pen: play.tossPen, label: play.name }]
       : ['left', 'right'].map((k) => ({ key: k, spot: TOSS_RULES.SPOTS[k], label: TOSS_RULES.SPOTS[k].label })), rand);
     if (!aimed.reached) {
-      mark({ type: 'text', t0: tSet - 0.2, t1: tSet + 99, follow: key(A, set.index), dy: -1.35, text: '토스 못 함', color: '#ff7a7a' });
-      say(tSet, A, set.index, '토스', '못 함', 'bad');
-      ball({ t0: tSet, dur: 0.45, qEnd: 1, from: { ...destR, h: TOSS_RULES.CONTACT_H }, to: { x: destR.x + (rand() - 0.5), y: destR.y + (rand() - 0.5), h: 0 }, arc: 0.2 });
-      ev({ k: 'set', team: A, i: set.index, err: true });
-      end(D, `${TEAM_NAME[A]} 토스 연결 실패`, tSet + 0.45);
+      tossFail('토스 못 함', '못 함');
       return;
     }
     const st = aimed;

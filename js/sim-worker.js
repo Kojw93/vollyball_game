@@ -5,7 +5,7 @@
 //  받는 값: { id, home, away }  돌려주는 값: { id, res } 또는 { id, error }
 // =====================================================================
 importScripts(...['storage', 'rules', 'serves', 'tosses', 'attacks', 'cast', 'referee', 'rally', 'match', 'formation', 'coach', 'players', 'teams',
-  'squad', 'stats', 'scene', 'replay', 'game', 'league'].map((f) => `core/${f}.js`));
+  'squad', 'stats', 'scene', 'replay', 'game', 'lineup', 'autoplay', 'league'].map((f) => `core/${f}.js`));
 
 onmessage = (e) => {
   const { id, home, away } = e.data;
