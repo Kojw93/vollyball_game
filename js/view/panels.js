@@ -94,7 +94,7 @@ function renderResult() {
     `<p style="color:${l.color}${l.bold ? ';font-weight:700' : ''}">${escapeHtml(l.text)}</p>`).join('');
   resultEl.innerHTML = `<div class="rs-head">${html(lines.slice(0, nHead))}</div>` +
     `<div class="rs-more">${html(lines.slice(nHead))}</div>` +
-    '<p class="rs-toggle"><span class="rs-open">▸ 눌러서 자세히 보기</span><span class="rs-close">▴ 접기</span></p>';
+    '<p class="rs-toggle"><button class="link rs-replay" data-replay>🎬 다시 보기</button><span class="rs-open">▸ 눌러서 자세히 보기</span><span class="rs-close">▴ 접기</span></p>';
   resultEl.classList.remove('open');
   resultEl.style.borderColor = headColor;
   // 공이 죽은 곳을 가리지 않게: 우리 코트에서 끝나면 위쪽, 상대 코트에서 끝나면 아래쪽에

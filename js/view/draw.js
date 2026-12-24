@@ -457,7 +457,7 @@ function draw() {
   drawAnnounce(); // 선수 자율: 고른 서브 글자
   drawOppAnnounce(); // 상대 서브: 누가 무슨 서브
   if (game.autoPlay && game.autoPlay.fast) drawFastCover(W, H); // 결과만 보기: 코트를 가리고 점수만
-  if (clock.paused) drawPaused(W, H);
+  if (clock.paused && !replay.on) drawPaused(W, H); // 랠리 다시 보기에서는 멈춘 장면이 잘 보이게 안 가려요
 }
 
 // 코트 체인지 자막: 코트 한가운데 (선수들은 코트 밖으로 돌아가서 안 가려요)

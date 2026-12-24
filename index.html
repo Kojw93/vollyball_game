@@ -78,6 +78,7 @@
             <button data-speed="fast" title="빠르게 (])">🐇</button>
             <button data-cam title="시점 바꾸기: 탑뷰 → 비스듬히 → 중계 → 입체 도트 → 3D (V)">🎥<span id="camLabel"></span></button>
             <button data-turn title="코트 뒤집어 보기: 우리 팀을 위쪽에서 봐요 (F)">🔄</button>
+            <button data-replay title="방금 끝난 랠리 다시 보기 (R)" hidden>🎬</button>
             <button data-more title="자동 진행 · 코트에 보일 것">⏯</button>
             <button data-full title="전체 화면" hidden>⛶</button>
           </div>
@@ -90,6 +91,20 @@
         <div id="squadAlert"></div>
         <p id="hint">상대 코트를 눌러 서브할 곳을 정하세요</p>
         <button id="actionBtn" disabled>서브 토스</button>
+        <!-- 랠리 다시 보기 (js/view/replay.js) -->
+        <div id="replayBar" hidden>
+          <input type="range" id="replaySeek" min="0" max="1" step="0.01" value="0" aria-label="볼 순간">
+          <div class="rp-row">
+            <button data-rp="play" title="멈추기 / 계속 (스페이스바)">⏸</button>
+            <button data-rp="back" title="0.1초 뒤로 (←)">◀</button>
+            <button data-rp="fwd" title="0.1초 앞으로 (→)">▶|</button>
+            <span id="replayTime"></span>
+            <button data-rp="copy" title="지금 멈춘 순간의 설명과 랠리 데이터를 복사해요">📋 복사</button>
+            <button data-rp="save" title="같은 내용을 파일로 저장해요">💾 파일</button>
+            <button data-rp="close" title="닫고 경기로 돌아가기 (Esc)">✕ 닫기</button>
+          </div>
+          <p id="replayMsg"></p>
+        </div>
       </div>
       <!-- 자주 안 쓰는 버튼은 아래 고정 칸(#controls) 밖에 둬요: 고정 칸이 작아야 코트 위 지시 창을 덜 가려요
            가로 화면에서는 ⏯ 버튼을 누르면 떠서 보여요 (js/view/layout.js) -->
@@ -251,6 +266,7 @@
           <li>서브권이 있는 팀이 이기면 같은 선수가 한 번 더 서브해요.</li>
           <li>서브를 받은 팀이 이기면 <b>사이드아웃</b>: 서브권을 가져오고 시계 방향으로 한 칸 <b>로테이션</b>해요. 새로 1번 자리에 온 선수가 서브해요.</li>
           <li>코트 오른쪽 위 버튼: <b>⏸ 일시정지</b>(다시 누르면 ▶ 계속), <b>🐢 느리게</b> / <b>🐇 빠르게</b> (0.25× ~ 3×). 키보드는 <b>P</b> = 일시정지, <b>[</b> = 느리게, <b>]</b> = 빠르게. 일시정지 중에는 경기가 진행되지 않지만 선수 능력 카드는 볼 수 있어요. 속도는 서브·랠리·결과 화면·자동 진행에 모두 적용되고, 모든 슬롯이 같이 써요.</li>
+          <li><b>🎬 랠리 다시 보기</b>: 랠리가 끝나면 결과 상자의 <b>🎬 다시 보기</b>나 코트 오른쪽 위 🎬(키보드 R)을 눌러 방금 끝난 랠리를 다시 봐요 (마지막 랠리 하나만). 막대를 밀어 원하는 순간으로 가고, ◀ ▶|(키보드 ← →)로 0.1초씩 옮겨요. 시점과 속도도 바꿀 수 있어요. 이상한 장면에서 멈추고 <b>📋 복사</b>를 눌러 Claude 와의 채팅에 붙여 넣으면(또는 <b>💾 파일</b>을 올리면) Claude 가 그 랠리를 똑같이 다시 볼 수 있어요. 보는 동안 경기는 멈춰 있어요.</li>
           <li>코트의 선수에 <b>마우스를 올리면</b>(폰은 <b>꾹 누르면</b>) 능력 카드가 떠요. <b>우리 서브 차례</b>에는 우리 선수 = ⚔️ 공격 능력(서브·공격), 상대 선수 = 🛡️ 수비 능력(리시브·블로킹). <b>상대 서브 차례</b>(우리가 리시브)에는 반대로 보여요. 이번 경기 기록도 같이 나와요. 폰 카드는 아무 곳이나 한 번 누르면 닫혀요.</li>
           <li>선수 옆 작은 숫자가 <b>로테이션 자리</b>예요 (팀이 네트를 보는 기준으로 앞줄 4·3·2, 뒷줄 5·6·1). 앞줄 2·3·4번 자리 선수가 블록을 해요.</li>
           <li>우리 서브는 지금까지처럼 감독 모드(지정·자율) 또는 선수 모드로 넣어요. 서버는 로테이션으로 정해져서 위 <b>서버</b> 칸은 보여주기만 해요.</li>
@@ -338,6 +354,7 @@
   <script src="js/core/scenario.js"></script>
   <script src="js/core/slots.js"></script>
   <script src="js/core/scene.js"></script>
+  <script src="js/core/replay.js"></script>
   <script src="js/core/game.js"></script>
   <!-- 화면 (그리기, 글자·버튼, 누르기): 그래픽을 바꿀 때는 이쪽만 -->
   <script src="js/view/sprites.js"></script>
@@ -355,6 +372,7 @@
   <script src="js/view/slots.js"></script>
   <script src="js/view/home.js"></script>
   <script src="js/view/layout.js"></script>
+  <script src="js/view/replay.js"></script>
   <!-- 시작 -->
   <script src="js/main.js"></script>
 </body>
