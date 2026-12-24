@@ -252,6 +252,7 @@ function buildOppServe(o) {
       power: prof.speed, kind: 'serve', early, pres, descent: descentOf(prof.id, prof.mode),
       recv: { timing: auto.timing, move: prof.move, spin: prof.spin, floaty: FLOATY.includes(prof.id), penalty },
     });
+    settleMoves(tl);
     // 서브 에이스면 득점 멘트를 서버 이름으로 (우리 서브 에이스와 같게)
     const last = tl.calls[tl.calls.length - 1];
     if (/^서브 에이스/.test(last.word)) Object.assign(last, { who: game.opp[si].name, act: '서브 에이스!', word: '' });

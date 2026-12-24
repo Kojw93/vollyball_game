@@ -144,7 +144,7 @@ const ANIM = {
   tip: [[-0.75, 'approach1'], [-0.6, 'approach2'], [-0.45, 'approach'], [-0.3, 'rise'], [-0.12, 'cock'], [-0.05, 'cock'],
     [0, 'tipHit'], [0.18, 'tipHit'], [0.32, 'land'], [0.45, 'ready0']],
   block: [[-0.5, 'blockPrep'], [-0.36, 'blockLoad'], [-0.25, 'blockRise'], [-0.16, 'blockUp'], [0.22, 'blockUp'], [0.34, 'blockDown'], [0.43, 'blockLoad'], [0.5, 'ready0']],
-  dive: [[-0.35, 'recvPrep', 0], [-0.12, 'leap', 0.5], [0.05, 'stretch', 1.45], [0.75, 'stretch', 1.5], [0.95, 'getUp', 0.3], [1.1, 'ready0', 0]],
+  dive: [[-0.35, 'recvPrep', 0], [-0.12, 'leap', 0.5], [0.05, 'stretch', 1.45], [0.5, 'stretch', 1.5], [0.68, 'getUp', 0.3], [0.8, 'ready0', 0]],
   fall: [[0, 'stand', 0], [0.15, 'tumble', 0.8], [0.3, 'sit', 1.55], [1.2, 'sit', 1.55], [1.4, 'standUp', 0.3], [1.6, 'ready0', 0]],
   serveOver: [[0, 'hit'], [0.08, 'hit'], [0.2, 'follow'], [0.45, 'stand']],
   serveStand: [[0, 'standHit'], [0.08, 'standHit'], [0.2, 'standFollow'], [0.45, 'stand']],
@@ -226,7 +226,7 @@ function faceOf(pose) {
     case 'cheer': return 'happy';
     case 'sad': return 'sad';
     case 'fall': return 'ouch';
-    case 'dive': return q > 0.05 && q < 0.8 ? 'ouch' : 'focus';
+    case 'dive': return q > 0.05 && q < 0.55 ? 'ouch' : 'focus';
     case 'spike': case 'block': return q > -0.1 && q < 0.2 ? 'shout' : 'focus';
     case 'serve': return q < 0.2 ? 'shout' : 'normal';
     case 'serveToss': case 'receive': case 'dig': case 'set': case 'setJump': case 'over': case 'overJump': case 'tip': return 'focus';

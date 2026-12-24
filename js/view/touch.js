@@ -201,7 +201,7 @@ function flightTouch(s) {
   if (flightMemo.shot === s && flightMemo.view === view) return flightMemo;
   const hit = serveHit('our', game.serverIdx, s.serveId);
   flightMemo = { shot: s, view, add: null, i: -1, hit, start: minus(hit, ballPath(s, 0)) };
-  const kind = plan && plan.touched && recvPoseOf(plan.zone);
+  const kind = plan && plan.touched && recvPoseOf(plan.zone, false, dist(receiverEnd(plan.idx), s.hitPoint || s.landing));
   if (kind && HAND_OF[kind]) {
     const i = plan.idx, pos = receiverEnd(i), end = ballPath(s, s.flightEnd);
     if (dist(pos, end) < TOUCH.FAR) {
