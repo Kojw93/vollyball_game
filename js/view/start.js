@@ -9,10 +9,6 @@
 //  - 고르면 js/view/slots.js playSlot 이 게임 화면(index.html)으로 보내요
 // =====================================================================
 
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
 let startView = 'menu'; // 'menu' 첫 화면 / 'new' 새 게임 / 'full' 빈 슬롯 없음(덮어쓰기) / 'load' 이어하기 / 'teams' 팀 고르기 / 'scenarios' 시나리오 고르기
 let newType = null;     // 새 게임에서 고른 종류
 let newScenarioId = null; // 새 게임 → 시나리오에서 고른 시나리오
@@ -165,5 +161,5 @@ if (location.hash === '#teams' && slotType(activeSlot) === 'practice') {
 }
 renderStart();
 
-// 시험 링크: start.html?body=real 로 열면 실제 신체 비율 선수를 켠 채로 시작해요 (js/view/sprites.js realBody)
+// 시험 링크: start.html?body=real 로 열면 실제 신체 비율 선수를 켠 채로 시작해요 (js/view/art.js realBody)
 if (/[?&]body=real\b/.test(location.search)) rawSet('vb_realbody_v1', 'true'); // 시작 화면은 save 를 꺼 둬서 바로 저장

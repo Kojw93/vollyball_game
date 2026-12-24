@@ -31,7 +31,6 @@ const ui = {
   serverSelect() {},                // 서버 표시
   settings() {},                    // 선수 능력치 표
   lineup() {},                      // 세트 전 선발 고르기
-  teams() {},                       // 팀 고르기
   league() {},                      // 리그 (순위표·일정)
   goLeague() {},                    // 리그 메뉴로 가기
   scenario() {},                    // 시나리오 (경기 순서·결과)
@@ -696,166 +695,6 @@ function endSwap() {
   nextServe();
 }
 
-// ---------- 세트 전: 선발 고르기 ----------
-//  1~6번 자리에 들어갈 선수와 리베로를 골라요. 처음엔 지난 세트 선발 (첫 세트는 기본 선발)
-function startLineup() {
-  const prev = match.prevStarters;
-  const lu = defaultLineup('our', prev && prev.our);
-  const rot = match.rot.our;
-  game.draft = { pos: rot.map((slot) => lu[slot]), libero: match.libero && match.libero.our.idx != null ? match.libero.our.idx : defaultLiberoOf('our'),
-    system: match.system.our };
-  game.phase = 'lineup';
-  game.phaseStart = now();
-  ui.score();
-  ui.button(`${match.setNo}세트 시작 (선발 확정)`, false);
-  ui.hint(`${match.setNo}세트 선발 6명과 리베로를 고르세요 (자리 번호: 앞줄 4·3·2, 뒷줄 5·6·1, 1번이 서버)`);
-  ui.coach();
-  ui.servePick();
-  ui.lineup();
-}
-// 선발 고르기에 문제가 있으면 이유, 없으면 ''
-function lineupProblem(d = game.draft) {
-  const r = game.roster.our;
-  if (!d) return '선발을 고르는 중이 아니에요';
-  if (d.pos.some((i) => i == null || !r[i])) return '6자리를 모두 채워 주세요';
-  if (new Set(d.pos).size !== 6) return '같은 선수를 두 자리에 넣었어요';
-  if (d.pos.some((i) => isLibero(r[i]))) return '리베로는 선발 6명에 못 들어가요';
-  if (d.libero != null && d.pos.includes(d.libero)) return '리베로로 고른 선수가 선발에도 있어요';
-  // 시스템(5-1·6-2·4-2)에 맞게 세터가 서 있는지 (d.pos 는 1~6번 자리 순서)
-  return systemProblem(d.system, d.pos.map((i) => r[i]), [0, 1, 2, 3, 4, 5]);
-}
-function setDraftSystem(sys) {
-  if (game.phase !== 'lineup' || !SYSTEMS[sys]) return;
-  game.draft.system = sys;
-  ui.lineup();
-}
-function setDraft(posNo, ri) {
-  if (game.phase !== 'lineup') return;
-  const d = game.draft;
-  const other = d.pos.indexOf(ri);
-  if (other >= 0) d.pos[other] = d.pos[posNo - 1]; // 이미 다른 자리에 있던 선수면 자리 맞바꾸기
-  d.pos[posNo - 1] = ri;
-  ui.lineup();
-}
-function setDraftLibero(ri) {
-  if (game.phase !== 'lineup') return;
-  game.draft.libero = ri;
-  ui.lineup();
-}
-function draftDefault() {
-  if (game.phase !== 'lineup') return;
-  const lu = defaultLineup('our');
-  game.draft = { pos: match.rot.our.map((slot) => lu[slot]), libero: defaultLiberoOf('our'), system: game.draft.system };
-  ui.lineup();
-}
-function confirmLineup() {
-  if (game.phase !== 'lineup') return;
-  const err = lineupProblem();
-  if (err) { ui.hint('⚠ ' + err); return; }
-  const our = [];
-  match.rot.our.forEach((slot, k) => { our[slot] = game.draft.pos[k]; });
-  const prevOpp = match.prevStarters && match.prevStarters.opp;
-  startSquad({ our, opp: defaultLineup('opp', prevOpp) }, { our: game.draft.libero, opp: defaultLiberoOf('opp') });
-  match.system.our = game.draft.system;
-  match.sysWindow = -1;
-  placeOpp(); // 시스템에 맞는 리시브 대형으로
-  match.lineupDone = true;
-  game.draft = null;
-  game.serverIdx = match.rot.our[0]; // 선수가 바뀌었을 수 있어서 서버 정보를 새로
-  game.serveId = null;
-  game.mem = {}; game.panic = {};
-  refreshProfile();
-  ui.tree();
-  saveMatch();
-  ui.lineup();
-  nextServe();
-}
-
-// ---------- 경기 중: 교체 · 리베로 · 작전타임 (우리 팀) ----------
-//  공이 죽어 있을 때만 (우리 서브 전, 결과 화면)
-const canSquadAct = () => ['aim', 'result'].includes(game.phase) && !match.over && match.lineupDone;
-function afterSquad(err) {
-  if (err) { ui.hint('⚠ ' + err); ui.squad(); return err; }
-  if (!liberoMustLeave('our')) game.blocked = false;
-  placeOpp();
-  const sv = match.rot.our[0];
-  game.serverIdx = sv;
-  game.serveId = null;
-  refreshProfile();
-  ui.tree();
-  ui.serverSelect();
-  saveMatch();
-  savePlayers();
-  ui.squad();
-  const last = match.news[match.news.length - 1];
-  if (last) ui.hint(last.text);
-  // 리베로를 빼서 막혀 있던 다음 랠리로 갈 수 있게
-  if (game.phase === 'result' && !liberoMustLeave('our')) ui.button(nextLabel(), false);
-  return '';
-}
-function doSub(slot, ri) {
-  if (!canSquadAct()) return '공이 죽어 있을 때만 교체할 수 있어요';
-  const err = substitute('our', slot, ri);
-  if (!err) match.sysWindow = match.flow.length; // 교체를 했으니 이번 쉬는 시간에는 시스템도 바꿀 수 있어요
-  return afterSquad(err);
-}
-function doLiberoIn(slot) {
-  if (!canSquadAct()) return '공이 죽어 있을 때만 바꿀 수 있어요';
-  return afterSquad(liberoIn('our', slot));
-}
-function doLiberoOut() {
-  if (!canSquadAct()) return '공이 죽어 있을 때만 바꿀 수 있어요';
-  return afterSquad(liberoOut('our'));
-}
-function doTimeout() {
-  if (!canSquadAct()) return '공이 죽어 있을 때만 작전타임을 부를 수 있어요';
-  const err = callTimeout('our');
-  if (!err) match.sysWindow = match.flow.length; // 작전타임 동안 시스템도 바꿀 수 있어요
-  return afterSquad(err);
-}
-// ---------- 공격 시스템 (5-1 · 6-2 · 4-2, js/core/formation.js) ----------
-//  세트 시작 전 선발 화면, 또는 작전타임·교체를 한 그 쉬는 시간(다음 랠리 점수가 나기 전)에만 바꿀 수 있어요
-const sysWindowOpen = () => canSquadAct() && match.sysWindow === match.flow.length;
-// 시스템을 바꿀 수 없으면 이유, 바꿀 수 있으면 ''
-function systemChangeProblem(sys) {
-  if (!canSquadAct()) return '공이 죽어 있을 때만 바꿀 수 있어요';
-  if (!sysWindowOpen()) return '시스템은 작전타임이나 선수 교체를 한 쉬는 시간에만 바꿀 수 있어요';
-  return systemProblem(sys, game.our, match.rot.our);
-}
-function changeSystem(sys) {
-  if (!SYSTEMS[sys] || sys === match.system.our) return '';
-  const err = systemChangeProblem(sys);
-  if (err) { ui.hint('⚠ ' + err); ui.squad(); return err; }
-  match.system.our = sys;
-  news('our', `📋 공격 시스템을 ${sys}(으)로 바꿨어요`);
-  return afterSquad('');
-}
-// 서브 리시브 후 공격 지시 (감독). id = js/core/attacks.js PLAYS 의 id, null = 선수 자율. 바꿀 때까지 유지
-function setAtkOrder(id) {
-  if (id && !PLAYS[id]) return;
-  match.atkOrder.our = id || null;
-  saveMatch();
-  ui.coach();
-}
-// 우리 수비 대형 (js/core/formation.js DEF_SYSTEMS). 언제든 바꿀 수 있고 다음 랠리부터 써요
-function setDefSys(id) {
-  if (!DEF_SYSTEMS[id]) return;
-  match.defSys.our = id;
-  saveMatch();
-  ui.coach();
-}
-// 화면용: 지금 로테이션에서 고를 수 있는 공격 유형 (why = 못 고르는 이유)
-function atkOrderChoices() {
-  const f = game.form && game.form.our;
-  const ctx = { players: game.our, roles: f ? f.roles : null, front: frontRow(match.rot.our), tosser: f ? f.runner : null };
-  return PLAY_ORDER.map((id) => ({ id, name: PLAYS[id].name, why: PLAY_RULES.rotationProblem(id, ctx) }));
-}
-function setSquadOpt(k, on) {
-  game.squadOpt[k] = on;
-  save('vb_squadopt_v1', game.squadOpt);
-  ui.squad();
-}
-
 function resetRally() {
   game.shot = null;
   ui.hideResult();
@@ -1058,7 +897,6 @@ function resetMatch() {
 // ---------- 명령: 연습 경기 ↔ 리그 경기 ----------
 //  경기 메뉴의 경기는 연습 경기와 리그 경기를 따로 저장해요 (js/core/storage.js).
 //  바꾸면 그쪽에 저장된 두 팀·선수단·점수를 다시 불러와요. 서브·랠리 중에는 못 바꿔요 (false)
-const gameCtx = () => storeCtx;
 function setGameCtx(ctx) {
   if (ctx === storeCtx) return true;
   if (!canChangeMode()) return false;
@@ -1083,7 +921,7 @@ function loadGameState() {
     target: null, shot: null, auto: null, announce: null, pending: null, oppWait: false, phase: 'aim' });
   placeOpp();
   refreshProfile();
-  ui.settings(); ui.tree(); ui.squad(); ui.teams(); ui.league();
+  ui.settings(); ui.tree(); ui.squad(); ui.league();
   nextServe();
 }
 
@@ -1110,89 +948,7 @@ function chooseTeam(team, id) {
   game.serveId = null; game.mem = {}; game.panic = {};
   saveMatch();
   refreshProfile();
-  ui.settings(); ui.tree(); ui.squad(); ui.teams();
+  ui.settings(); ui.tree(); ui.squad();
   nextServe();
   return true;
-}
-
-// ---------- 명령: 자동 진행 (내가 결정하지 않고 시뮬레이션으로) ----------
-//  scope: 'rally' 이번 랠리 / 'set' 이번 세트 / 'match' 이번 경기
-//  fast: false = 직접 관전 (보통 속도로 보여줘요), true = 결과만 보기 (시간을 빨리 넘겨서 끝난 결과만)
-//  우리 팀 결정은 이렇게 대신 해요 (임시):
-//   선발 = 지난 세트 선발(첫 세트는 기본 선발) 그대로 · 우리 서브 = 감독 모드 "선수 자율"
-//   교체·리베로·작전타임 = 상대 팀과 같은 CPU 규칙 (js/core/squad.js cpuSquad)
-const AUTO_PLAY = {
-  WATCH_NEXT: 1.5, // 직접 관전: 결과를 이만큼(초) 보여준 뒤 다음 랠리
-  FAST_DT: 0.05,   // 결과만 보기: 한 번에 넘기는 시간(초). tools/simulate.js 와 같아요
-};
-const AUTO_SCOPE_NAME = { rally: '이번 랠리', set: '이번 세트', match: '이번 경기' };
-// 우리 선수 모드에서 직접 타이밍을 맞추는 중에는 시작할 수 없어요
-const canStartAuto = () => !game.autoPlay && !(game.phase === 'toss' && !isCoach()) && !(match.matchOver && (match.leagueDone || match.scenarioDone));
-function startAutoPlay(scope, fast) {
-  if (!AUTO_SCOPE_NAME[scope] || !canStartAuto()) return false;
-  // 결과 화면에서 시작하면 방금 끝난 랠리는 빼고 "다음 랠리부터" 세요
-  game.autoPlay = { scope, fast: !!fast, shot0: game.phase === 'result' ? game.shot : null, stopping: false };
-  if (game.phase === 'aim') nextServe(); // 감독 모드 화면으로 다시 (선수 모드였어도)
-  ui.autoPlay();
-  return true;
-}
-// 멈추기: 공이 죽어 있으면 바로, 랠리 중이면 이번 랠리가 끝나면 멈춰요
-function stopAutoPlay() {
-  const ap = game.autoPlay;
-  if (!ap) return;
-  if (['aim', 'lineup', 'result'].includes(game.phase)) { endAutoPlay(false); return; }
-  ap.scope = 'rally'; ap.shot0 = null; ap.stopping = true;
-  ui.autoPlay();
-}
-// 자동 진행이 다 끝났는지 (결과 화면에서)
-function autoDone(ap) {
-  if (!game.shot || game.shot === ap.shot0) return false; // 아직 새 랠리를 안 했어요
-  if (ap.scope === 'rally') return true;
-  if (ap.scope === 'set') return !!match.over;
-  return !!match.matchOver;
-}
-function endAutoPlay(finished) {
-  const ap = game.autoPlay;
-  game.autoPlay = null;
-  game.phaseStart = now(); // "다음 랠리 자동 진행"이 켜져 있어도 결과를 다시 3초 보여줘요
-  if (game.phase === 'aim') nextServe(); // 선수 모드였으면 선수 모드 화면으로
-  else if (game.phase === 'lineup') startLineup();
-  else if (game.phase === 'result') { ui.coach(); ui.servePick(); ui.button(nextLabel(), false); }
-  ui.autoPlay();
-  const head = finished ? `⏹ 자동 진행 끝 (${AUTO_SCOPE_NAME[ap.scope]})` : '⏹ 자동 진행을 멈췄어요';
-  const sets = match.over && match.history && match.history.length
-    ? ' · 세트 ' + match.history.map((h) => `${h.our}:${h.opp}`).join(', ') : '';
-  if (game.phase === 'result') ui.hint(`${head}${sets}. ` + (match.over ? overHint() : '버튼이나 코트를 누르면 다음 랠리로 가요'));
-  else ui.hint(head);
-}
-// 매 프레임: 우리 차례인 결정을 대신 하고, 다 끝났으면 멈춰요
-function autoTick() {
-  const ap = game.autoPlay;
-  const ph = game.phase;
-  if (ph === 'lineup') {
-    if (ap.stopping) { endAutoPlay(false); return; }
-    confirmLineup();
-    if (game.phase === 'lineup') endAutoPlay(false); // 선발에 문제가 있으면 (안내는 confirmLineup 이 보여줘요)
-  } else if (ph === 'aim') {
-    if (ap.stopping) { endAutoPlay(false); return; }
-    coachAction('auto'); // 감독 모드 "선수 자율"
-  } else if (ph === 'result') {
-    if (autoDone(ap)) { endAutoPlay(!ap.stopping); return; }
-    if (now() - game.phaseStart < (ap.fast ? 0 : AUTO_PLAY.WATCH_NEXT)) return;
-    goNext();
-    if (game.blocked) { // 리베로가 앞줄·서브 자리로 가야 하면 빼요
-      doLiberoOut();
-      if (game.blocked) { endAutoPlay(false); return; }
-      goNext();
-    }
-  }
-}
-// 결과만 보기: 진짜 시간을 기다리지 않고 시계를 넘겨요. ms = 이번에 쓸 시간(밀리초), 화면이 멈추지 않게 조금씩
-function autoFastForward(ms) {
-  if (clock.paused) return; // 일시정지 중에는 결과만 보기도 멈춰요
-  const end = Date.now() + ms;
-  while (game.autoPlay && game.autoPlay.fast && Date.now() < end) {
-    clock.skip += AUTO_PLAY.FAST_DT;
-    update();
-  }
 }

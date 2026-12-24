@@ -97,7 +97,10 @@ js/core/            ── 계산 (화면을 몰라요) ──
   rally.js          랠리 (블록, 수비, 반격) 계산과 숫자
   match.js          경기 (5세트 3선승, 점수, 로테이션, 상대 서브)
   coach.js          감독 모드 서브 지시 (지정·자율)
+  formation.js      공격 시스템(5-1·6-2·4-2)과 로테이션별 리시브 대형, 수비 대형, 서브 때 자리 규칙
+  cast.js           중계 멘트
   players.js        포지션별 임시 능력치로 선수 만들기 (benchPlayer)
+  looks.js          선수 외형 번호 (피부색·머리)
   teams.js          V-리그 여자부 7개 팀 실제 선수 명단 (2026-27), 팀 고르기
   squad.js          선수단: 선발, 교체, 리베로, 체력, 작전타임, CPU 교체 규칙
   stats.js          선수별 기록 (KOVO 기록지 방식: 득점·공격·서브·블로킹·디그·세트·리시브·범실, 지난 경기)
@@ -108,13 +111,31 @@ js/core/            ── 계산 (화면을 몰라요) ──
   scene.js          지금 이 순간 선수·공이 어디 있는지, 어디를 보는지
   replay.js         랠리 다시 보기: 끝난 랠리의 데이터를 기억했다가 재생, 공유용 글자 코드
   game.js           게임 진행 (조준 → 서브 → 리시브 → 랠리 → 결과), 버튼이 부르는 명령
+  lineup.js         선수단 명령: 세트 전 선발, 교체, 리베로, 작전타임, 공격 시스템·수비 대형
+  autoplay.js       자동 진행 (직접 관전 / 결과만 보기)
 js/view/            ── 화면 (그래픽을 바꿀 때는 이쪽만) ──
-  draw.js           코트, 선수, 공, 원 그리기 (지금은 위에서 본 2D)
+  camera.js         시점 4가지와 화면 크기 맞추기, 코트 좌표 ↔ 화면 자리, 보여줄 것 켜고 끄기(display)
+  draw.js           코트, 네트, 선수, 공 그리기
+  marks.js          코트 위 표시: 랠리 글자, 리시브 원, 예측 범위
+  sprites.js        도트 선수: 뼈대와 동작(SKEL·ANIM), 코드로 그리는 도트, 화면에 붙이기
+  art.js            그림 파일(img/players/)을 쓰는 선수: 동작 고르기, 팀 색, 등번호
+  art-data.js       그림마다의 크기·발 위치 숫자
+  hd2d.js           입체 도트 시점 (Three.js, 처음 고를 때만 불러와요)
+  tvcam.js          중계 카메라: 공 따라 줌인
+  drama.js          연출: 느린 화면, 확대
+  touch.js          공이 손·팔에 맞닿게 보이기
   arena.js          도트 경기장: 바닥, 광고판(이름은 ARENA_ADS), 관중석, 네트, 심판대·벤치·카메라. 코드로 도트를 찍어요
   people.js         주심(국제 규칙 수신호, 그림은 img/referee/ 의 겹에 색을 곱함)과 관중(환호, 코드 도트)
   bench.js          감독(서 있음) · 코치(벤치) · 후보 선수(벤치 쪽 구석, 교체할 때 걸어 나와요). 뒷모습 그림은 img/bench/, 서 있는 자세는 img/players/*/*_stand.png
   floorpen.js       입체 도트 바닥의 원·선을 점의 자리로 적는 펜 (그림을 통째로 보내지 않아 빨라요)
-  panels.js         안내 글, 버튼, 결과 상자, 점수판, 기록, 능력치 표, 스킬 트리, 감독 지시 버튼
+  panels.js         안내 글, 버튼, 결과 상자, 점수판, 능력치 표, 스킬 트리, 감독 지시 버튼
+  squad.js          선발 고르기, 교체·리베로·작전타임 화면
+  records.js        선수별 기록 표
+  defpic.js         수비 대형 그림
+  hover.js          선수 능력 카드
+  layout.js         ☰ 메뉴, 가로 화면, 전체 화면
+  home.js           시작 화면에서 고른 종류로 들어가기, 리그 안내
+  start.js          시작 화면 (start.html)
   input.js          터치, 클릭, 키보드, 메뉴(탭) → 계산 쪽 명령 함수
   league.js         리그 메뉴: 순위표, 일정·결과, 경기별 기록, 경기일 넘기기
   scenario.js       시나리오 메뉴: 경기 순서, 우리 결과 vs 실제 방송 결과, 경기별 기록
@@ -130,7 +151,7 @@ tools/simulate.js   화면 없이 계산만으로 경기 돌려보기
 [Node.js](https://nodejs.org)가 있으면 그림 없이 계산만으로 경기를 끝까지 돌려볼 수 있어요. 밸런스 숫자를 바꾼 뒤 결과가 어떻게 달라지는지 볼 때 좋아요.
 
 ```
-node tools/simulate.js 3      # 3세트 (한 세트에 10초쯤)
+node tools/simulate.js 3      # 3세트 (한 세트에 1초도 안 걸려요)
 node tools/simulate.js 3 42   # 시드 42: 같은 시드면 결과가 매번 똑같아요
 node tools/simulate.js 5 42 --our=hk --opp=gs   # 흥국생명 vs GS칼텍스 (팀 id는 js/core/teams.js)
 ```

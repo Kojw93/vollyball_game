@@ -194,21 +194,35 @@ const RULES = {
     return res.map((q) => ({ ...q }));
   },
   _autoPosition(aw) {
-    const pts = [];
-    for (let x = 0.25; x < this.COURT_W; x += 0.5) for (let y = 0.25; y < this.NET_Y; y += 0.5) pts.push([x, y]);
-    const score = (pos) => {
-      let sc = 0;
-      for (const [x, y] of pts) {
-        let n = 0, near = 99;
-        for (let i = 0; i < pos.length; i++) {
-          const dx = x - pos[i].x, dy = y - pos[i].y;
+    const gx = [], gy = []; // 코트를 0.5m 칸으로 나눈 점들
+    for (let x = 0.25; x < this.COURT_W; x += 0.5) for (let y = 0.25; y < this.NET_Y; y += 0.5) { gx.push(x); gy.push(y); }
+    const N = gx.length;
+    // 한 번에 한 명만 옮겨 보니까, 나머지 5명 몫(덮은 사람 수, 가장 가까운 거리)은 한 번만 계산해 두고 다시 써요
+    const cover = new Uint8Array(N), close = new Float64Array(N);
+    const others = (pos, me) => {
+      cover.fill(0); close.fill(99);
+      for (let i = 0; i < pos.length; i++) {
+        if (i === me) continue;
+        const { x, y } = pos[i], a = aw[i];
+        for (let k = 0; k < N; k++) {
+          const dx = gx[k] - x, dy = gy[k] - y;
           const d = Math.sqrt(dx * dx + dy * dy); // Math.hypot 보다 훨씬 빨라요
-          if (d <= aw[i]) n++;
-          near = Math.min(near, d);
+          if (d <= a) cover[k]++;
+          if (d < close[k]) close[k] = d;
         }
+      }
+    };
+    // me 가 (px, py)에 설 때 점수. others(pos, me) 를 먼저 불러 둬야 해요
+    const score = (me, px, py) => {
+      const a = aw[me];
+      let sc = 0;
+      for (let k = 0; k < N; k++) {
+        const dx = gx[k] - px, dy = gy[k] - py;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        const n = d <= a ? cover[k] + 1 : cover[k];
         if (n >= 1) sc += 1;
         if (n >= 2) sc -= 0.05 * (n - 1); // 겹치는 곳은 미스커뮤니케이션 위험이 있어서 조금 줄임
-        sc -= near * 0.06;               // 같은 조건이면 맡은 곳 한가운데에 서도록
+        sc -= (d < close[k] ? d : close[k]) * 0.06; // 같은 조건이면 맡은 곳 한가운데에 서도록
       }
       return sc;
     };
@@ -217,17 +231,20 @@ const RULES = {
       && p[0].y < p[3].y && p[1].y < p[4].y && p[2].y < p[5].y;
     // 코트를 6칸으로 나눈 한가운데에서 시작해서 조금씩 옮겨 가며 더 좋은 자리를 찾음
     let pos = [[1.5, 2.25], [4.5, 2.25], [7.5, 2.25], [1.5, 6.75], [4.5, 6.75], [7.5, 6.75]].map(([x, y]) => ({ x, y }));
-    let best = score(pos);
+    others(pos, 0);
+    let best = score(0, pos[0].x, pos[0].y);
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]];
     for (let step = 1.0; step >= 0.1; step /= 2) {
       let improved = true;
       while (improved) {
         improved = false;
         for (let i = 0; i < pos.length; i++) {
+          others(pos, i);
           for (const [dx, dy] of dirs) {
-            const tryPos = pos.map((q, j) => (j === i ? { x: q.x + dx * step, y: q.y + dy * step } : q));
+            const me = { x: pos[i].x + dx * step, y: pos[i].y + dy * step };
+            const tryPos = pos.map((q, j) => (j === i ? me : q));
             if (!ok(tryPos)) continue;
-            const sc = score(tryPos);
+            const sc = score(i, me.x, me.y);
             if (sc > best + 1e-9) { best = sc; pos = tryPos; improved = true; }
           }
         }

@@ -131,7 +131,7 @@ function tvApply(c) {
   scale = c.k;
 }
 
-// draw.js resize 가 코트 전체 화면을 맞춘 다음에 불러요: 그 값을 "전체 보기"로 기억해요
+// camera.js resize 가 코트 전체 화면을 맞춘 다음에 불러요: 그 값을 "전체 보기"로 기억해요
 function tvCamFit() {
   const C = CAMS[display.cam];
   tvCam.wide = { DIST: C.DIST, HEIGHT: C.HEIGHT, yaw: 0, pan: 0, k: scale, ox: tilt.ox, oy: tilt.oy };

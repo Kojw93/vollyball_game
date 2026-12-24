@@ -16,7 +16,7 @@
 //  - 작전타임: 세트당 2번. 경기장에 있는 선수 체력이 조금 회복돼요.
 //  - CPU 팀(상대, 그리고 "우리 팀도 자동"을 켜면 우리 팀)은 아래 cpuSquad 규칙으로 알아서 해요.
 //  - 숫자는 전부 "임시값"이에요.
-//  - 이 파일은 계산만 해요. 교체 화면은 js/view/panels.js 에 있어요.
+//  - 이 파일은 계산만 해요. 교체 화면은 js/view/squad.js, 버튼이 부르는 명령은 js/core/lineup.js 에 있어요.
 // =====================================================================
 
 const SQUAD_RULES = {
@@ -282,7 +282,6 @@ function benchFor(team, slot, ok) {
   const r = game.roster[team];
   return r.map((p, ri) => ({ p, ri })).filter(({ p, ri }) => ok(p) && !subProblem(team, slot, ri));
 }
-const slotOf = (team, ri) => match.lineup[team].indexOf(ri);
 // 더블 스위치: 세트 후반에 세터가 앞줄에 있으면 세터·아포짓을 후보 세터·아포짓으로
 function cpuDoubleSwitch(team) {
   const sq = match.subs[team];

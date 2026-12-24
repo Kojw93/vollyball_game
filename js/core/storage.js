@@ -77,7 +77,7 @@ function load(key, fallback) {
     return v ? JSON.parse(v) : fallback;
   } catch (e) { return fallback; }
 }
-let savesOff = false; // 슬롯을 바꾸거나 지우는 중 (다시 불러오기 직전): 더 저장하지 않아요
+let savesOff = false; // 빈 슬롯이면 켜져요 (파일 맨 아래): 저장하지 않아요
 function save(key, value) {
   if (savesOff) return;
   try {
@@ -96,7 +96,6 @@ function slotLoad(n, key, fallback = null, ctx = slotType(n) || 'practice') {
 }
 const slotSavedAt = (n) => Number(rawGet(slotTimeKey(n))) || 0;
 const slotUsed = (n) => SLOT_KEYS.some((k) => rawGet(storeKey(k, n, 'practice')) != null || rawGet(storeKey(k, n, 'league')) != null);
-function stopSaving() { savesOff = true; }
 // 슬롯 바꾸기: 다음에 페이지를 열 때 그 슬롯으로 시작해요 (바로 다시 불러와야 해요)
 function setActiveSlot(n) { if (okSlot(n)) rawSet(ACTIVE_SLOT_KEY, String(n)); }
 // 슬롯 지우기 (그 슬롯은 처음 상태로)

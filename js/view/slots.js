@@ -6,6 +6,11 @@
 //  - 계산(요약)은 js/core/slots.js, 저장은 js/core/storage.js
 // =====================================================================
 
+// 글자를 HTML 에 안전하게 넣기 (이름에 < 같은 글자가 있어도 화면이 깨지지 않게)
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 const PLAY_KEY = 'vb_play_v1'; // 이 탭에서 게임 화면에 들어가 있는지 (sessionStorage: 탭을 닫으면 지워져요)
 const TYPE_NAME = { league: '🗓️ 리그', practice: '🏐 연습 경기', scenario: '🎬 시나리오' };
 

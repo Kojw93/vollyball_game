@@ -112,29 +112,16 @@ for (const [id, k, store] of [['tvFlip', 'tvFlip', 'vb_tvflip_v1'], ['flipCourt'
   el.checked = display[k];
   el.addEventListener('change', () => { display[k] = el.checked; save(store, display[k]); swapViewChanged(); renderCoach(); el.blur(); });
 }
-const tvZoomEl = document.getElementById('tvZoom');
-tvZoomEl.checked = display.tvZoom;
-tvZoomEl.addEventListener('change', () => { display.tvZoom = tvZoomEl.checked; save('vb_tvzoom_v1', display.tvZoom); tvZoomEl.blur(); });
-const arenaEl = document.getElementById('arenaOn');
-arenaEl.checked = display.arena;
-arenaEl.addEventListener('change', () => { display.arena = arenaEl.checked; save('vb_arena_v1', display.arena); arenaEl.blur(); });
-const realBodyEl = document.getElementById('realBodyOn'); // 시험: 실제 신체 비율 선수 (js/view/sprites.js)
+// 하나씩 켜고 끄는 것들: [체크박스 id, display 이름]
+for (const [id, key] of [['tvZoom', 'tvZoom'], ['arenaOn', 'arena'], ['crowdOn', 'crowd'], ['benchOn', 'bench'], ['lightOn', 'light'],
+  ['blurOn', 'blur'], ['bloomOn', 'bloom'], ['slowmoOn', 'slowmo'], ['streakOn', 'streak']]) {
+  const el = document.getElementById(id);
+  el.checked = display[key];
+  el.addEventListener('change', () => { display[key] = el.checked; save(`vb_${key.toLowerCase()}_v1`, display[key]); el.blur(); });
+}
+const realBodyEl = document.getElementById('realBodyOn'); // 시험: 실제 신체 비율 선수 (js/view/art.js)
 realBodyEl.checked = realBody;
 realBodyEl.addEventListener('change', () => { setRealBody(realBodyEl.checked); realBodyEl.blur(); });
-const crowdEl = document.getElementById('crowdOn');
-crowdEl.checked = display.crowd;
-crowdEl.addEventListener('change', () => { display.crowd = crowdEl.checked; save('vb_crowd_v1', display.crowd); crowdEl.blur(); });
-const benchEl = document.getElementById('benchOn');
-benchEl.checked = display.bench;
-benchEl.addEventListener('change', () => { display.bench = benchEl.checked; save('vb_bench_v1', display.bench); benchEl.blur(); });
-const lightEl = document.getElementById('lightOn');
-lightEl.checked = display.light;
-lightEl.addEventListener('change', () => { display.light = lightEl.checked; save('vb_light_v1', display.light); lightEl.blur(); });
-for (const key of ['blur', 'bloom', 'slowmo', 'streak']) { // 입체 도트 시점의 화면 효과와 연출
-  const el = document.getElementById(key + 'On');
-  el.checked = display[key];
-  el.addEventListener('change', () => { display[key] = el.checked; save('vb_' + key + '_v1', display[key]); el.blur(); });
-}
 const showRecvEl = document.getElementById('showRecv');
 showRecvEl.checked = display.showRecv;
 showRecvEl.addEventListener('change', () => {
