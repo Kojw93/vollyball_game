@@ -19,6 +19,9 @@ const TOUCH = {
 // 그림마다 공이 닿는 자리 [가로, 세로] (그림 왼쪽 위에서 몇 칸). recv = 모은 팔 위, set = 두 손 사이 위, hit = 손끝, block = 네트 쪽 손
 //  그림을 새로 만들면 여기도 재서 넣어요. 없는 그림은 HAND_ANY 를 써요
 const HANDS = {
+  real: { side_recv: [79, 34], side_set: [28, 5], side_spike: [68, 3], side_block: [35, 6],
+    front_recv: [64, 45], front_set: [26, 5], front_spike: [74, 4], front_block: [25, 5],
+    back_recv: [54, 52], back_set: [27, 4], back_spike: [73, 3], back_block: [32, 4] },
   avatar: { side_recv: [66, 53], side_set: [44, 5], side_hit: [90, 23], side_block: [61, 8],
     front_recv: [28, 78], front_set: [33, 10], front_hit: [84, 18], front_block: [52, 5],
     back_recv: [23, 66], back_set: [34, 14], back_spike: [48, 14], back_block: [57, 10] },
@@ -92,7 +95,7 @@ ballShow.serve = ({ team, i, serve, q, T }) => {
 // 이 랠리에서 공이 닿는 순간들. 공 구간(tl.balls)마다 시작할 때 얼마나 옮길지(add)와 블로커 손(via)
 let touchMemo = { tl: null };
 function rallyTouches(tl) {
-  const view = display.cam + flipped;
+  const view = display.cam + flipped + realBody;
   if (touchMemo.tl === tl && touchMemo.view === view && touchMemo.n === tl.balls.length) return touchMemo;
   const faces = [], add = [], via = [];
   const touch = (key, kind, t, look) => {
