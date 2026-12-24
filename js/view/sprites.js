@@ -7,7 +7,6 @@
 //          장면과 장면 사이는 뼈대를 조금씩 옮겨서 사이 그림을 만들어요(ANIM). 그래서 부드럽게 움직여요.
 //          새 동작을 넣을 때는 뼈대 위치와 장면 순서만 적으면 돼요.
 //  - 방향: 앞(얼굴이 보임) · 뒤(등번호가 보임) · 옆(오른쪽, 왼쪽은 좌우 뒤집기) 세 가지를 그려요.
-//  - 3D 시점(js/view/view3d.js)도 같은 뼈대와 동작을 써요.
 //  - 한 번 그린 그림은 기억해 두고(캐시) 다시 써요.
 //  - 나중에 진짜 도트 이미지(그림 파일)로 바꿀 때는 이 파일의 drawSpriteFrame 만 바꾸면 돼요.
 // =====================================================================
@@ -21,26 +20,6 @@ const SPR = {
   SHOE: '#f4f5f7', PAD: '#2a2e36', SOCK: '#f0f0f0', EYE: '#1b1b26', MOUTH: '#c9545e', BLUSH: '#f5a097',
   IRIS: ['#3b2a20', '#4a3426', '#2f4a7a', '#5b3a22', '#3d6a4a', '#6a3a26', '#4a5f8a'], // 눈동자 색 (머리 색 번호로 골라요)
 };
-
-// ---------- 3등신 비율 ----------
-//  동작 뼈대(SKEL)는 보통 사람 비율로 적어 두고, 그릴 때 3등신(큰 머리·짧은 팔다리)으로 바꿔요 (chibi).
-//  LEG 다리 길이 배율, TORSO 몸통 배율, HEAD 목→머리 가운데 배율, ARM 팔 길이 배율, HEAD_R 머리 반지름(키 비율), SHOULDER 어깨 반폭
-const CHIBI = { LEG: 0.66, TORSO: 0.84, HEAD: 1.85, ARM: 0.72, HEAD_R: 0.2, SHOULDER: 0.12 };
-function chibi(k) {
-  const sc = (v, m) => [v[0] * m, v[1] * m, v[2] * m];
-  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-  const P = sc(k.P, CHIBI.LEG);
-  const N = add(P, sc(sub(k.N, k.P), CHIBI.TORSO));
-  const H = add(N, sc(sub(k.H, k.N), CHIBI.HEAD));
-  const out = { P, N, H, KR: sc(k.KR, CHIBI.LEG), FR: sc(k.FR, CHIBI.LEG), KL: sc(k.KL, CHIBI.LEG), FL: sc(k.FL, CHIBI.LEG) };
-  for (const [sd, sg] of [['R', 1], ['L', -1]]) {
-    const S0 = add(k.N, [sg * 0.105, 0.035, 0]), S1 = add(N, [sg * CHIBI.SHOULDER, 0.03, 0]);
-    out['E' + sd] = add(S1, sc(sub(k['E' + sd], S0), CHIBI.ARM));
-    out['W' + sd] = add(S1, sc(sub(k['W' + sd], S0), CHIBI.ARM));
-  }
-  return out;
-}
 
 // ---------- 뼈대 (키를 1로 본 비율) ----------
 //  [s, y, f] : s = 선수 기준 오른쪽(+), y = 위쪽이 음수(발바닥 0, 머리 꼭대기 -1), f = 선수가 보는 앞쪽(+)
@@ -227,8 +206,6 @@ function frameSkelRaw(fr, mirror = false) {
   const k = skelLerp(SKEL[fr.a] || SKEL.stand, SKEL[fr.b] || SKEL.stand, fr.w);
   return mirror ? skelMirror(k) : k;
 }
-// 3D 시점용 (3등신 비율로 바꾼 뼈대)
-function frameSkel(fr, mirror = false) { return chibi(frameSkelRaw(fr, mirror)); }
 
 // ---------- 표정 · 통통 튀기 ----------
 //  표정: normal 기본 · focus 집중 · shout 기합 · happy 기쁨 · sad 아쉬움 · ouch 아야
@@ -269,13 +246,12 @@ const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001
   '111100111001111', '111100111101111', '111001001010010', '111101111101111', '111101111001111'];
 
 // ---------- 그림 한 장 그리기 (작은 픽셀 캔버스) ----------
-//  dir = 'front' | 'back' | 'side' (side = 오른쪽을 봄), k = 뼈대 (frameSkel, 3등신으로 바꾼 것), face = 표정
+//  dir = 'front' | 'back' | 'side' (side = 오른쪽을 봄), k = 뼈대 (frameSkelRaw), face = 표정
 //  모양: 3등신 (큰 머리, 짧은 팔다리), 큰 눈·눈썹·볼·입, 숱 많은 머리, 진한 외곽선 (12/19 사용자 예시 그림 느낌)
 // ---------- 도트 그림 (2D) ----------
 //  예시 그림처럼: 키 약 30칸, 머리가 키의 절반 넘게 크고, 테두리는 진한 검은색,
 //  얼굴은 앞머리 아래에 작게, 눈은 진한 눈꺼풀 + 큰 눈동자 + 반짝임.
 //  머리는 한 칸씩 직접 찍은 틀(HEAD_T)로 그리고, 몸·팔다리는 뼈대로 그려요.
-//  (3D 시점은 위의 CHIBI 비율을 그대로 써요)
 const DOT = {
   PX_PER_CM: 1 / 6,       // 키 1cm 당 칸 (186cm → 31칸, 머리는 키와 상관없이 같은 크기)
   MIN_PX: 27, MAX_PX: 34,

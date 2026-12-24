@@ -3,7 +3,7 @@
 //  - 감독: 사이드라인 옆에 서서 경기를 봐요. 코치 세 명은 벤치 의자에 앉아 있어요.
 //  - 후보 선수: 벤치 쪽 구석, 화면에 거의 안 보이는 곳에 서 있어요. 득점하면 환호하고, 교체 · 리베로 교대 때 뛰어나와서 들어가요. 나온 선수는 구석으로 돌아가요.
 //  - 자리는 모두 경기장 좌표예요 (js/view/arena.js arenaP: 코트를 뒤집어도 화면에서 그대로). 왼쪽(y 9~18) 팀 자리를 적고, 반대 팀은 뒤집어 써요.
-//  - 2D 시점은 js/view/draw.js 가, 입체 도트 시점은 js/view/hd2d.js 가 그려요. 3D 시점에는 없어요.
+//  - 2D 시점은 js/view/draw.js 가, 입체 도트 시점은 js/view/hd2d.js 가 그려요. 탑뷰에는 없어요.
 //  - 끄고 켜기: "코트에 보일 것"의 "감독 · 코치 · 후보 선수" (display.bench)
 // =====================================================================
 
@@ -11,7 +11,7 @@ const BENCH = {
   // 시점마다 서는 자리 (m). coach 감독, seats 코치들이 앉는 의자(chair = 벤치 x, first = 첫 의자 y, 의자 간격 0.7m), subs = 후보 구역 [x, 엔드라인에서 몇 m 뒤], far = 반대 팀(화면 위쪽)은 멀어서 화면이 더 넓게 보이니까 그만큼 더 바깥으로
   //  후보 구역은 벤치 쪽 구석이고, 화면 끝에 걸쳐 거의 안 보여요 (12/24 사용자)
   SIDE: { coach: [-2.3, 13], chair: -3.9, subs: [[-0.7, 5], [-2, 4.8], [-3.3, 4.8], [-1.4, 6.1], [-2.7, 6.1], [-0.8, 7.2], [-2.1, 7.2]], far: 0 },
-  // 비스듬히 · 탑뷰: 화면이 좁아서 조금 안쪽으로
+  // 비스듬히: 화면이 좁아서 조금 안쪽으로
   TALL: { coach: [-1.4, 13], chair: -2.7, subs: [[-2.3, 3.4], [-3.4, 3.1], [-3.4, 4.3], [-4.5, 3.4], [-4.5, 4.6], [-5.6, 3.4], [-5.6, 4.6]], far: -3.4 },
   FIRST: 13.2, GAP: 0.7, SEATS: [1, 3, 5], // 몇 번째 의자에 앉는지 (0부터)
   SEAT_H: 0.33,   // 의자 앉는 높이 (m). 3등신 다리 길이에 맞춰 낮아요
@@ -103,7 +103,6 @@ function benchStaff() {
     const team = left !== flipped ? 'our' : 'opp', y = (v) => (left ? v : 18 - v);
     const k = coachNo(game.teams[team]);
     list.push({ who: BENCH.COACHES[k], wear: BENCH.SUIT, how: 'stand', x: at.coach[0], y: y(at.coach[1]) });
-    if (display.cam === 'top') continue; // 탑뷰에는 벤치가 없어요
     const wear = { shirt: color[team], sleeve: shadeDot(color[team], 0.88), pants: '#2c2c32', trim: '#e6e8f0' };
     BENCH.SEATS.forEach((s, i) => list.push({ who: BENCH.STAFF[(k * 3 + i) % BENCH.STAFF.length], wear, how: 'seat', x: at.chair, y: y(BENCH.FIRST + s * BENCH.GAP) }));
   }
@@ -183,7 +182,7 @@ let walkList = []; // { team, slot, out 나간 선수, ri 들어온 선수, pace
 // 교체하기 바로 전에 불러요 (js/core/squad.js substitute, liberoIn, liberoOut)
 function startSubWalk(team, slot, out, ri, libero = false) {
   walkList = walkList.filter((w) => w.team !== team || w.slot !== slot);
-  if (!benchOn() || display.cam === '3d' || (game.autoPlay && game.autoPlay.fast)) return;
+  if (!benchOn() || display.cam === 'top' || (game.autoPlay && game.autoPlay.fast)) return;
   const at = team === 'our' ? ourPos(slot) : receiverPos(slot), seat = Math.max(0, subsOf(team).indexOf(ri));
   if (!at || !Number.isFinite(at.x)) return;
   const from = { x: at.x, y: at.y }, home = subSpot(team, seat), pace = libero ? BENCH.LIBERO : BENCH.WALK, t0 = now(), end = t0 + walkTime(from, home, pace);

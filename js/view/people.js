@@ -5,7 +5,7 @@
 //      판정과 오심, 감독 항의는 js/core/referee.js. 여기는 그 결과를 신호로 보여주기만 해요.
 //  - 관중: 관중석 의자에 앉아 있다가, 응원하는 팀이 득점하면 일어나서 환호해요. 화면 왼쪽은 우리 팀 팬, 오른쪽은 상대 팀 팬.
 //      얼마나 찼는지는 CROWD.FILL. 나중에 관중 수가 정해지면 여기만 바꾸면 돼요.
-//  - 2D 시점은 js/view/arena.js 가, 입체 도트 시점은 js/view/hd2d.js 가 이 그림을 가져다 써요. 3D 시점에는 없어요.
+//  - 2D 시점은 js/view/arena.js 가, 입체 도트 시점은 js/view/hd2d.js 가 이 그림을 가져다 써요. 탑뷰에는 없어요.
 // =====================================================================
 
 // ---------- 랠리가 끝난 순간 ----------
@@ -113,7 +113,6 @@ function refFrame(name, who = refPerson(), WEAR = REFEREE.WEAR) {
   return out;
 }
 
-const refX = () => (tiltOn() ? REFEREE.X : 10.6); // 탑뷰는 화면 오른쪽 끝에 잘리지 않게 조금 안쪽
 // 방금 부른 작전타임 · 선수 교체 신호 (알림 match.news 에 새로 생긴 것을 보고 알아요). 없으면 null
 const refBreak = { news: null, n: 0, list: [] };
 function refBreakSignal() {
@@ -200,7 +199,7 @@ function refPick() {
 function drawReferee() {
   const pick = refPick();
   if (!pick) return;
-  const R = REFEREE, base = arenaP(refX(), REFEREE.Y, 0), c = arenaP(refX(), REFEREE.Y, R.STAND);
+  const R = REFEREE, base = arenaP(REFEREE.X, REFEREE.Y, 0), c = arenaP(REFEREE.X, REFEREE.Y, R.STAND);
   const k = (R.HEIGHT * vzAt(base)) / R.TALL;
   ctx.save();
   ctx.imageSmoothingEnabled = k < 1;
