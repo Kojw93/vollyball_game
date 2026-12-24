@@ -4,7 +4,7 @@
 //    그래서 보이는 공만, 닿는 순간에 그림 속 손(팔)을 지나가게 길을 살짝 구부려요. 경기 계산과 결과는 그대로예요.
 //  - 블록에 맞은 공은 공격수 손 → 블로커 손 → 튕긴 길로 보여줘요 (공 구간의 via, js/core/rally.js).
 //  - 닿는 순간 앞뒤로는 선수가 보는 방향도 고정해요. 공이 몸 가까이 오면 보는 방향이 휙휙 바뀌어서 손 위치가 달라지거든요.
-//  - js/core/scene.js 의 rallyBallPos · flightBallPos 가 여기 값을 써요. 3D 시점은 선수 모양이 달라서 안 써요.
+//  - js/core/scene.js 의 rallyBallPos · flightBallPos 가 여기 값을 써요. 탑뷰는 선수가 원이라 안 써요.
 // =====================================================================
 
 const TOUCH = {
@@ -19,6 +19,9 @@ const TOUCH = {
 // 그림마다 공이 닿는 자리 [가로, 세로] (그림 왼쪽 위에서 몇 칸). recv = 모은 팔 위, set = 두 손 사이 위, hit = 손끝, block = 네트 쪽 손
 //  그림을 새로 만들면 여기도 재서 넣어요. 없는 그림은 HAND_ANY 를 써요
 const HANDS = {
+  real: { side_recv: [79, 34], side_set: [28, 5], side_spike: [68, 3], side_block: [35, 6],
+    front_recv: [64, 45], front_set: [26, 5], front_spike: [74, 4], front_block: [25, 5],
+    back_recv: [54, 52], back_set: [27, 4], back_spike: [73, 3], back_block: [32, 4] },
   avatar: { side_recv: [66, 53], side_set: [44, 5], side_hit: [90, 23], side_block: [61, 8],
     front_recv: [28, 78], front_set: [33, 10], front_hit: [84, 18], front_block: [52, 5],
     back_recv: [23, 66], back_set: [34, 14], back_spike: [48, 14], back_block: [57, 10] },
@@ -94,7 +97,7 @@ ballShow.serve = ({ team, i, serve, q, T }) => {
 // 이 랠리에서 공이 닿는 순간들. 공 구간(tl.balls)마다 시작할 때 얼마나 옮길지(add)와 블로커 손(via)
 let touchMemo = { tl: null };
 function rallyTouches(tl) {
-  const view = display.cam + flipped;
+  const view = display.cam + flipped + realBody;
   if (touchMemo.tl === tl && touchMemo.view === view && touchMemo.n === tl.balls.length) return touchMemo;
   const faces = [], add = [], via = [];
   const touch = (key, kind, t, look) => {
@@ -156,7 +159,7 @@ function overNet(b, gap, u) {
   const v = Math.max(0, Math.min(1, u < gap.u ? u / gap.u : (1 - u) / (1 - gap.u)));
   return { ...b, h: b.h + gap.up * Math.sin((v * Math.PI) / 2) };
 }
-const touchOn = () => display.cam !== '3d';
+const touchOn = () => display.cam !== 'top';
 
 // 랠리 중 t 초에 보이는 공
 ballShow.rally = (t) => {

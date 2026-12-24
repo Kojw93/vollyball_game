@@ -110,7 +110,7 @@ const setterIndex = () => game.opp.findIndex((r) => r.setter);
 //  def  = 수비 자리: 뒷줄은 받을 때 자리 그대로, 앞줄 3명은 네트 앞 블록 자리 (js/core/rally.js)
 //  서브 리시브 자리는 감독이 고른 시스템(5-1·6-2·4-2)의 로테이션별 대형 표를 써요 (js/core/formation.js).
 //  경기장에 세터가 없어서 표를 못 쓰면 예전처럼 자동 위치 잡기로 서요.
-//  runner = 서브가 맞는 순간 토스 자리로 뛰어가는 세터 (없으면 null)
+//  runner = 상대 서버가 서브 동작을 시작하면 토스 자리로 뛰어가는 세터 (없으면 null)
 function teamSpots(team, players, rot) {
   const ord = lineupOrder(rot);
   const ap = RULES.autoPosition(ord.map((i) => players[i])).map((q) => flip(team, q));
@@ -121,23 +121,25 @@ function teamSpots(team, players, rot) {
   const netY = team === 'opp' ? RULES.NET_Y - RALLY_RULES.NET_GAP : RULES.NET_Y + RALLY_RULES.NET_GAP;
   frontRow(rot).slice().sort((i, j) => recv[i].x - recv[j].x)
     .forEach((i, k) => { def[i] = { x: RALLY_RULES.BLOCK_X[k], y: netY }; });
-  // stand = 서브 전 로테이션 자리 (오버랩 규칙), def = 서브 직후 스위치한 베이스 자리 (js/core/formation.js)
-  const stand = def.slice();
+  // def = 서브 넣는 팀이 서는 자리이자 수비 베이스 자리 (전문 자리, js/core/formation.js)
   const base = defBase(fm.roles, frontRow(rot));
   const defOut = base ? base.map((q) => flip(team, q)) : def;
-  return { recv, def: defOut, stand, runner: fm.runner, rotNo: fm.rotNo, roles: fm.roles };
+  // stand = 서브 넣기 전 자리: 서브 팀은 좌우 순서가 자유라서 처음부터 전문 자리에 서요 (formation.js "서브 때 자리 규칙")
+  return { recv, def: defOut, stand: defOut, runner: fm.runner, rotNo: fm.rotNo, roles: fm.roles };
 }
 function placeOpp() {
   const o = teamSpots('opp', game.opp, match.rot.opp);
   o.recv.forEach((q, i) => { game.opp[i].x = q.x; game.opp[i].y = q.y; });
-  game.oppDef = o.def;      // 서브 직후 스위치한 베이스 자리 (수비·공격 뒤 돌아가는 자리)
-  game.oppStand = o.stand;  // 서브 전 로테이션 자리
+  game.oppDef = o.def;      // 베이스 자리 (수비·공격 뒤 돌아가는 자리)
+  game.oppStand = o.stand;  // 서브 넣기 전에 서는 자리
   const u = teamSpots('our', game.our, match.rot.our);
-  game.ourDef = u.def;   // 우리가 서브한 뒤·수비할 때 자리 (스위치한 베이스 자리)
-  game.ourStand = u.stand; // 우리가 서브하기 전 로테이션 자리
+  game.ourDef = u.def;   // 우리가 서브한 뒤·수비할 때 자리 (베이스 자리)
+  game.ourStand = u.stand; // 우리가 서브 넣기 전에 서는 자리
   game.ourRecv = u.recv; // 상대 서브를 받을 때 자리
   // 토스하는 세터 (서브 리시브 때 토스 자리로 뛰어가는 선수) · 로테이션 번호 · 역할
-  game.form = { our: { runner: u.runner, rotNo: u.rotNo, roles: u.roles }, opp: { runner: o.runner, rotNo: o.rotNo, roles: o.roles } };
+  //  early = 상대 서버가 서브 동작을 시작하면 미리 뛰는 선수들과 가는 곳 (js/core/attacks.js earlyRuns)
+  const form = (s, t) => ({ runner: s.runner, rotNo: s.rotNo, roles: s.roles, early: earlyRuns(game[t], s.roles, frontRow(match.rot[t]), s.runner) });
+  game.form = { our: form(u, 'our'), opp: form(o, 'opp') };
   overlapCache = null;
 }
 const match = loadMatch(); // 점수·서브권·로테이션 (js/core/match.js)
@@ -147,7 +149,20 @@ placeOpp();
 function savePlayers() { save('vb_our_v2', game.roster.our); save('vb_opp_v2', game.roster.opp); }
 
 const server = () => game.our[game.serverIdx];
-// 우리 서브 뒤 스위치: 서브가 맞고 t초 뒤 선수 i 의 위치 (서브 전 자리 → 베이스 자리로 뛰어감. 서버는 서브 자리에서 걸어 들어옴)
+// 서버가 서브 동작을 시작한 뒤 몇 초인지 (아직이면 0). 동작 그림도 같은 순간에 시작해요 (js/core/scene.js servingNow)
+function serveMotionT() {
+  const going = game.phase === 'toss' || (game.phase === 'oppServe' && !game.oppWait);
+  return going ? Math.max(0, now() - game.phaseStart) : 0;
+}
+// 서브 받는 팀의 선수 i 가, 서브 동작이 시작되고 t초 뒤 있는 곳 (미리 뛰는 선수만 움직여요. 나머지는 리시브 자리)
+function earlyPos(team, i, t) {
+  const from = team === 'our' ? game.ourRecv[i] : game.opp[i], run = (game.form[team].early || [])[i];
+  if (!run) return { x: from.x, y: from.y };
+  const to = flip(team, run.to), d = dist(from, to);
+  const k = d < 1e-6 ? 1 : Math.min(1, (t * run.speed) / d);
+  return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
+}
+// 우리 서브 뒤: 서브가 맞고 t초 뒤 선수 i 의 위치 (서브 전 자리 → 베이스 자리. 서버는 서브 자리에서 걸어 들어옴)
 function ourSwitchPos(i, t) {
   const sv = i === game.serverIdx;
   const from = sv ? SERVER_SPOT : game.ourStand[i], to = game.ourDef[i];
@@ -345,20 +360,21 @@ function hit() {
 
   // CPU 리시브: 아웃 공도 리시버가 인으로 잘못 보면 받아 버릴 수 있어서 네트만 빼고 계산해요
   let rec = null;
-  const runner = game.form.opp.runner;
+  const { runner, early } = game.form.opp, motion = serveMotionT(); // motion = 서브 동작 시작부터 때리기까지 걸린 시간
   if (outcome !== 'net') {
-    const plan = RULES.planReceive(game.opp, landing, game.pres, {
+    // 미리 뛰던 선수는 지금 있는 곳에서 시작해요. 서브 전 예측은 원래 자리에서 한 거라 안 써요
+    const plan = RULES.planReceive(game.opp.map((r, i) => ({ ...r, ...earlyPos('opp', i, motion) })), landing, game.pres.map((q, i) => (early[i] ? null : q)), {
       flight, power: netCord ? prof.speed * 0.3 : prof.speed, timing, move: prof.move, spin: prof.spin,
       floaty: FLOATY.includes(prof.id), penalty, receiverPenalty,
       ballAt: netCord ? null : (q) => ballPath(base, q),
       firstGuess: netCord ? netCord.first : null,
       descent: descentOf(prof.id, prof.mode),
-      skip: runner != null ? [runner] : [], // 토스할 세터는 리시브하지 않아요
+      skip: earlySkip(early, runner, landing), // 토스할 세터와 미리 뛰는 공격수는 리시브하지 않아요
     });
-    // 토스할 세터: 서브가 맞자마자 토스 자리로 뛰어가요 (js/core/formation.js)
-    if (runner != null) {
-      plan.tracks[runner] = runTrack(game.opp[runner], RALLY_RULES.SETTER_SPOT, FORMATION_RULES.runSpeed(game.opp[runner]), flight, plan.dt);
-    }
+    // 미리 뛰는 선수들: 서브 동작이 시작될 때부터 뛰고 있었으니, 지금 있는 곳에서 이어서 뛰어요 (짧은 서브를 받으러 간 선수는 빼고)
+    early.forEach((run, i) => {
+      if (run && !plan.tracks[i]) plan.tracks[i] = runTrack(earlyPos('opp', i, motion), run.to, run.speed, flight, plan.dt);
+    });
     if (plan.touched && plan.contact) { // 머리 위에서 받으면 공이 땅에 닿기 전에 멈춰요
       base.flightEnd = plan.contact.p;
       base.hitPoint = plan.contact.point;
@@ -380,7 +396,7 @@ function hit() {
   const call = rec && !rec.touched ? refLineCall(RULES.outBy(landing)) : null;
   if (call) outcome = call.call === 'out' ? 'out' : null;
 
-  game.shot = { ...base, outcome, rec, effects, call, hitAt: now() };
+  game.shot = { ...base, outcome, rec, effects, call, motion, hitAt: now() };
   game.phase = 'flight';
   game.phaseStart = now();
   ui.button('...', true);
@@ -448,7 +464,7 @@ function startRally(shot, g, cp) {
     const kk = Math.max(0, (d - plan.ranges.body * 0.6) / d);
     tl.tracks['opp:' + plan.idx].push({ t: 0.25, x: end.x + (cp.x - end.x) * kk, y: end.y + (cp.y - end.y) * kk });
   }
-  // 서브가 맞은 뒤 흐른 시간만큼 베이스 자리로 스위치하고 있던 곳에서 시작해서 마저 가요
+  // 서브가 맞은 뒤 흐른 시간만큼 베이스 자리로 가고 있던 곳에서 시작해서 마저 가요
   const since = shot.hitAt != null ? Math.max(0, now() - shot.hitAt) : 0;
   game.our.forEach((r, i) => {
     const p = ourSwitchPos(i, since);
@@ -618,7 +634,7 @@ function goNext() {
 }
 function newSet() {
   const newGame = !!match.matchOver;
-  const from = newGame ? null : swapFrom(); // 세트 사이: 코트 체인지
+  const from = newGame ? null : swapFrom(), side = courtSwapped();
   // 세트 사이에는 모두 조금 회복, 새 경기는 다 회복한 채로
   for (const t of ['our', 'opp']) restAll(t, newGame ? 1e9 : SQUAD_RULES.SET_BREAK);
   if (newGame) { closeBox(match); clearBox(); } // 끝난 경기 기록은 "지난 경기"로
@@ -626,7 +642,7 @@ function newSet() {
   if (newGame) { match.leagueDone = false; match.scenarioDone = false; }
   saveMatch();
   savePlayers();
-  if (from) startSwap(from);
+  if (from && courtSwapped() !== side) startSwap(from); // 2세트가 끝났거나, 5세트 동전 던지기에서 반대쪽 코트가 나왔으면
   else nextServe();
 }
 
@@ -670,7 +686,7 @@ function startSwap(from) {
   ui.score();
   ui.button('건너뛰기 ▶', false);
   ui.hint(match.midSwap ? `🔄 ${MATCH_RULES.SWAP_POINT}점 코트 체인지! 두 팀이 코트를 바꿔요`
-    : `🔄 코트 체인지! ${match.setNo}세트는 반대쪽 코트에서 해요`);
+    : `🔄 코트 체인지! ${match.setNo >= MATCH_RULES.MAX_SETS ? '동전 던지기 결과, ' : ''}${match.setNo}세트는 반대쪽 코트에서 해요`);
   ui.coach();
   ui.servePick();
 }
@@ -1022,7 +1038,7 @@ function resetSet() {
   if (m.over) { m.sets[m.over]--; m.history.pop(); }
   const fresh = newMatch(null); // 1세트·5세트는 동전 던지기를 다시 해요
   if (m.setNo > 1 && m.setNo < MATCH_RULES.MAX_SETS) { fresh.serving = fresh.first = m.first; fresh.coin = false; }
-  Object.assign(match, fresh, { setNo: m.setNo, sets: { ...m.sets }, history: m.history.slice() });
+  Object.assign(match, fresh, { setNo: m.setNo, swapped: m.swapped, sets: { ...m.sets }, history: m.history.slice() });
   restoreSetBox(); // 선수별 기록도 이 세트 시작 때로
   saveMatch();
   nextServe();

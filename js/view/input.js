@@ -118,6 +118,9 @@ tvZoomEl.addEventListener('change', () => { display.tvZoom = tvZoomEl.checked; s
 const arenaEl = document.getElementById('arenaOn');
 arenaEl.checked = display.arena;
 arenaEl.addEventListener('change', () => { display.arena = arenaEl.checked; save('vb_arena_v1', display.arena); arenaEl.blur(); });
+const realBodyEl = document.getElementById('realBodyOn'); // 시험: 실제 신체 비율 선수 (js/view/sprites.js)
+realBodyEl.checked = realBody;
+realBodyEl.addEventListener('change', () => { setRealBody(realBodyEl.checked); realBodyEl.blur(); });
 const crowdEl = document.getElementById('crowdOn');
 crowdEl.checked = display.crowd;
 crowdEl.addEventListener('change', () => { display.crowd = crowdEl.checked; save('vb_crowd_v1', display.crowd); crowdEl.blur(); });

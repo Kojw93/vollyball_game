@@ -8,7 +8,7 @@
 //  - 세트: 25점을 먼저 내고 2점 차 이상이면 끝 (24:24 부터는 2점 차가 날 때까지).
 //    5세트(마지막 세트)만 15점 (14:14 부터는 2점 차가 날 때까지).
 //  - 첫 서브: 1세트와 5세트는 동전 던지기, 2~4세트는 지난 세트에 먼저 리시브한 팀이 먼저 서브.
-//  - 코트 체인지: 세트가 끝날 때마다, 그리고 5세트는 한 팀이 먼저 8점을 내면 두 팀이 코트를 바꿔요.
+//  - 코트 체인지 (2026-27 V리그 규칙): 2세트가 끝나면 바꾸고, 5세트는 동전 던지기로 코트를 정한 뒤 한 팀이 먼저 8점을 내면 바꿔요.
 //    계산 좌표는 늘 우리 팀이 아래(y 9~18)이고, 바뀐 건 courtSwapped() 로만 알려줘요 (화면이 돌려서 그려요).
 //  - 로테이션 자리 (팀이 네트를 보는 기준, 번호는 배구 공식 자리 번호)
 //        네트
@@ -28,6 +28,7 @@ const MATCH_RULES = {
   MAX_SETS: 5,        // 경기는 최대 5세트
   WIN_BY: 2,          // 이만큼 앞서야 세트가 끝나요
   OPP_ANNOUNCE: 1.6,  // 상대 서브 전에 누가 무슨 서브를 하는지 보여주는 시간(초)
+  SWAP_AFTER: 2,      // 이 세트가 끝나면 코트를 바꿔요
   SWAP_POINT: 8,      // 마지막 세트는 한 팀이 먼저 이 점수를 내면 코트를 바꿔요
   SWAP_TIME: 6,       // 코트 체인지 때 선수들이 반대쪽으로 걸어가는 시간(초)
   SWAP_OUT: 2.4,      // 네트 기둥을 돌아갈 때 사이드라인에서 떨어지는 거리(m)
@@ -59,6 +60,7 @@ function newMatch(prev) {
     serving: first, first, coin,
     rot: { our: START_ROT.slice(), opp: START_ROT.slice() },
     cards: cont && prev.cards ? prev.cards : newCards(), // 항의하다 받은 옐로카드 · 레드카드 (우리 팀, 경기 내내 이어져요. js/core/referee.js)
+    swapped: !!cont && courtOfSet(setNo), // 두 팀이 처음과 반대쪽 코트에서 이번 세트를 시작했는지
     midSwap: false,      // 마지막 세트 8점 코트 체인지를 했는지
     over: null,          // 세트가 끝나면 이긴 팀
     matchOver: null,     // 경기가 끝나면 이긴 팀
@@ -93,6 +95,7 @@ function loadMatch() {
   if (m.sysWindow == null) m.sysWindow = -1;
   if (!m.defSys || !DEF_SYSTEMS[m.defSys.our]) m.defSys = { our: 'perimeter', opp: 'perimeter' }; // 수비 대형이 생기기 전에 저장된 경기
   if (!m.atkOrder || (m.atkOrder.our && !PLAYS[m.atkOrder.our])) m.atkOrder = { our: null }; // 공격 지시가 생기기 전에 저장된 경기
+  if (m.swapped == null) m.swapped = courtOfSet(m.setNo); // 코트를 세트마다 바꾸던 때 저장된 경기
   if (m.lineupDone == null) m.lineupDone = true; // 선발 고르기가 생기기 전에 저장된 경기는 그대로 이어서
   return m;
 }
@@ -126,8 +129,12 @@ function applyPoint(winner) {
 const setTarget = (m = match) => (m.setNo >= MATCH_RULES.MAX_SETS ? MATCH_RULES.LAST_SET_POINTS : MATCH_RULES.SET_POINTS);
 
 // ---------- 코트 체인지 ----------
-// 지금 두 팀이 처음과 반대쪽 코트에 있는지: 2·4세트, 5세트는 8점에 바꾼 다음부터
-const courtSwapped = (m = match) => ((m.setNo - 1) % 2 === 1) !== !!m.midSwap;
+// 이번 세트를 처음과 반대쪽 코트에서 시작하는지: 1·2세트는 처음 코트, 3·4세트는 반대쪽, 5세트는 동전 던지기
+function courtOfSet(setNo) {
+  return setNo >= MATCH_RULES.MAX_SETS ? Math.random() < 0.5 : setNo > MATCH_RULES.SWAP_AFTER;
+}
+// 지금 두 팀이 처음과 반대쪽 코트에 있는지 (5세트 8점에 바꾼 것까지)
+const courtSwapped = (m = match) => !!m.swapped !== !!m.midSwap;
 // 마지막 세트에서 이제 코트를 바꿀 차례인지
 const midSwapDue = (m = match) => m.setNo >= MATCH_RULES.MAX_SETS && !m.midSwap && !m.over
   && Math.max(m.score.our, m.score.opp) >= MATCH_RULES.SWAP_POINT;
@@ -207,8 +214,10 @@ function buildOppServe(o) {
   const path = (q) => flip('our', ballPath(base, q)); // 화면 좌표
 
   const tl = makeTimeline();
-  game.our.forEach((_, i) => { tl.tracks['our:' + i] = [{ t: 0, ...game.ourRecv[i] }]; });
-  // 상대 팀: 서브가 맞자마자 서브 전 자리 → 베이스 자리로 스위치 (서버는 서브 자리에서 걸어 들어옴)
+  // 우리 팀: 세터와 앞줄 미들·아포짓은 상대 서버가 서브 동작을 시작할 때부터 뛰고 있었어요 (js/core/formation.js "서브 때 자리 규칙")
+  const motion = serveMotionT();
+  game.our.forEach((_, i) => { tl.tracks['our:' + i] = [{ t: 0, ...earlyPos('our', i, motion) }]; });
+  // 상대 팀: 서브 전 자리 → 베이스 자리 (서버는 서브 자리에서 걸어 들어옴)
   game.opp.forEach((r, i) => {
     tl.tracks['opp:' + i] = [{ t: 0, ...(i === si ? OPP_SERVE_SPOT : game.oppStand[i]) }];
     tlMove(tl, 'opp:' + i, i === si ? 0.3 : 0, game.oppDef[i], i === si ? RULES.moveSpeed(r) : DEF_RULES.speed(r));
@@ -236,10 +245,11 @@ function buildOppServe(o) {
       our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, order: match.atkOrder && match.atkOrder.our, defSys: match.defSys.our },
     };
     // 우리 리시버들의 서브 전 예측 범위 (우리 팀 기준 좌표)
-    const pres = game.our.map((r, i) => RULES.preServePrediction({ ...r, ...flip('our', game.ourRecv[i]) }, target, radius));
+    const early = game.form.our.early;
+    const pres = game.our.map((r, i) => early[i] ? null : RULES.preServePrediction({ ...r, ...flip('our', game.ourRecv[i]) }, target, radius));
     rallyBuilder(teams, tl).incoming('our', {
       t0: 0, from: path(0), land: flip('our', landing), dur: flight, arc: 0, path,
-      power: prof.speed, kind: 'serve', pres, descent: descentOf(prof.id, prof.mode),
+      power: prof.speed, kind: 'serve', early, pres, descent: descentOf(prof.id, prof.mode),
       recv: { timing: auto.timing, move: prof.move, spin: prof.spin, floaty: FLOATY.includes(prof.id), penalty },
     });
     // 서브 에이스면 득점 멘트를 서버 이름으로 (우리 서브 에이스와 같게)

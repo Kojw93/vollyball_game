@@ -5,7 +5,7 @@
 //  - 바닥에는 광고를 넣지 않아요 (12/22 사용자: 정신없음). 광고판은 지금 경기하는 두 팀 색이고, 글자는 BOARD_TEXT 하나만, 한 판씩 건너뛰며 써요 (12/22 사용자).
 //  - 주심과 관중 그림은 js/view/people.js. 감독 · 카메라맨은 아직 없어요 (그림을 만들면 arenaProps 에 넣으면 돼요).
 //  - 경기장은 카메라에 붙어 있어요: 코트를 바꿔도(코트 체인지) 먼 쪽에 늘 관중석이 보여요.
-//  - 3D 시점은 js/view/view3d.js 가 따로 그려요 (이 파일은 안 써요)
+//  - 탑뷰는 단색 코트라 이 파일을 안 써요 (js/view/draw.js arenaOn)
 // =====================================================================
 
 // 광고판 여섯 판 (왼쪽부터 차례로 되풀이): 왼쪽 세 판 = 화면 왼쪽 팀 색, 오른쪽 세 판 = 오른쪽 팀 색
@@ -20,11 +20,10 @@ function teamBoards() {
   });
 }
 // 시점마다 문구가 뒤쪽 벽 가운데에 오게 광고판을 옆으로 미는 길이 (m). 중계 시점은 네트가 판 사이에 와서 그대로
-const BOARD_SHIFT = { top: 20.25, tilt: 15.65, tv: 0 };
+const BOARD_SHIFT = { tilt: 15.65, tv: 0 };
 
 // 경기장 모양 (미터). 카메라마다 광고판이 서는 자리가 조금 달라요 (좁은 화면에서도 보이게 당겨 놓았어요)
 const ARENA_RING = {
-  top: { x0: -Infinity, x1: Infinity, y0: -2.3, y1: Infinity },
   tilt: { x0: -4.6, x1: 13.6, y0: -3.6, y1: Infinity },
   tv: { x0: -Infinity, x1: 13.4, y0: -7.5, y1: 25.5 },
 };
@@ -200,14 +199,18 @@ function backWallTex() {
   }), WALL_PPM);
 }
 
+// 바닥 색 [어두움, 보통, 밝음, 빛]. 단색 코트(탑뷰, 경기장을 껐을 때)도 여기 '보통' 색을 써요 (js/view/draw.js drawPlainCourt)
+const FLOOR_COLOR = {
+  front: ['#c8642f', '#cf6b34', '#d5733b', '#dc7d45'],
+  back: ['#dc8f5c', '#e29764', '#e79f6d', '#ecaa7a'],
+  free: ['#2b7099', '#2f769f', '#357da6', '#3f89b1'],
+};
 // 바닥: 앞 구역(어택 라인 안)은 진하게, 뒤 구역은 연하게, 바깥은 파랗게. 은은한 조명 빛과 매트 이음선
 function floorTex() {
   const { x: X0, y: Y0, w, h, ppm } = FLOOR_BOX;
   const W = w * ppm, H = h * ppm, out = new Int32Array(W * H);
   const zone = (names) => names.map(packHex); // [어두움, 보통, 밝음, 빛]
-  const FRONT = zone(['#c8642f', '#cf6b34', '#d5733b', '#dc7d45']);
-  const BACK = zone(['#dc8f5c', '#e29764', '#e79f6d', '#ecaa7a']);
-  const FREE = zone(['#2b7099', '#2f769f', '#357da6', '#3f89b1']);
+  const FRONT = zone(FLOOR_COLOR.front), BACK = zone(FLOOR_COLOR.back), FREE = zone(FLOOR_COLOR.free);
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const x = X0 + (i + 0.5) / ppm, y = Y0 + (j + 0.5) / ppm;
@@ -296,10 +299,8 @@ function propArt() {
 // 소품이 서 있는 자리 (m, 우리 팀이 y 9~18 인 좌표. 코트를 뒤집어도 화면에서는 그대로)
 function arenaProps() {
   const list = [];
-  const side = tiltOn() && CAMS[display.cam].side;
-  const top = !tiltOn();
-  list.push({ art: 'refStand', x: refX(), y: REFEREE.Y }); // 주심은 그 위에 (js/view/people.js)
-  if (top) return list;
+  const side = CAMS[display.cam].side;
+  list.push({ art: 'refStand', x: REFEREE.X, y: REFEREE.Y }); // 주심은 그 위에 (js/view/people.js)
   for (const y of side ? [-6, 24] : [-2.9]) list.push({ art: 'camera', x: 12.4, y, flip: y > 9 });
   // 가까운 쪽: 양 팀 벤치와 기록석
   const x = benchSpot().chair; // 앉은 사람은 js/view/bench.js
@@ -317,7 +318,7 @@ let arenaKey = '', arenaBuf = null, boardKey = '', crowdNow = null;
 // 경기장 좌표 → 화면 (코트를 뒤집어 봐도 경기장은 그대로라서, 뒤집기를 한 번 더 해서 없애요)
 //  중계 시점: 경기장 x 는 카메라 쪽이 0 이에요 (벤치·기록석이 가까운 쪽, 심판대가 먼 쪽). 코트는 x=9 쪽이 카메라에 가까우니 x 를 바꿔서 넣어요
 function arenaP(x, y, h) {
-  if (tiltOn() && CAMS[display.cam].side) x = 9 - x;
+  if (CAMS[display.cam].side) x = 9 - x;
   return flipped ? P(9 - x, 18 - y, h) : P(x, y, h);
 }
 
@@ -357,10 +358,6 @@ function drawArena(W, H) {
 // 화면 세로줄 하나가 바닥에서 지나가는 길: x = ax + dx·r, y = ay + dy·r (r = 카메라에서 앞으로 간 거리)
 //  높이는 화면에서 늘 곧장 위로 그려지니까(draw.js P), 세로줄마다 벽을 만나는 곳을 찾아 그 위로 쌓으면 돼요
 function arenaRay(X, C, out) {
-  if (!tiltOn()) { // 탑뷰: r = 위쪽으로 간 거리
-    out.ax = X / scale + VIEW.x0; out.dx = 0; out.ay = VIEW.y1; out.dy = -1;
-    return;
-  }
   const phi = camPitch(C), c = Math.cos(phi), s = Math.sin(phi);
   const u = (X - tilt.ox) / tilt.F, a = u * c, b = u * C.HEIGHT * s; // 옆으로 간 거리 = a·r + b
   if (C.side) { // 경기장 좌표 (카메라 쪽이 x 0, arenaP 참고)
@@ -406,17 +403,16 @@ function paintCrowdColumn(px, bw, i, y0, y1, clip, tx, tw, th, data) {
 }
 
 function paintArena(px, bw, bh, C) {
-  const u = ART_PX, ortho = !tiltOn(), VZ = C.VZ;
-  const phi = ortho ? 0 : camPitch(C), c = Math.cos(phi), s = Math.sin(phi);
+  const u = ART_PX, VZ = C.VZ;
+  const phi = camPitch(C), c = Math.cos(phi), s = Math.sin(phi);
   const ring = ARENA_RING[display.cam], boardShift = 990 + BOARD_SHIFT[display.cam];
   const { rows, floor } = arenaArt;
   // r(앞으로 간 거리) → 화면 높이 Y 와 1m 크기 k (둘 다 도트 칸 단위)
-  const yOf = (r) => (ortho ? ((VIEW.y1 - r - VIEW.y0) * scale) / u : (tilt.oy - ((r * s - C.HEIGHT * c) / (r * c + C.HEIGHT * s)) * tilt.F) / u);
-  const kOf = (r) => (ortho ? scale / u : tilt.F / (r * c + C.HEIGHT * s) / u);
+  const yOf = (r) => (tilt.oy - ((r * s - C.HEIGHT * c) / (r * c + C.HEIGHT * s)) * tilt.F) / u;
+  const kOf = (r) => tilt.F / (r * c + C.HEIGHT * s) / u;
   // 화면 가로줄 → r
   const rOf = (j) => {
     const Y = (j + 0.5) * u;
-    if (ortho) return VIEW.y1 - (Y / scale + VIEW.y0);
     const v = (Y - tilt.oy) / tilt.F, q = s + v * c;
     return q <= 1e-4 ? Infinity : (C.HEIGHT * (c - v * s)) / q;
   };
@@ -444,7 +440,7 @@ function paintArena(px, bw, bh, C) {
   const half = C.side ? (ring.y1 - ring.y0) / 2 : 0; // 먼 쪽 벽의 가운데
   // 줄마다 [상대 팀 팬, 우리 팀 팬] 그림
   const fans = rows.map((w) => crowdNow && w.tier != null && ['opp', 'our'].map((t) => crowdTex(crowdNow.color[t], w.tier, w.kind, crowdNow.pose[t])));
-  const ray = {}, rMin = ortho ? 0 : 0.5 - (C.HEIGHT * s) / c; // 카메라 바로 앞(이보다 뒤는 화면에 안 보여요)
+  const ray = {}, rMin = 0.5 - (C.HEIGHT * s) / c; // 카메라 바로 앞(이보다 뒤는 화면에 안 보여요)
   for (let i = 0; i < bw; i++) {
     arenaRay((i + 0.5) * u, C, ray);
     let topY = bh; // 여기까지(아래에서 위로) 칠했어요
@@ -466,14 +462,14 @@ function paintArena(px, bw, bh, C) {
       const wx = ray.ax + ray.dx * r, wy = ray.ay + ray.dy * r;
       const left = ray.dx < 0 || (C.side && ray.dy > 0); // 화면 왼쪽 벽인지
       const pos = C.side ? (along ? ring.y1 - wy : left ? wx - ring.x1 : ring.x1 - wx)
-        : along ? (left ? ring.y0 - wy : wy - ring.y0) : wx - (ortho ? 0 : ring.x0);
+        : along ? (left ? ring.y0 - wy : wy - ring.y0) : wx - ring.x0;
       const shift = w.board ? boardShift : 990;
       const tx = Math.floor((pos + shift) * T.ppm) % T.w;
       last = n;
       if (w.tier != null) {
         const seat = (Math.floor(pos * 2) + 0.5) / 2; // 앉은 자리 가운데 (한 사람이 반으로 나뉘지 않게)
         cBase[n] = base; cUp[n] = kv; cK[n] = k; cPos[n] = pos + shift; cClip[n] = topY;
-        cLeft[n] = (C.side ? (along ? seat < half : left) : ortho ? seat < 4.5 : along ? left : seat < 4.5 - ring.x0) ? 1 : 0;
+        cLeft[n] = (C.side ? (along ? seat < half : left) : along ? left : seat < 4.5 - ring.x0) ? 1 : 0;
       }
       const from = Math.min(topY, bh) - 1;
       // 벽 앞 바닥 (광고판 뒤 통로)

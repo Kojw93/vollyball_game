@@ -763,7 +763,7 @@ const hd2d = (() => {
   const warmed = new Set(), BENCH_KEYS = ['side_stand', 'side_cheer', 'side_fists', 'side_sad']; // 후보 선수가 쓰는 동작
   let warmKey = '', warmList = [];
   function warmUp(people) {
-    const who = (e) => [e.team, e.p.name, e.p.num, e.kit.fill, e.kit.text, e.bench ? 'bench' : ''].join();
+    const who = (e) => [e.team, e.p.name, e.p.num, e.kit.fill, e.kit.text, e.bench ? 'bench' : '', realBody].join();
     const key = people.map(who).join('|');
     if (key !== warmKey) { // 선수가 바뀌면(교체 · 새 경기) 새로 온 선수 것만
       warmKey = key;

@@ -3,7 +3,7 @@
 //  - 감독: 사이드라인 옆에 서서 경기를 봐요. 코치 세 명은 벤치 의자에 앉아 있어요.
 //  - 후보 선수: 벤치 쪽 구석, 화면에 거의 안 보이는 곳에 서 있어요. 득점하면 환호하고, 교체 · 리베로 교대 때 뛰어나와서 들어가요. 나온 선수는 구석으로 돌아가요.
 //  - 자리는 모두 경기장 좌표예요 (js/view/arena.js arenaP: 코트를 뒤집어도 화면에서 그대로). 왼쪽(y 9~18) 팀 자리를 적고, 반대 팀은 뒤집어 써요.
-//  - 2D 시점은 js/view/draw.js 가, 입체 도트 시점은 js/view/hd2d.js 가 그려요. 3D 시점에는 없어요.
+//  - 2D 시점은 js/view/draw.js 가, 입체 도트 시점은 js/view/hd2d.js 가 그려요. 탑뷰는 감독과 교체로 걷는 선수만 원으로 보여요 (draw.js drawTopStaff).
 //  - 끄고 켜기: "코트에 보일 것"의 "감독 · 코치 · 후보 선수" (display.bench)
 // =====================================================================
 
@@ -11,8 +11,10 @@ const BENCH = {
   // 시점마다 서는 자리 (m). coach 감독, seats 코치들이 앉는 의자(chair = 벤치 x, first = 첫 의자 y, 의자 간격 0.7m), subs = 후보 구역 [x, 엔드라인에서 몇 m 뒤], far = 반대 팀(화면 위쪽)은 멀어서 화면이 더 넓게 보이니까 그만큼 더 바깥으로
   //  후보 구역은 벤치 쪽 구석이고, 화면 끝에 걸쳐 거의 안 보여요 (12/24 사용자)
   SIDE: { coach: [-2.3, 13], chair: -3.9, subs: [[-0.7, 5], [-2, 4.8], [-3.3, 4.8], [-1.4, 6.1], [-2.7, 6.1], [-0.8, 7.2], [-2.1, 7.2]], far: 0 },
-  // 비스듬히 · 탑뷰: 화면이 좁아서 조금 안쪽으로
+  // 비스듬히: 화면이 좁아서 조금 안쪽으로
   TALL: { coach: [-1.4, 13], chair: -2.7, subs: [[-2.3, 3.4], [-3.4, 3.1], [-3.4, 4.3], [-4.5, 3.4], [-4.5, 4.6], [-5.6, 3.4], [-5.6, 4.6]], far: -3.4 },
+  // 탑뷰: 후보 구역은 화면 바로 바깥 구석이라 화면 크기에 따라 달라요 (topSubSpot)
+  TOP: { coach: [-1.4, 12.6], chair: -2.7 },
   FIRST: 13.2, GAP: 0.7, SEATS: [1, 3, 5], // 몇 번째 의자에 앉는지 (0부터)
   SEAT_H: 0.33,   // 의자 앉는 높이 (m). 3등신 다리 길이에 맞춰 낮아요
   CHEER: 2.4, SAD: 1.4, // 득점 · 실점 뒤 후보 선수들이 기뻐하고 아쉬워하는 시간 (초)
@@ -44,11 +46,11 @@ const BENCH = {
 };
 BENCH.BACK.forEach(artImage); // 미리 불러오기
 
-const benchOn = () => display.bench && display.arena;
-const benchSpot = () => (CAMS[display.cam].side ? BENCH.SIDE : BENCH.TALL);
+const benchOn = () => display.bench && (display.arena || display.cam === 'top'); // 탑뷰는 경기장 그림이 없어도 보여요
+const benchSpot = () => (display.cam === 'top' ? BENCH.TOP : CAMS[display.cam].side ? BENCH.SIDE : BENCH.TALL);
 // 경기장 좌표 → 코트 좌표 (arenaP 의 반대)
 function arenaToCourt(x, y) {
-  if (CAMS[display.cam].side) x = 9 - x;
+  if (topSide() || CAMS[display.cam].side) x = 9 - x;
   return flipped ? { x: 9 - x, y: 18 - y } : { x, y };
 }
 
@@ -102,8 +104,7 @@ function benchStaff() {
   for (const left of [true, false]) {
     const team = left !== flipped ? 'our' : 'opp', y = (v) => (left ? v : 18 - v);
     const k = coachNo(game.teams[team]);
-    list.push({ who: BENCH.COACHES[k], wear: BENCH.SUIT, how: 'stand', x: at.coach[0], y: y(at.coach[1]) });
-    if (display.cam === 'top') continue; // 탑뷰에는 벤치가 없어요
+    list.push({ who: BENCH.COACHES[k], wear: BENCH.SUIT, how: 'stand', team, x: at.coach[0], y: y(at.coach[1]) });
     const wear = { shirt: color[team], sleeve: shadeDot(color[team], 0.88), pants: '#2c2c32', trim: '#e6e8f0' };
     BENCH.SEATS.forEach((s, i) => list.push({ who: BENCH.STAFF[(k * 3 + i) % BENCH.STAFF.length], wear, how: 'seat', x: at.chair, y: y(BENCH.FIRST + s * BENCH.GAP) }));
   }
@@ -149,8 +150,14 @@ function subsOf(team) {
   const rest = come.filter((i) => !list.includes(i));
   return (seat.list = list.map((i) => (i == null && rest.length ? rest.shift() : i)));
 }
+// 탑뷰: 벤치 쪽 구석, 엔드라인 뒤 화면 끝 바로 바깥 (가로 화면은 캔버스가 코트보다 넓어서 flat 만큼 더 멀리)
+function topSubSpot(team, n) {
+  const left = (team === 'our') !== flipped, x = -1 - (n % 3) * 0.5 - flat.oy / scale, off = flat.ox / scale + 0.6;
+  return left ? arenaToCourt(x, VIEW.y1 + off) : arenaToCourt(x, VIEW.y0 - off);
+}
 // 후보 구역의 n번째 자리 (코트 좌표)
 function subSpot(team, n) {
+  if (display.cam === 'top') return topSubSpot(team, n);
   const [x, away] = benchSpot().subs[n], left = (team === 'our') !== flipped;
   return left ? arenaToCourt(x, 18 + away) : arenaToCourt(x + benchSpot().far, -away);
 }
@@ -168,7 +175,7 @@ function benchPlayers() {
       const pos = walkPos(w.from, home, w.t0, w.end), v = velocityOf(team + ':b' + n, pos);
       const fr = spriteFrame(null, moveKind(v, home, pos), now(), 0);
       out.push({ ...e, pos, look: home, fr, lift: fr.hop });
-    } else {
+    } else if (display.cam !== 'top') { // 탑뷰는 후보 구역이 화면 밖이에요
       const fr = spriteFrame({ kind }, null, now(), (n * 0.37) % 1);
       out.push({ ...e, pos: home, look: { x: 4.5, y: 9 }, fr, lift: fr.hop });
     }
@@ -183,7 +190,7 @@ let walkList = []; // { team, slot, out 나간 선수, ri 들어온 선수, pace
 // 교체하기 바로 전에 불러요 (js/core/squad.js substitute, liberoIn, liberoOut)
 function startSubWalk(team, slot, out, ri, libero = false) {
   walkList = walkList.filter((w) => w.team !== team || w.slot !== slot);
-  if (!benchOn() || display.cam === '3d' || (game.autoPlay && game.autoPlay.fast)) return;
+  if (!benchOn() || (game.autoPlay && game.autoPlay.fast)) return;
   const at = team === 'our' ? ourPos(slot) : receiverPos(slot), seat = Math.max(0, subsOf(team).indexOf(ri));
   if (!at || !Number.isFinite(at.x)) return;
   const from = { x: at.x, y: at.y }, home = subSpot(team, seat), pace = libero ? BENCH.LIBERO : BENCH.WALK, t0 = now(), end = t0 + walkTime(from, home, pace);

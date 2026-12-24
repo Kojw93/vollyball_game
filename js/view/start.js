@@ -164,3 +164,6 @@ if (location.hash === '#teams' && slotType(activeSlot) === 'practice') {
   startView = 'teams';
 }
 renderStart();
+
+// 시험 링크: start.html?body=real 로 열면 실제 신체 비율 선수를 켠 채로 시작해요 (js/view/sprites.js realBody)
+if (/[?&]body=real\b/.test(location.search)) rawSet('vb_realbody_v1', 'true'); // 시작 화면은 save 를 꺼 둬서 바로 저장

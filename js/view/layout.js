@@ -46,7 +46,7 @@ function applyLayout() {
   if (!land) setMore(false);
   // 가로 · 세로 화면은 시점을 따로 기억해요 (가로는 처음에 중계 시점)
   const saved = load(land ? 'vb_cam_land_v1' : 'vb_cam_v1', land ? 'tv' : 'top');
-  display.cam = CAMS[saved] ? saved : 'top';
+  display.cam = CAMS[saved] ? saved : land ? 'tv' : 'top'; // 없어진 시점(3D)을 기억하고 있으면 처음 시점으로
   loadGl(display.cam);
   if (typeof renderCam === 'function') renderCam();
   swapViewChanged();

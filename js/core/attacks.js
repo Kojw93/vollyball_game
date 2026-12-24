@@ -157,6 +157,9 @@ const PLAY_RULES = {
     return t[role.replace(/\d$/, '')] || null;
   },
 
+  // 서브를 받을 때 미리 자기 공격 자리로 뛰는 역할 (앞줄만). 아웃사이드는 리시브를 맡아서 빼요 (12/24 사용자 결정)
+  EARLY: ['MB1', 'MB2', 'OPP'],
+
   // 이 공격을 때릴 선수 (slot). 없으면 null
   //  t: { players, roles(slot 순서 역할 또는 null), front(앞줄 slot들), tosser(토스하는 slot), pos(slot→팀 기준 좌표) }
   attacker(id, t) {
@@ -213,5 +216,22 @@ const PLAY_RULES = {
     return `${pl.row === 'front' ? '앞줄' : '뒷줄'}에 ${role} 없어요`;
   },
 };
+
+// 서브 받는 팀에서, 상대 서버가 서브 동작을 시작하면 미리 뛰는 선수들: slot 순서로 { to 가는 곳(팀 기준), speed } 또는 null
+//  토스할 세터 → 토스 자리, 앞줄 미들 → 속공 자리, 앞줄 아포짓 → 라이트 오픈 자리 (언제부터 움직여도 되는지는 js/core/formation.js)
+//  runner = 토스할 세터 slot, front = 앞줄 slot들. 역할을 모르면(경기장에 세터가 없음) 아무도 안 뛰어요
+function earlyRuns(players, roles, front, runner) {
+  return players.map((p, i) => {
+    if (i === runner) return { to: { ...RALLY_RULES.SETTER_SPOT }, speed: FORMATION_RULES.runSpeed(p) };
+    if (!roles || !front.includes(i) || isLibero(p) || !PLAY_RULES.EARLY.includes(roles[i])) return null;
+    return { to: { ...PLAYS[PLAY_RULES.homePlay(roles[i], true)].approach }, speed: PLAY_RULES.APPROACH_SPEED };
+  });
+}
+// 이번 서브를 받지 않는 선수들. 세터는 늘 빼고, 미리 뛰는 공격수는 3m 라인 앞에 짧게 떨어지는 서브만 받을 수 있어요
+//  land = 떨어지는 곳 (팀 기준)
+function earlySkip(early, runner, land) {
+  const short = land.y > PLAY_RULES.BACK_LINE;
+  return (early || []).map((run, i) => (run && (i === runner || !short) ? i : -1)).filter((i) => i >= 0);
+}
 
 if (typeof module !== 'undefined') module.exports = { ATTACKS, ATTACK_ORDER, ATTACK_RULES, PLAYS, PLAY_ORDER, PLAY_RULES };

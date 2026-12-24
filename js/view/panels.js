@@ -388,9 +388,9 @@ const coachPanelEl = document.getElementById('coachPanel');
 const serveOvEl = document.getElementById('serveOverlay');
 const recvOvEl = document.getElementById('recvOverlay');
 function placeOverlays() {
-  const up = courtFlipped(); // 우리 팀이 위쪽 (중계 시점에서는 오른쪽)
+  const up = courtFlipped(); // 우리 팀이 위쪽 (중계 시점 · 가로 탑뷰에서는 오른쪽)
   // 중계 시점: 코트 반쪽이 왼쪽·오른쪽이라 창도 네트 왼쪽·오른쪽에 붙여요
-  const side = !!(tiltOn() && CAMS[display.cam].side);
+  const side = sideView();
   serveOvEl.classList.toggle('ov-left', side && !up);
   serveOvEl.classList.toggle('ov-right', side && up);
   recvOvEl.classList.toggle('ov-left', side && up);
