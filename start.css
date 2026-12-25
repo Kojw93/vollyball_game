@@ -21,6 +21,7 @@
   color: var(--text); font: inherit; cursor: pointer;
 }
 .st-card:hover { border-color: var(--accent); }
+.st-card.on { border-color: var(--accent); background: rgba(255,176,32,0.15); }
 .st-card-title { font-size: 22px; font-weight: 700; }
 .st-card-desc { font-size: 13px; color: var(--muted); line-height: 1.5; }
 .start-page .slot-card.off { opacity: 0.5; }

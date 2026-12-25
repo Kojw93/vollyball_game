@@ -21,6 +21,7 @@
 const SLOT_COUNT = 3;
 // 슬롯마다 따로 저장하는 것 (여기 없는 이름은 모든 슬롯이 같이 써요)
 const SLOT_KEYS = [
+  'vb_format_v1',    // 경기 방식: 정식 경기 / 스피드 매치 (js/core/formats.js)
   'vb_teams_v1',     // 우리 팀 · 상대 팀 고르기
   'vb_our_v2',       // 우리 팀 선수단 (능력치 고친 것 포함)
   'vb_opp_v2',       // 상대 팀 선수단

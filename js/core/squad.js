@@ -31,7 +31,6 @@ const SQUAD_RULES = {
   // CPU 규칙
   CPU_SUB_LOW: 0.3,     // 체력이 이 비율 아래면 교체
   CPU_SUB_GAIN: 20,     // 들어올 선수가 이만큼 체력이 더 많아야 교체
-  CPU_LATE: 20,         // 세트 후반 (더블 스위치·원포인트 서버)
   CPU_SERVER_GAIN: 15,  // 원포인트 서버: 서브 능력((정확도+파워)/2)이 이만큼 좋아야
   CPU_TO_RUN: 3,        // 상대에게 연속으로 이만큼 점수를 주면 작전타임
   CPU_TO_BEHIND: 2,     // 세트 후반에 이만큼 뒤지면 작전타임
@@ -165,6 +164,7 @@ function slotChanged(team, slot) {
   if (team === 'opp') delete game.panic[slot];
   else delete game.mem[slot];
 }
+// team = 'our' | 'opp' | 'both'(테크니컬 타임아웃)
 function news(team, text) { (match.news ||= []).push({ team, text }); }
 
 // ---------- 리베로 ----------
@@ -226,12 +226,16 @@ function timeoutProblem(team) {
   if (match.lastTO[team] === pointsPlayed()) return '방금 작전타임을 썼어요';
   return '';
 }
+// 작전타임 · 테크니컬 타임아웃: 경기장 선수 체력 회복
+function restCourt(team) {
+  match.lineup[team].forEach((ri) => { const p = game.roster[team][ri]; p.stamina = Math.min(staminaMax(p), p.stamina + SQUAD_RULES.TIMEOUT_REST); });
+}
 function callTimeout(team, why = '') {
   const err = timeoutProblem(team);
   if (err) return err;
   match.timeouts[team]++;
   match.lastTO[team] = pointsPlayed();
-  match.lineup[team].forEach((ri) => { const p = game.roster[team][ri]; p.stamina = Math.min(staminaMax(p), p.stamina + SQUAD_RULES.TIMEOUT_REST); });
+  restCourt(team);
   news(team, `⏸ 작전타임 ${match.timeouts[team]}/${SQUAD_RULES.TIMEOUTS_PER_SET}${why ? ' (' + why + ')' : ''} · 경기장 선수 체력 +${SQUAD_RULES.TIMEOUT_REST}`);
   return '';
 }
@@ -265,6 +269,7 @@ function cpuSquad(team, all = true) {
   if (spot && spot.mb) liberoIn(team, spot.slot); // CPU 는 미들 블로커가 뒷줄에 오면 리베로와 바꿔요
 }
 function cpuTimeout(team) {
+  if (techNow()) return; // 방금 테크니컬 타임아웃으로 쉬었어요
   const o = otherTeam(team);
   const f = match.flow;
   let run = 0;
@@ -273,9 +278,9 @@ function cpuTimeout(team) {
   const since = pointsPlayed() - match.lastTO[team];
   if (since < SQUAD_RULES.CPU_TO_RUN) return;
   if (run === SQUAD_RULES.CPU_TO_RUN) callTimeout(team, `상대 ${run}연속 득점`);
-  else if (their >= SQUAD_RULES.CPU_LATE && their - my >= SQUAD_RULES.CPU_TO_BEHIND) callTimeout(team, '세트 후반 열세');
+  else if (their >= MATCH_RULES.CPU_LATE && their - my >= SQUAD_RULES.CPU_TO_BEHIND) callTimeout(team, '세트 후반 열세');
 }
-const late = () => Math.max(match.score.our, match.score.opp) >= SQUAD_RULES.CPU_LATE;
+const late = () => Math.max(match.score.our, match.score.opp) >= MATCH_RULES.CPU_LATE;
 const serveAbility = (p) => (p.acc + p.pow) / 2;
 // 벤치에서 들어올 수 있는 선수 (포지션 조건)
 function benchFor(team, slot, ok) {

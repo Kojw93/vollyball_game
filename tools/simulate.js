@@ -8,6 +8,7 @@
 //    --news 를 붙이면 교체·리베로·작전타임 소식을 하나하나 보여줘요
 //    --our=hk --opp=gs 처럼 팀을 고를 수 있어요 (팀 id: hk 흥국생명, gs GS칼텍스, ex 한국도로공사, hd 현대건설,
 //      ibk IBK기업은행, kgc 정관장, soop SOOP). 안 쓰면 지난번에 고른 팀 (처음엔 흥국생명 vs GS칼텍스)
+//    --speed 를 붙이면 스피드 매치(2선승, 15·15·8점)로 해요
 //    예)    node tools/simulate.js 5        → 5세트
 //           node tools/simulate.js 5 42     → 시드 42 (같은 시드면 결과가 매번 똑같아요)
 // =====================================================================
@@ -38,6 +39,7 @@ const run = (code) => vm.runInContext(code, sandbox);
 
 // 시계를 우리가 직접 넘겨요 (기다리지 않고 바로 계산)
 // 우리 팀 교체·작전타임·리베로도 CPU 규칙으로 (js/core/squad.js)
+if (process.argv.includes('--speed')) run("setMatchFormat('speed')");
 run('var __t = 0; clock.now = () => __t; game.play = "coach"; game.autoNext = false; game.squadOpt = { autoLibero: true, autoAll: true };');
 for (const t of ['our', 'opp']) {
   const id = opt(t);

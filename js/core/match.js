@@ -1,5 +1,6 @@
 // =====================================================================
 //  경기 파일 (경기: 세트 · 점수 · 서브권 · 로테이션 · 상대 서브)
+//  - 아래 세트·점수 설명은 "정식 경기" 기준이에요. 스피드 매치(2선승, 15·15·8점)의 숫자는 js/core/formats.js 에 있어요.
 //  - 경기: 5세트 중 3세트를 먼저 이긴 팀이 승리 (실제 V-리그 규칙).
 //  - 랠리 포인트: 랠리를 이긴 팀이 1점.
 //  - 서브권이 없던 팀(리시브한 팀)이 랠리를 이기면 "사이드아웃":
@@ -22,18 +23,19 @@
 // =====================================================================
 
 const MATCH_RULES = {
-  SET_POINTS: 25,     // 세트를 끝내는 점수
-  LAST_SET_POINTS: 15, // 마지막 세트(5세트)를 끝내는 점수
-  SETS_TO_WIN: 3,     // 이만큼 세트를 먼저 이기면 경기 승리
-  MAX_SETS: 5,        // 경기는 최대 5세트
-  WIN_BY: 2,          // 이만큼 앞서야 세트가 끝나요
+  // 세트 수 · 점수 · 코트 체인지 시점(SET_POINTS, MAX_SETS ...)은 경기 방식에서 와요 (js/core/formats.js)
   OPP_ANNOUNCE: 1.6,  // 상대 서브 전에 누가 무슨 서브를 하는지 보여주는 시간(초)
-  SWAP_AFTER: 2,      // 이 세트가 끝나면 코트를 바꿔요
-  SWAP_POINT: 8,      // 마지막 세트는 한 팀이 먼저 이 점수를 내면 코트를 바꿔요
   SWAP_TIME: 6,       // 코트 체인지 때 선수들이 반대쪽으로 걸어가는 시간(초)
   SWAP_OUT: 2.4,      // 네트 기둥을 돌아갈 때 사이드라인에서 떨어지는 거리(m)
   AUTO_NEXT: 3,       // "자동 진행"을 켜면 결과를 이만큼(초) 보여준 뒤 다음 랠리
 };
+// 경기 방식 정하기: 'real' 정식 경기 / 'speed' 스피드 매치. 게임을 열 때 그 슬롯에 저장된 방식으로
+let matchFormat = 'real';
+function setMatchFormat(id) {
+  matchFormat = formatId(id);
+  Object.assign(MATCH_RULES, MATCH_FORMATS[matchFormat].rules);
+}
+setMatchFormat(load('vb_format_v1', 'real'));
 
 // rot = [1번 자리 선수, 2번 자리, 3번, 4번, 5번, 6번] (값은 명단 순서 index)
 // 처음 로테이션 = 지금까지 쓰던 자리 그대로 (명단 1·2·3번째 = 뒷줄, 4·5·6번째 = 앞줄)
@@ -52,15 +54,16 @@ const posOf = (rot, i) => rot.indexOf(i) + 1; // 선수 i 의 자리 번호 (1~6
 function newMatch(prev) {
   const cont = !!(prev && !prev.matchOver); // 같은 경기의 다음 세트인지
   const setNo = cont ? prev.setNo + 1 : 1;
-  const coin = !cont || setNo === MATCH_RULES.MAX_SETS; // 1세트와 5세트는 동전 던지기
+  const coin = !cont || setNo === MATCH_RULES.MAX_SETS; // 1세트와 마지막 세트는 동전 던지기
   const first = coin ? (Math.random() < 0.5 ? 'our' : 'opp') : otherTeam(prev.first);
   return {
-    setNo,               // 지금 몇 세트인지 (1~5)
+    setNo,               // 지금 몇 세트인지 (1부터)
     score: { our: 0, opp: 0 },
     serving: first, first, coin,
     rot: { our: START_ROT.slice(), opp: START_ROT.slice() },
     cards: cont && prev.cards ? prev.cards : newCards(), // 항의하다 받은 옐로카드 · 레드카드 (우리 팀, 경기 내내 이어져요. js/core/referee.js)
     swapped: !!cont && courtOfSet(setNo), // 두 팀이 처음과 반대쪽 코트에서 이번 세트를 시작했는지
+    tech: 0,             // 이번 세트에 테크니컬 타임아웃을 몇 번 했는지
     midSwap: false,      // 마지막 세트 8점 코트 체인지를 했는지
     over: null,          // 세트가 끝나면 이긴 팀
     matchOver: null,     // 경기가 끝나면 이긴 팀
@@ -90,6 +93,7 @@ function loadMatch() {
   }
   m.history ||= [];
   m.matchOver ||= null;
+  if (m.tech == null) m.tech = techPassed(m); // 테크니컬 타임아웃이 생기기 전에 저장된 경기: 이미 지난 점수는 건너뛰어요
   m.cards ||= newCards();
   if (!m.system || !SYSTEMS[m.system.our] || !SYSTEMS[m.system.opp]) m.system = { our: '5-1', opp: '5-1' }; // 시스템이 생기기 전에 저장된 경기
   if (m.sysWindow == null) m.sysWindow = -1;
@@ -121,15 +125,36 @@ function applyPoint(winner) {
     m.history.push({ our: s.our, opp: s.opp });
     if (m.sets[m.over] >= MATCH_RULES.SETS_TO_WIN) m.matchOver = m.over;
   }
+  const tech = techTimeout();
   saveMatch();
-  return { winner, sideOut, over: m.over, matchOver: m.matchOver };
+  return { winner, sideOut, over: m.over, matchOver: m.matchOver, tech };
 }
 
-// 이번 세트를 끝내는 점수 (5세트만 15점)
+// 이번 세트를 끝내는 점수 (마지막 세트는 더 짧아요)
 const setTarget = (m = match) => (m.setNo >= MATCH_RULES.MAX_SETS ? MATCH_RULES.LAST_SET_POINTS : MATCH_RULES.SET_POINTS);
 
+// ---------- 테크니컬 타임아웃 ----------
+//  마지막 세트를 빼고, 앞선 팀이 처음으로 TECH_TO 점수(정식 8·16점, 스피드 매치 8점)가 되면 저절로 해요.
+//  작전타임과 같은 효과(경기장 선수 체력 회복, 공격 시스템 바꾸기)를 두 팀이 같이 받고, 작전타임 횟수는 안 줄어요.
+// 지금 점수까지 지나간 테크니컬 타임아웃 수
+const techPassed = (m = match) => (m.setNo >= MATCH_RULES.MAX_SETS ? 0
+  : MATCH_RULES.TECH_TO.filter((p) => Math.max(m.score.our, m.score.opp) >= p).length);
+// 점수가 난 뒤 불러요. 이번에 했으면 그 점수(8 또는 16), 아니면 0
+function techTimeout() {
+  const n = techPassed();
+  if (match.over || n <= match.tech) return 0;
+  match.tech = n;
+  for (const t of ['our', 'opp']) restCourt(t);
+  match.sysWindow = match.flow.length; // 쉬는 동안 공격 시스템도 바꿀 수 있어요
+  const p = MATCH_RULES.TECH_TO[n - 1];
+  news('both', `⏸ 테크니컬 타임아웃 (${p}점) · 두 팀 경기장 선수 체력 +${SQUAD_RULES.TIMEOUT_REST}`);
+  return p;
+}
+// 방금 난 점수로 테크니컬 타임아웃 중인지 (다음 랠리 전까지)
+const techNow = () => game.phase === 'result' && !match.over && (match.news || []).some((n) => n.team === 'both');
+
 // ---------- 코트 체인지 ----------
-// 이번 세트를 처음과 반대쪽 코트에서 시작하는지: 1·2세트는 처음 코트, 3·4세트는 반대쪽, 5세트는 동전 던지기
+// 이번 세트를 처음과 반대쪽 코트에서 시작하는지 (정식 경기): 1·2세트는 처음 코트, 3·4세트는 반대쪽, 5세트는 동전 던지기
 function courtOfSet(setNo) {
   return setNo >= MATCH_RULES.MAX_SETS ? Math.random() < 0.5 : setNo > MATCH_RULES.SWAP_AFTER;
 }

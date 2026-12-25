@@ -105,7 +105,7 @@ function renderSquad() {
     const p = ro[match.lineup.opp[match.rot.opp[n - 1]]];
     return `<span class="sq-opp">${n} ${posTag(p)} ${pname(p)} ${staminaBar(p)}</span>`;
   }).join('');
-  const newsLines = (match.news || []).map((n) => `<li class="${n.team}">${n.team === 'our' ? '🔵' : '🔴'} ${escapeHtml(TEAM_NAME[n.team])} ${escapeHtml(n.text)}</li>`).join('');
+  const newsLines = (match.news || []).map((n) => `<li class="${n.team}">${n.team === 'both' ? '' : `${n.team === 'our' ? '🔵' : '🔴'} ${escapeHtml(TEAM_NAME[n.team])} `}${escapeHtml(n.text)}</li>`).join('');
   // 리베로를 꼭 빼야 할 때는 경기 화면에도 알림 (안 빼면 다음 랠리로 못 가요). 선수단 메뉴에도 빨간 점
   const must = lib.slot != null && liberoMustLeave('our');
   const alertEl = document.getElementById('squadAlert');
