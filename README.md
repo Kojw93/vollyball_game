@@ -120,6 +120,9 @@ js/view/            ── 화면 (그래픽을 바꿀 때는 이쪽만) ──
   sprites.js        도트 선수: 뼈대와 동작(SKEL·ANIM), 코드로 그리는 도트, 화면에 붙이기
   art.js            그림 파일(img/players/)을 쓰는 선수: 동작 고르기, 팀 색, 등번호
   art-data.js       그림마다의 크기·발 위치 숫자
+  look.js           선수마다 다른 머리·눈·눈썹·피부색을 대머리 기본 그림 위에 겹치기 (머리 그림은 img/players/look/)
+  look-list.js      선수 이름 → 겉모습 목록 (실제 사진을 보고 고름). 모습을 바꾸고 싶으면 여기만 고쳐요
+  look-data.js      머리·눈 그림에서 칸 자리 숫자 (자동으로 만든 파일)
   hd2d.js           입체 도트 시점 (Three.js, 처음 고를 때만 불러와요)
   tvcam.js          중계 카메라: 공 따라 줌인
   drama.js          연출: 느린 화면, 확대

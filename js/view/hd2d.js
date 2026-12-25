@@ -497,7 +497,7 @@ const hd2d = (() => {
   }
   // 이 선수 그림에 번호를 찍을 자리 정하기 (js/view/art.js numStamp)
   function putNumber(n, e, art, flipX) {
-    const mask = art && art.jx != null && e.p.num != null && kitMask(art.folder, art.key);
+    const mask = art && art.jx != null && e.p.num != null && artKit(art);
     n.numOn.value = mask ? 1 : 0;
     if (!mask) return;
     const st = numStamp(art, e.p.num, e.kit.text);
@@ -760,7 +760,7 @@ const hd2d = (() => {
 
   // ---------- 선수 ----------
   // 그림(캔버스)마다 텍스처 하나. 오래 안 쓴 것부터 지워서 그래픽 메모리가 넘치지 않게 해요
-  const skins = new Map(), MAX_SKINS = 1400;
+  const skins = new Map(), MAX_SKINS = 2800;
   let frameNo = 0, fresh = 0; // fresh = 이번 화면에서 새로 만든 텍스처 수
   function skin(source, opt) {
     let s = skins.get(source);
@@ -778,12 +778,12 @@ const hd2d = (() => {
     skins.set(source, s);
     return s.map;
   }
-  // 앞으로 쓸 선수 그림을 한가할 때 한 화면에 한 장씩 미리 만들어 그래픽카드에 올려 둬요
+  // 앞으로 쓸 선수 그림을 한가할 때 한 장씩 미리 만들어 그래픽카드에 올려 둬요
   //  (처음 하는 동작이 나올 때 한꺼번에 만들면 그 순간 화면이 끊겨요)
   const warmed = new Set(), BENCH_KEYS = ['side_stand', 'side_cheer', 'side_fists', 'side_sad']; // 후보 선수가 쓰는 동작
   let warmKey = '', warmList = [];
   function warmUp(people) {
-    const who = (e) => artSetOf(e.p) + (ART_TINT[artSetOf(e.p)] ? e.kit.fill : '') + ' '; // 같은 그림, 같은 옷 색이면 한 번만
+    const who = (e) => artId(e.p, e.kit) + ' '; // 같은 그림, 같은 옷 색이면 한 번만
     const key = people.map((e) => who(e) + !!e.bench).join('|');
     if (key !== warmKey) { // 선수가 바뀌면(교체 · 새 경기) 새로 온 그림만
       warmKey = key;
@@ -795,6 +795,7 @@ const hd2d = (() => {
       }
       warmList = [...list.values()].reverse(); // 뒤에서부터 꺼내 써요
     }
+    if (frameNo % 2) return; // 선수마다 그림이 달라 장수가 많아요. 한 화면 걸러 한 장씩만
     // 서브가 날아가는 동안은 쉬어요: 카메라도 움직여서 할 일이 가장 많을 때예요
     if (fresh || !warmList.length || skins.size >= MAX_SKINS - 100 || game.phase === 'toss' || game.phase === 'flight') return;
     const { e, k, id } = warmList[warmList.length - 1];

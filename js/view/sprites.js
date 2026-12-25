@@ -659,7 +659,7 @@ function spritePick(p, kit, dir, fr, sideScreen, faceScreen, plain = false) {
   const flipX = art ? (byHand !== null ? byHand : left) : dir === 'left';
   const num = p && p.num;
   const s = art
-    ? { canvas: num != null && !plain ? numberedArt(art, art.folder, num, kit.text, flipX) : art.im, H: art.H, ax: art.ax, ay: art.h }
+    ? { canvas: num != null && !plain ? numberedArt(art, num, kit.text, flipX) : art.im, H: art.H, ax: art.ax, ay: art.h }
     : spriteImage(p, kit, d, fr, mirror);
   return { s, art, flipX, rot: flat ? 0 : fr.rot || 0 };
 }
