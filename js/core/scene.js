@@ -42,6 +42,12 @@ function receiverPos(i) {
     const kk = Math.max(0, (d - plan.ranges.body * 0.6) / d) * p;
     return { ...base, x: end.x + (target.x - end.x) * kk, y: end.y + (target.y - end.y) * kk };
   }
+  // 못 받고 몸을 던진 선수도 공 쪽으로 날아가요
+  if (plan.idx === i && !plan.touched && plan.actualIn && !(plan.wfs[i] && plan.wfs[i].fell)) {
+    const d = dist(end, shot.landing), slide = game.phase === 'result' ? 1 : Math.min(1, (now() - game.phaseStart) / 0.25);
+    const kk = recvPoseOf('dive', false, d) === 'dive' ? (diveStep(end, shot.landing) / d) * slide : 0;
+    return { ...base, x: end.x + (shot.landing.x - end.x) * kk, y: end.y + (shot.landing.y - end.y) * kk };
+  }
   return { ...base, ...end };
 }
 
