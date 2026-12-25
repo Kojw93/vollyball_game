@@ -191,7 +191,7 @@ function renderScore() {
     `${m.setNo}세트${setTarget(m) !== 25 ? ` (${setTarget(m)}점)` : ''}` +
     (sp ? ` · <b class="sb-sp">${isMatchPoint(sp) ? '매치' : '세트'} 포인트</b>` : '') +
     (!sp && s.our >= setTarget() - 1 && s.our === s.opp ? ' · <b class="sb-sp">듀스</b>' : '');
-  const tech = techNow() ? ' · <b class="sb-sp">⏸ 테크니컬</b>' : '';
+  const tech = techNow() ? ' · <b class="sb-sp" style="white-space:nowrap">⏸ 테크니컬</b>' : '';
   scoreEl.innerHTML = `
     <div class="sb-top"><div class="sb-bug">${row('our')}${row('opp')}</div>
       <div class="sb-tag">${tag}${tech}<span class="sb-arrow"></span></div></div>
