@@ -126,7 +126,9 @@ function refBreakSignal() {
     const { team, text } = news[refBreak.n], act = /^⏸/.test(text) ? 'timeout' : /^🔁/.test(text) ? 'sub' : null;
     const last = refBreak.list[refBreak.list.length - 1];
     if (!act || last && last.act === act && last.team === team && t < last.to) continue; // 한꺼번에 여러 명을 바꾸면 한 번만
-    const from = last ? Math.max(t, last.to) : t;
+    const over = team === 'both' && rallyOver(); // 테크니컬 타임아웃: 누가 점수를 땄는지 먼저 알린 뒤 T 자
+    const start = over ? t + Math.max(0, REFEREE.POINT - over.s) : t;
+    const from = last ? Math.max(start, last.to) : start;
     refBreak.list.push({ act, team, from, to: from + REFEREE.BREAK });
   }
   return refBreak.list.find((b) => t >= b.from && t < b.to) || null;
@@ -152,7 +154,7 @@ function refSignal() {
   const R = REFEREE, over = rallyOver(), stop = refBreakSignal();
   if (stop) {
     const s = now() - stop.from;
-    return stop.act === 'timeout' && s > R.BREAK / 2 ? { act: 'point', team: stop.team } : { act: stop.act, s }; // 작전타임: T 자 → 부른 팀
+    return stop.act === 'timeout' && stop.team !== 'both' && s > R.BREAK / 2 ? { act: 'point', team: stop.team } : { act: stop.act, s }; // 작전타임: T 자 → 부른 팀
   }
   if (game.phase === 'swap') { const s = now() - game.phaseStart; return s < R.COURTS ? { act: 'courts', s } : { act: 'idle' }; }
   const answer = protestSignal(over);

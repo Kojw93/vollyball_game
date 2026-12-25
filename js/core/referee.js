@@ -70,7 +70,7 @@ function protest() {
   match.cards[act]++;
   if (act === 'yellow') { saveMatch(); ui.result(); return; }
   // 레드카드: 상대가 1점을 얻고 서브해요 (방금 점수를 낸 팀이라 이미 상대 서브권이고, 로테이션은 없어요)
-  const { over, matchOver } = applyPoint('opp');
-  Object.assign(shot.point, { over, matchOver });
+  const { over, matchOver, tech } = applyPoint('opp');
+  Object.assign(shot.point, { over, matchOver, tech: tech || shot.point.tech });
   pointDone();
 }

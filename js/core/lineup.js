@@ -127,7 +127,7 @@ const sysWindowOpen = () => canSquadAct() && match.sysWindow === match.flow.leng
 // 시스템을 바꿀 수 없으면 이유, 바꿀 수 있으면 ''
 function systemChangeProblem(sys) {
   if (!canSquadAct()) return '공이 죽어 있을 때만 바꿀 수 있어요';
-  if (!sysWindowOpen()) return '시스템은 작전타임이나 선수 교체를 한 쉬는 시간에만 바꿀 수 있어요';
+  if (!sysWindowOpen()) return '시스템은 작전타임(테크니컬 포함)이나 선수 교체를 한 쉬는 시간에만 바꿀 수 있어요';
   return systemProblem(sys, game.our, match.rot.our);
 }
 function changeSystem(sys) {

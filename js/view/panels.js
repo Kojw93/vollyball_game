@@ -58,6 +58,7 @@ function renderResult() {
   if (pt && !pt.replay) add(`📋 ${TEAM_NAME.our} ${match.score.our} : ${match.score.opp} ${TEAM_NAME.opp}`, '#ffd23f', true);
   if (pt && pt.matchOver) add(`🏆 경기 끝! ${TEAM_NAME[pt.matchOver]} 세트 ${setLine()} 승리`, pt.matchOver === 'our' ? '#7fb8ff' : '#ff7a7a', true);
   else if (pt && pt.over) add(`🏁 ${match.setNo}세트 끝! ${TEAM_NAME[pt.over]} 승리 (세트 ${match.sets.our}:${match.sets.opp})`, pt.over === 'our' ? '#7fb8ff' : '#ff7a7a', true);
+  if (pt && pt.tech) add(`⏸ 테크니컬 타임아웃 · 체력 +${SQUAD_RULES.TIMEOUT_REST}`, '#9fe0b0', true);
   const call = closeCall(s);
   if (call) add(`⚖️ 아슬아슬한 공 · 주심 판정: ${CALL_NAME[call.call]}`, '#ffd9a0');
   const nHead = lines.length;
@@ -190,9 +191,10 @@ function renderScore() {
     `${m.setNo}세트${setTarget(m) !== 25 ? ` (${setTarget(m)}점)` : ''}` +
     (sp ? ` · <b class="sb-sp">${isMatchPoint(sp) ? '매치' : '세트'} 포인트</b>` : '') +
     (!sp && s.our >= setTarget() - 1 && s.our === s.opp ? ' · <b class="sb-sp">듀스</b>' : '');
+  const tech = techNow() ? ' · <b class="sb-sp">⏸ 테크니컬</b>' : '';
   scoreEl.innerHTML = `
     <div class="sb-top"><div class="sb-bug">${row('our')}${row('opp')}</div>
-      <div class="sb-tag">${tag}<span class="sb-arrow"></span></div></div>
+      <div class="sb-tag">${tag}${tech}<span class="sb-arrow"></span></div></div>
     <div class="sb-more">${leagueLine()}<p class="sb-info">${info}</p>
     ${past ? `<p class="sb-sets">${past}</p>` : ''}</div>`;
   scoreEl.className = (m.over ? 'over-' + m.over : '') + (scoreOpen ? ' open' : '');

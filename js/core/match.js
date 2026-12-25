@@ -63,6 +63,7 @@ function newMatch(prev) {
     rot: { our: START_ROT.slice(), opp: START_ROT.slice() },
     cards: cont && prev.cards ? prev.cards : newCards(), // 항의하다 받은 옐로카드 · 레드카드 (우리 팀, 경기 내내 이어져요. js/core/referee.js)
     swapped: !!cont && courtOfSet(setNo), // 두 팀이 처음과 반대쪽 코트에서 이번 세트를 시작했는지
+    tech: 0,             // 이번 세트에 테크니컬 타임아웃을 몇 번 했는지
     midSwap: false,      // 마지막 세트 8점 코트 체인지를 했는지
     over: null,          // 세트가 끝나면 이긴 팀
     matchOver: null,     // 경기가 끝나면 이긴 팀
@@ -92,6 +93,7 @@ function loadMatch() {
   }
   m.history ||= [];
   m.matchOver ||= null;
+  if (m.tech == null) m.tech = techPassed(m); // 테크니컬 타임아웃이 생기기 전에 저장된 경기: 이미 지난 점수는 건너뛰어요
   m.cards ||= newCards();
   if (!m.system || !SYSTEMS[m.system.our] || !SYSTEMS[m.system.opp]) m.system = { our: '5-1', opp: '5-1' }; // 시스템이 생기기 전에 저장된 경기
   if (m.sysWindow == null) m.sysWindow = -1;
@@ -123,12 +125,33 @@ function applyPoint(winner) {
     m.history.push({ our: s.our, opp: s.opp });
     if (m.sets[m.over] >= MATCH_RULES.SETS_TO_WIN) m.matchOver = m.over;
   }
+  const tech = techTimeout();
   saveMatch();
-  return { winner, sideOut, over: m.over, matchOver: m.matchOver };
+  return { winner, sideOut, over: m.over, matchOver: m.matchOver, tech };
 }
 
 // 이번 세트를 끝내는 점수 (마지막 세트는 더 짧아요)
 const setTarget = (m = match) => (m.setNo >= MATCH_RULES.MAX_SETS ? MATCH_RULES.LAST_SET_POINTS : MATCH_RULES.SET_POINTS);
+
+// ---------- 테크니컬 타임아웃 ----------
+//  마지막 세트를 빼고, 앞선 팀이 처음으로 TECH_TO 점수(정식 8·16점, 스피드 매치 8점)가 되면 저절로 해요.
+//  작전타임과 같은 효과(경기장 선수 체력 회복, 공격 시스템 바꾸기)를 두 팀이 같이 받고, 작전타임 횟수는 안 줄어요.
+// 지금 점수까지 지나간 테크니컬 타임아웃 수
+const techPassed = (m = match) => (m.setNo >= MATCH_RULES.MAX_SETS ? 0
+  : MATCH_RULES.TECH_TO.filter((p) => Math.max(m.score.our, m.score.opp) >= p).length);
+// 점수가 난 뒤 불러요. 이번에 했으면 그 점수(8 또는 16), 아니면 0
+function techTimeout() {
+  const n = techPassed();
+  if (match.over || n <= match.tech) return 0;
+  match.tech = n;
+  for (const t of ['our', 'opp']) restCourt(t);
+  match.sysWindow = match.flow.length; // 쉬는 동안 공격 시스템도 바꿀 수 있어요
+  const p = MATCH_RULES.TECH_TO[n - 1];
+  news('both', `⏸ 테크니컬 타임아웃 (${p}점) · 두 팀 경기장 선수 체력 +${SQUAD_RULES.TIMEOUT_REST}`);
+  return p;
+}
+// 방금 난 점수로 테크니컬 타임아웃 중인지 (다음 랠리 전까지)
+const techNow = () => game.phase === 'result' && !match.over && (match.news || []).some((n) => n.team === 'both');
 
 // ---------- 코트 체인지 ----------
 // 이번 세트를 처음과 반대쪽 코트에서 시작하는지 (정식 경기): 1·2세트는 처음 코트, 3·4세트는 반대쪽, 5세트는 동전 던지기

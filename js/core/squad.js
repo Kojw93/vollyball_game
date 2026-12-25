@@ -164,6 +164,7 @@ function slotChanged(team, slot) {
   if (team === 'opp') delete game.panic[slot];
   else delete game.mem[slot];
 }
+// team = 'our' | 'opp' | 'both'(테크니컬 타임아웃)
 function news(team, text) { (match.news ||= []).push({ team, text }); }
 
 // ---------- 리베로 ----------
@@ -225,12 +226,16 @@ function timeoutProblem(team) {
   if (match.lastTO[team] === pointsPlayed()) return '방금 작전타임을 썼어요';
   return '';
 }
+// 작전타임 · 테크니컬 타임아웃: 경기장 선수 체력 회복
+function restCourt(team) {
+  match.lineup[team].forEach((ri) => { const p = game.roster[team][ri]; p.stamina = Math.min(staminaMax(p), p.stamina + SQUAD_RULES.TIMEOUT_REST); });
+}
 function callTimeout(team, why = '') {
   const err = timeoutProblem(team);
   if (err) return err;
   match.timeouts[team]++;
   match.lastTO[team] = pointsPlayed();
-  match.lineup[team].forEach((ri) => { const p = game.roster[team][ri]; p.stamina = Math.min(staminaMax(p), p.stamina + SQUAD_RULES.TIMEOUT_REST); });
+  restCourt(team);
   news(team, `⏸ 작전타임 ${match.timeouts[team]}/${SQUAD_RULES.TIMEOUTS_PER_SET}${why ? ' (' + why + ')' : ''} · 경기장 선수 체력 +${SQUAD_RULES.TIMEOUT_REST}`);
   return '';
 }
@@ -264,6 +269,7 @@ function cpuSquad(team, all = true) {
   if (spot && spot.mb) liberoIn(team, spot.slot); // CPU 는 미들 블로커가 뒷줄에 오면 리베로와 바꿔요
 }
 function cpuTimeout(team) {
+  if (techNow()) return; // 방금 테크니컬 타임아웃으로 쉬었어요
   const o = otherTeam(team);
   const f = match.flow;
   let run = 0;
