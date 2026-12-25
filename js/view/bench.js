@@ -19,6 +19,7 @@ const BENCH = {
   SEAT_H: 0.33,   // 의자 앉는 높이 (m). 3등신 다리 길이에 맞춰 낮아요
   CHEER: 2.4, SAD: 1.4, // 득점 · 실점 뒤 후보 선수들이 기뻐하고 아쉬워하는 시간 (초)
   WALK: { SPEED: 3.6, MIN: 1.6, MAX: 3 },   // 교체 선수가 걷는 빠르기 (m/초)와 가장 짧게 · 길게 걸리는 시간 (초)
+  RETURN: { SPEED: 3.6, MIN: 0.3, MAX: 1.8 },  // 랠리가 끝난 뒤 다음 서브 자리로 돌아가는 빠르기와 시간 (임시)
   LIBERO: { SPEED: 6.5, MIN: 0.8, MAX: 1.8 }, // 리베로 교대: 자주 있어서 더 빨리 뛰어요 (실제로도 뛰어서 바꿔요)
   HIP: 95,        // 그림에서 엉덩이 줄 (칸)
   // 뒷모습 그림: 칸 = [여자 몸, 남자 몸], 줄 = 주심 몸과 같은 6겹. 뒷머리는 HAIR 순서. 만드는 법: 프로젝트 파일 bench/coach.py
@@ -221,4 +222,29 @@ function walkIn(w, to) {
     w.leg = { a, to: { x: to.x, y: to.y }, t0, end: Math.max(leg.end, t0 + walkTime(a, to, w.pace, 0.2)) };
   }
   return { pos: { ...to, ...walkPos(w.leg.a, to, w.leg.t0, w.leg.end) }, walkTo: { x: to.x, y: to.y }, facing: null };
+}
+
+// ---------- 랠리가 끝난 뒤: 코트 선수들이 다음 서브 자리로 걸어가요 (서버는 공을 들고 서브 자리로) ----------
+//  계산(js/core/)에서는 다음 랠리로 넘어가는 순간 새 자리에 있어요. 화면에서만 마지막에 보인 자리에서 걸어오게 하고,
+//  서브는 다 걸어온 뒤에 넣어요 (js/core/game.js update 의 ui.subWalking)
+const backMem = new Map(); // 선수 자리('our:0')마다 { id 선수, pos 마지막에 보인 곳, ready 서브 전이었는지, w 걷는 길 }
+const backWalkOn = (w) => !!w && !replay.on && now() >= w.leg.t0 && now() < w.leg.end;
+const backWalkOf = (team, i) => { const m = backMem.get(team + ':' + i); return m && backWalkOn(m.w) ? m.w : undefined; };
+const backWalking = () => [...backMem.values()].some((m) => backWalkOn(m.w));
+// 화면을 그릴 때마다 선수 목록에서 걷는 중인 선수의 자리를 바꿔요 (js/view/draw.js)
+function backWalks(people) {
+  const ready = ['aim', 'announce', 'toss', 'oppServe'].includes(game.phase), skip = replay.on || (game.autoPlay && game.autoPlay.fast);
+  for (const e of people) {
+    const key = e.team + ':' + e.i, b = baseOf(e.p), id = game.teams[e.team] + b.num + b.name, old = backMem.get(key);
+    const m = old && old.id === id && !skip ? old : { id, pos: null, ready, w: null }; // 처음 보거나 교체된 선수는 새로 (교체는 위 startSubWalk)
+    if (ready && !m.ready && m.pos && dist(m.pos, e.pos) > 0.3) { // 방금 다음 랠리로 넘어왔어요
+      const t0 = now();
+      m.w = { pace: BENCH.RETURN, leg: { a: m.pos, to: { x: e.pos.x, y: e.pos.y }, t0, end: t0 + walkTime(m.pos, e.pos, BENCH.RETURN) } };
+    }
+    if (!ready || !backWalkOn(m.w)) m.w = null;
+    if (m.w) Object.assign(e, walkIn(m.w, e.pos));
+    m.pos = { x: e.pos.x, y: e.pos.y };
+    m.ready = ready;
+    backMem.set(key, m);
+  }
 }

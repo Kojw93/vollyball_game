@@ -104,6 +104,7 @@ function draw() {
       facing: inRally() ? 'opp:' + i : swapping ? null : i, badge: posOf(match.rot.opp, i), tags });
   });
 
+  backWalks(people); // 랠리가 끝난 뒤 다음 서브 자리로 걸어가는 선수 (js/view/bench.js)
   for (const e of people) { // 교체로 들어오는 선수: 구석에서 자기 자리까지 (js/view/bench.js)
     const w = subWalkOf(e.team, e.i);
     if (w) Object.assign(e, walkIn(w, e.pos));

@@ -11,9 +11,9 @@ function ourPos(i) {
   if (inRally()) return tlPos(game.shot.tl, 'our:' + i, rallyT());
   if (game.phase === 'swap') return swapPos('our:' + i);
   if (game.phase === 'oppServe') return earlyPos('our', i, serveMotionT()); // 상대 서브를 받을 자리. 세터와 앞줄 미들·아포짓은 서브 동작이 시작되면 뛰어요
-  // 우리 서브가 날아가는 동안: 서버가 베이스 자리로 들어와요 (js/core/game.js ourSwitchPos)
+  // 우리 서브가 날아가는 동안: 서버가 베이스 자리로 들어와요 (js/core/game.js ourSwitchPos). 랠리 없이 끝나면(에이스·범실) 결과 화면에서도 그대로 이어져요
   const sh = game.shot;
-  if ((game.phase === 'flight' || game.phase === 'receive') && sh && sh.hitAt != null && !sh.oppServe) return ourSwitchPos(i, now() - sh.hitAt);
+  if (['flight', 'receive', 'result'].includes(game.phase) && sh && sh.hitAt != null && !sh.oppServe) return ourSwitchPos(i, now() - sh.hitAt);
   return i === game.serverIdx ? SERVER_SPOT : game.ourStand[i];
 }
 

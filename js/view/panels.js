@@ -578,7 +578,7 @@ Object.assign(ui, {
   speed: renderSpeed,
   squadNews: showSquadNews,
   subWalk: startSubWalk,
-  subWalking: () => subWalks().length > 0,
+  subWalking: () => subWalks().length > 0 || backWalking(),
   showSwap: () => swapOn(),
   league: () => { if (currentTab === 'league') renderLeague(); if (typeof renderGate === 'function') renderGate(); },
   goLeague: () => showTab('league'),
