@@ -18,11 +18,14 @@
 //  hwang(황연주) = 12/21, 같은 방법. 단발, 팔꿈치 보호대
 //  12/21 중계 시점용: 다섯 묶음 모두 side_ 16개(오른쪽을 보는 비스듬한 옆모습, 3/4) 추가. 옆을 볼 때 정면 대신 이걸 써요
 //  real = 12/24 시험: 실제 신체 비율(약 7등신) 선수 하나. 켜면(realBody) 모든 선수가 이 그림을 써요. 12/20 에 만들어 둔 그림을 다시 씀
-//  avatar = 12/21, 자기 그림이 없는 선수 모두가 쓰는 기본 선수(상대팀 전부). 파란 옷을 그린 뒤 팀 옷 색으로 바꿔 칠해요(ART_TINT)
+//  avatar = 12/21, 자기 그림이 없는 선수 모두가 쓰는 기본 선수. 파란 옷을 그린 뒤 팀 옷 색으로 바꿔 칠해요(ART_TINT)
+//    12/25 머리·눈·눈썹을 뺀 대머리 그림으로 바꾸고, 선수마다 다른 머리·얼굴을 겹쳐요(js/view/look.js). bh = 대머리 키(번호 크기 계산용)
 //    12/24 달리기·옆걸음(<방향>_run0…, <방향>_shuffle0…)과 스파이크·팁·서브·디그·다이빙·넘어짐 전용 그림 추가. 다른 선수는 아직 비슷한 동작을 빌려 써요(ART_FALLBACK)
 // 선수 이름 → 그림 묶음(폴더). 12/20 7등신도 만들어 비교했는데 사용자가 3등신으로 정했어요
-const ART_PLAYERS = { '백채림': 'baek', '인쿠시': 'ink', '츠바키': 'tsu', '황연주': 'hwang' };
-// 자기 그림이 없는 선수는 기본 선수 그림을 써요 (사용자 12/21: 상대팀은 전부 기본 아바타 하나로)
+//  12/25 모든 선수가 기본 몸 하나에 머리·눈·눈썹만 다른 그림을 쓰게 돼서(js/view/look.js) 지금은 비어 있어요.
+//  예전에 통째로 그린 네 명으로 되돌리려면: { '백채림': 'baek', '인쿠시': 'ink', '츠바키': 'tsu', '황연주': 'hwang' }
+const ART_PLAYERS = {};
+// 자기 그림이 없는 선수는 기본 선수 그림(대머리)에 선수마다 다른 머리·얼굴을 겹쳐 써요
 const ART_DEFAULT = 'avatar';
 // 옷 색을 팀 색으로 바꿔 칠하는 그림 묶음. <폴더>/kit/<동작>.png = 옷 칸만 회색(밝기)으로 남긴 그림
 //  칠하는 법: 회색 옷 그림 × 팀 색(곱하기) → 원래 그림 위에 덮어요.
@@ -95,7 +98,8 @@ function loadArtSet(folder) {
     artImage('img/players/' + folder + '/kit/' + key + '.png'); // 옷 칸 그림 (팀 색 칠하기·등번호)
   }
 }
-for (const folder of Object.keys(ART_SETS)) if (folder !== 'real' || realBody) loadArtSet(folder); // 시험 그림은 켰을 때만
+for (const folder of new Set([ART_DEFAULT, ...Object.values(ART_PLAYERS)])) loadArtSet(folder);
+if (realBody) loadArtSet('real'); // 시험 그림은 켰을 때만
 function setRealBody(on) {
   realBody = on;
   save('vb_realbody_v1', on);
@@ -117,7 +121,13 @@ const artHandFlip = (p, art) => (artHands(art.folder) && HAND_ACTS.test(art.key)
 function artFrame(p, d, fr, kit, left = false, back = false) {
   const folder = artSetOf(p);
   if (!folder) return null;
-  const paint = (im, k) => (ART_TINT[folder] && kit ? tintedArt(im, folder, k, kit.fill) : im);
+  const style = folder === ART_DEFAULT ? styleOf(p) : null; // 머리·얼굴을 겹치는 선수 (js/view/look.js)
+  // 동작 그림 한 장 (아직 불러오는 중이면 null)
+  const paint = (k) => {
+    if (style) return lookArt(style, folder, k, kit && kit.fill);
+    const im = artImage('img/players/' + folder + '/' + k + '.png');
+    return im && ART_TINT[folder] && kit ? tintedArt(im, folder, k, kit.fill) : im;
+  };
   const lastKey = baseOf(p);
   const { man, H } = ART_SETS[folder];
   const name = fr.w >= 0.5 ? fr.b : fr.a;
@@ -148,11 +158,11 @@ function artFrame(p, d, fr, kit, left = false, back = false) {
   }
   for (let n = 0; n < 6 && !man[key]; n++) { act = ART_FALLBACK[act] || 'ready'; key = dir + '_' + act; }
   if (dir === 'side' && left !== (handOf(p) === 'L') && man[key + 'L']) key += 'L';
-  const im = man[key] && artImage('img/players/' + folder + '/' + key + '.png');
-  if (im) { const f = { im: paint(im, key), H, key, folder, ...man[key] }; artLast.set(lastKey, f); return f; }
+  const im = man[key] && paint(key);
+  if (im) { const f = { im, H, key, folder, style, ...man[key] }; artLast.set(lastKey, f); return f; }
   // 아직 불러오는 중: 마지막 그림 → 같은 방향 준비 자세 → 그래도 없으면 코드 도트
-  const ready = artImage('img/players/' + folder + '/' + dir + '_ready.png');
-  return artLast.get(lastKey) || (ready ? { im: paint(ready, dir + '_ready'), H, key: dir + '_ready', folder, ...man[dir + '_ready'] } : null);
+  const last = artLast.get(lastKey), ready = !last && paint(dir + '_ready');
+  return last || (ready ? { im: ready, H, key: dir + '_ready', folder, style, ...man[dir + '_ready'] } : null);
 }
 
 // 유니폼 등번호 (12/21 사용자: 그림만으로는 선수 구분이 어려워서, 실제 중계처럼 번호를 보여줘요)
@@ -171,7 +181,7 @@ const numCache = new WeakMap(); // 그림(팀 색 칠한 그림 포함)마다 �
 const stamps = new Map();
 function numStamp(art, num, color) {
   const dir = art.key.split('_')[0];
-  const px = Math.max(1, Math.round((art.h * (NUM_SIZE[dir] || 0.1)) / 5)); // 숫자 한 칸 = 그림 몇 칸
+  const px = Math.max(1, Math.round(((art.bh || art.h) * (NUM_SIZE[dir] || 0.1)) / 5)); // 숫자 한 칸 = 그림 몇 칸
   const sx = dir === 'side' || dir === 'q' ? Math.max(1, Math.round(px * 0.7)) : px; // 가로 칸 크기
   const str = String(num);
   const tw = str.length * 3 * sx + (str.length - 1) * sx, th = 5 * px;
@@ -193,8 +203,9 @@ function numStamp(art, num, color) {
   return { im, x: Math.round(art.jx - tw / 2) - 1, y: Math.round(art.jy - th / 2) - 1 };
 }
 const kitMask = (folder, key) => artImage('img/players/' + folder + '/kit/' + key + '.png');
-function numberedArt(art, folder, num, color, flipX) {
-  const mask = kitMask(folder, art.key);
+const artKit = (art) => (art.style ? lookKit(art.style, art.folder, art.key) : kitMask(art.folder, art.key)); // 번호를 찍을 수 있는 옷 칸
+function numberedArt(art, num, color, flipX) {
+  const mask = artKit(art);
   if (!mask || art.jx == null) return art.im;
   let byIm = numCache.get(art.im);
   if (!byIm) { byIm = new Map(); numCache.set(art.im, byIm); }
@@ -228,10 +239,16 @@ function numberedArt(art, folder, num, color, flipX) {
 }
 
 // 미리 만들어 두기 (입체 도트 시점 js/view/hd2d.js): 이 선수가 쓰는 그림 이름들, 그중 하나를 팀 색까지 칠한 그림과 옷 칸 그림
-//  번호는 그래픽카드가 그릴 때 찍어서(hd2d.js lit), 같은 그림을 쓰는 같은 팀 선수들은 그림 한 장을 같이 써요
+//  번호는 그래픽카드가 그릴 때 찍어요(hd2d.js lit)
 //  artReady 는 그림 파일을 아직 불러오는 중이면 null
-const artKeys = (p) => Object.keys(ART_SETS[artSetOf(p)].man);
+const LIBERO_SKIPS = /_(cock|hit|follow|tip|toss|serve|under|block|approach|crouch|rise)/; // 리베로는 서브·스파이크·블록을 안 해요
+const artKeys = (p) => Object.keys(ART_SETS[artSetOf(p)].man).filter((k) => p.pos !== 'L' || !LIBERO_SKIPS.test(k));
+// 같은 값이면 그림을 같이 써요 (그림 묶음 + 겉모습 + 팀 색)
+const artId = (p, kit) => { const f = artSetOf(p); return f + (f === ART_DEFAULT ? styleOf(p).id : '') + (ART_TINT[f] ? kit.fill : ''); };
 function artReady(p, kit, key) {
-  const folder = artSetOf(p), im = artImage('img/players/' + folder + '/' + key + '.png'), mask = kitMask(folder, key);
-  return im && mask ? [ART_TINT[folder] ? tintedArt(im, folder, key, kit.fill) : im, mask] : null;
+  const folder = artSetOf(p), style = folder === ART_DEFAULT ? styleOf(p) : null;
+  const file = artImage('img/players/' + folder + '/' + key + '.png'), mask = artKit({ style, folder, key });
+  if (!file || !mask) return null;
+  const im = style ? lookArt(style, folder, key, kit.fill) : ART_TINT[folder] ? tintedArt(file, folder, key, kit.fill) : file;
+  return im ? [im, mask] : null;
 }
