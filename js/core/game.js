@@ -39,7 +39,7 @@ const ui = {
   autoPlay() {},                    // 자동 진행 버튼·상태
   speed() {},                       // 일시정지 · 경기 속도 버튼
   subWalk(team, slot, out, ri, libero) {}, // 교체·리베로 교대 직전: 나갈 선수(out)와 들어올 선수(ri)가 뛰어서 바뀌는 모습 준비 (js/view/bench.js)
-  subWalking() { return false; },   // 교체 선수가 아직 걸어가는 중인지 (서브는 다 바뀐 뒤에 넣어요)
+  subWalking() { return false; },   // 교체 선수나 다음 서브 자리로 돌아가는 선수가 아직 걷는 중인지 (서브는 다 온 뒤에 넣어요)
   showSwap() { return false; },     // 코트 체인지 때 선수들이 걸어가는 모습을 보여줄지 (화면이 없으면 바로 바꿔요)
   squadNews(items) {},              // 코트 위 알림: CPU 가 한 교체·작전타임 [{ team, text }]
 };
@@ -747,7 +747,7 @@ function extend(a, b, len) {
 function update() {
   if (replay.on) { replayTick(); return; } // 랠리 다시 보는 중: 진짜 경기는 멈춰 있어요 (js/core/replay.js)
   if (game.autoPlay) autoTick(); // 자동 진행: 우리 차례 결정을 대신 해요
-  if ((game.phase === 'toss' || (game.phase === 'oppServe' && !game.oppWait)) && ui.subWalking()) game.phaseStart = now(); // 교체 선수가 자리에 올 때까지 서버가 기다려요
+  if ((game.phase === 'toss' || (game.phase === 'oppServe' && !game.oppWait)) && ui.subWalking()) game.phaseStart = now(); // 모두 자리에 올 때까지 서버가 기다려요
   const t = now() - game.phaseStart;
   if (game.phase === 'oppServe') {
     if (game.oppWait) { // 우리 감독이 고르는 중 (js/core/match.js startOppServe)
