@@ -1,5 +1,6 @@
 // =====================================================================
 //  경기 파일 (경기: 세트 · 점수 · 서브권 · 로테이션 · 상대 서브)
+//  - 아래 세트·점수 설명은 "정식 경기" 기준이에요. 스피드 매치(2선승, 15·15·8점)의 숫자는 js/core/formats.js 에 있어요.
 //  - 경기: 5세트 중 3세트를 먼저 이긴 팀이 승리 (실제 V-리그 규칙).
 //  - 랠리 포인트: 랠리를 이긴 팀이 1점.
 //  - 서브권이 없던 팀(리시브한 팀)이 랠리를 이기면 "사이드아웃":
@@ -22,18 +23,19 @@
 // =====================================================================
 
 const MATCH_RULES = {
-  SET_POINTS: 25,     // 세트를 끝내는 점수
-  LAST_SET_POINTS: 15, // 마지막 세트(5세트)를 끝내는 점수
-  SETS_TO_WIN: 3,     // 이만큼 세트를 먼저 이기면 경기 승리
-  MAX_SETS: 5,        // 경기는 최대 5세트
-  WIN_BY: 2,          // 이만큼 앞서야 세트가 끝나요
+  // 세트 수 · 점수 · 코트 체인지 시점(SET_POINTS, MAX_SETS ...)은 경기 방식에서 와요 (js/core/formats.js)
   OPP_ANNOUNCE: 1.6,  // 상대 서브 전에 누가 무슨 서브를 하는지 보여주는 시간(초)
-  SWAP_AFTER: 2,      // 이 세트가 끝나면 코트를 바꿔요
-  SWAP_POINT: 8,      // 마지막 세트는 한 팀이 먼저 이 점수를 내면 코트를 바꿔요
   SWAP_TIME: 6,       // 코트 체인지 때 선수들이 반대쪽으로 걸어가는 시간(초)
   SWAP_OUT: 2.4,      // 네트 기둥을 돌아갈 때 사이드라인에서 떨어지는 거리(m)
   AUTO_NEXT: 3,       // "자동 진행"을 켜면 결과를 이만큼(초) 보여준 뒤 다음 랠리
 };
+// 경기 방식 정하기: 'real' 정식 경기 / 'speed' 스피드 매치. 게임을 열 때 그 슬롯에 저장된 방식으로
+let matchFormat = 'real';
+function setMatchFormat(id) {
+  matchFormat = formatId(id);
+  Object.assign(MATCH_RULES, MATCH_FORMATS[matchFormat].rules);
+}
+setMatchFormat(load('vb_format_v1', 'real'));
 
 // rot = [1번 자리 선수, 2번 자리, 3번, 4번, 5번, 6번] (값은 명단 순서 index)
 // 처음 로테이션 = 지금까지 쓰던 자리 그대로 (명단 1·2·3번째 = 뒷줄, 4·5·6번째 = 앞줄)
@@ -52,10 +54,10 @@ const posOf = (rot, i) => rot.indexOf(i) + 1; // 선수 i 의 자리 번호 (1~6
 function newMatch(prev) {
   const cont = !!(prev && !prev.matchOver); // 같은 경기의 다음 세트인지
   const setNo = cont ? prev.setNo + 1 : 1;
-  const coin = !cont || setNo === MATCH_RULES.MAX_SETS; // 1세트와 5세트는 동전 던지기
+  const coin = !cont || setNo === MATCH_RULES.MAX_SETS; // 1세트와 마지막 세트는 동전 던지기
   const first = coin ? (Math.random() < 0.5 ? 'our' : 'opp') : otherTeam(prev.first);
   return {
-    setNo,               // 지금 몇 세트인지 (1~5)
+    setNo,               // 지금 몇 세트인지 (1부터)
     score: { our: 0, opp: 0 },
     serving: first, first, coin,
     rot: { our: START_ROT.slice(), opp: START_ROT.slice() },
@@ -125,11 +127,11 @@ function applyPoint(winner) {
   return { winner, sideOut, over: m.over, matchOver: m.matchOver };
 }
 
-// 이번 세트를 끝내는 점수 (5세트만 15점)
+// 이번 세트를 끝내는 점수 (마지막 세트는 더 짧아요)
 const setTarget = (m = match) => (m.setNo >= MATCH_RULES.MAX_SETS ? MATCH_RULES.LAST_SET_POINTS : MATCH_RULES.SET_POINTS);
 
 // ---------- 코트 체인지 ----------
-// 이번 세트를 처음과 반대쪽 코트에서 시작하는지: 1·2세트는 처음 코트, 3·4세트는 반대쪽, 5세트는 동전 던지기
+// 이번 세트를 처음과 반대쪽 코트에서 시작하는지 (정식 경기): 1·2세트는 처음 코트, 3·4세트는 반대쪽, 5세트는 동전 던지기
 function courtOfSet(setNo) {
   return setNo >= MATCH_RULES.MAX_SETS ? Math.random() < 0.5 : setNo > MATCH_RULES.SWAP_AFTER;
 }

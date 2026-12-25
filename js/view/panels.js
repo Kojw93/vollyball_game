@@ -187,7 +187,7 @@ function renderScore() {
     `<b class="sb-setw">${m.sets[t]}</b><b class="sb-pts">${s[t]}</b><span class="sb-sv">${serveBall(t)}</span></div>`;
   const sp = !m.over && !m.matchOver ? setPointTeam() : null;
   const tag = m.matchOver ? '🏆 경기 끝' : m.over ? `🏁 ${m.setNo}세트 끝` :
-    `${m.setNo}세트${m.setNo >= MATCH_RULES.MAX_SETS ? ' (15점)' : ''}` +
+    `${m.setNo}세트${setTarget(m) !== 25 ? ` (${setTarget(m)}점)` : ''}` +
     (sp ? ` · <b class="sb-sp">${isMatchPoint(sp) ? '매치' : '세트'} 포인트</b>` : '') +
     (!sp && s.our >= setTarget() - 1 && s.our === s.opp ? ' · <b class="sb-sp">듀스</b>' : '');
   scoreEl.innerHTML = `

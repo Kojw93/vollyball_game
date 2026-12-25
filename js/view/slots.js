@@ -49,6 +49,7 @@ function slotLines(s) {
     const score = m && m.started ? ` · ${m.over ? '경기 끝' : `${m.setNo}세트 ${m.score.our}:${m.score.opp}`} (세트 ${m.sets.our}:${m.sets.opp})` : ' · 새 경기';
     lines.push(`${escapeHtml(s.teams.our)} vs ${escapeHtml(s.teams.opp)}${score}`);
   }
+  if (s.type && s.format !== 'real') lines.push(`${MATCH_FORMATS[s.format].icon} ${MATCH_FORMATS[s.format].name}`);
   if (s.savedAt) lines.push(`<span class="note">마지막 저장 ${fmtSavedAt(s.savedAt)}</span>`);
   return lines;
 }

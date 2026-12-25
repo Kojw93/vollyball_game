@@ -3,11 +3,11 @@
 //  - 실제 저장·불러오기는 js/core/storage.js, 화면은 js/view/slots.js 가 해요.
 // =====================================================================
 
-// 슬롯 하나 요약: { n, type, active, used, savedAt, teams:{our,opp}, season, match }
+// 슬롯 하나 요약: { n, type, format(경기 방식), active, used, savedAt, teams:{our,opp}, season, match }
 //  type = 'league' | 'practice' | null (빈 슬롯). 슬롯 하나에는 둘 중 하나만 저장돼요 (js/core/storage.js)
 function slotSummary(n) {
   const type = slotType(n);
-  const out = { n, type, active: n === activeSlot, used: !!type || slotUsed(n), savedAt: slotSavedAt(n), teams: null, season: null, match: null, scenario: null };
+  const out = { n, type, format: formatId(slotLoad(n, 'vb_format_v1', 'real')), active: n === activeSlot, used: !!type || slotUsed(n), savedAt: slotSavedAt(n), teams: null, season: null, match: null, scenario: null };
   if (!out.used) return out;
   const t = { ...DEFAULT_TEAMS, ...slotLoad(n, 'vb_teams_v1', {}) };
   out.teams = { our: teamInfo(t.our).name, opp: teamInfo(t.opp).name };

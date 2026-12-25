@@ -31,7 +31,6 @@ const SQUAD_RULES = {
   // CPU 규칙
   CPU_SUB_LOW: 0.3,     // 체력이 이 비율 아래면 교체
   CPU_SUB_GAIN: 20,     // 들어올 선수가 이만큼 체력이 더 많아야 교체
-  CPU_LATE: 20,         // 세트 후반 (더블 스위치·원포인트 서버)
   CPU_SERVER_GAIN: 15,  // 원포인트 서버: 서브 능력((정확도+파워)/2)이 이만큼 좋아야
   CPU_TO_RUN: 3,        // 상대에게 연속으로 이만큼 점수를 주면 작전타임
   CPU_TO_BEHIND: 2,     // 세트 후반에 이만큼 뒤지면 작전타임
@@ -273,9 +272,9 @@ function cpuTimeout(team) {
   const since = pointsPlayed() - match.lastTO[team];
   if (since < SQUAD_RULES.CPU_TO_RUN) return;
   if (run === SQUAD_RULES.CPU_TO_RUN) callTimeout(team, `상대 ${run}연속 득점`);
-  else if (their >= SQUAD_RULES.CPU_LATE && their - my >= SQUAD_RULES.CPU_TO_BEHIND) callTimeout(team, '세트 후반 열세');
+  else if (their >= MATCH_RULES.CPU_LATE && their - my >= SQUAD_RULES.CPU_TO_BEHIND) callTimeout(team, '세트 후반 열세');
 }
-const late = () => Math.max(match.score.our, match.score.opp) >= SQUAD_RULES.CPU_LATE;
+const late = () => Math.max(match.score.our, match.score.opp) >= MATCH_RULES.CPU_LATE;
 const serveAbility = (p) => (p.acc + p.pow) / 2;
 // 벤치에서 들어올 수 있는 선수 (포지션 조건)
 function benchFor(team, slot, ok) {
