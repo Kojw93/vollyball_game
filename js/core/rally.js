@@ -171,6 +171,14 @@ const LUNGE = {
   STEP: 1.2,   // 내딛는 거리는 많아야 이만큼 (m)
   TIME: 0.3,   // 내딛는 데 걸리는 시간 (초)
 };
+// 몸을 던질 때 공 쪽으로 날아가는 거리: 팔이 닿을 만큼(ARM)만 남기고, 많아야 FLY 만큼 (m, 임시)
+//  NET = 네트에서 이만큼은 떨어져서 멈춰요 (팔이 네트 밑으로 넘어가지 않게)
+const DIVE = { ARM: 0.95, FLY: 1.0, NET: 1.2 };
+function diveStep(from, to) {
+  const d = dist(from, to), step = Math.min(DIVE.FLY, Math.max(0, d - DIVE.ARM));
+  const gap = Math.abs(from.y - RULES.NET_Y), closing = (gap - Math.abs(to.y - RULES.NET_Y)) / (d || 1); // 1m 갈 때마다 네트에 가까워지는 거리
+  return closing > 0 ? Math.min(step, Math.max(0, gap - DIVE.NET) / closing) : step;
+}
 function recvPoseOf(zone, dig = false, d = Infinity, slow = false) {
   if (zone === 'dive' && d <= (slow ? LUNGE.SLOW : LUNGE.MAX)) return dig ? 'dig' : 'receive';
   return { dive: 'dive', over: 'over', overJump: 'overJump' }[zone] || (dig ? 'dig' : 'receive');
@@ -181,7 +189,7 @@ const DOWN = { dive: 0.75, fall: 1.4 };
 const CATCH_UP = 5.5; // 일어난 뒤 원래 가던 길을 따라잡는 빠르기 (m/초)
 // 다 계산한 랠리의 선수 발걸음을 동작에 맞춰 다듬어요. 결과(점수·등급)는 이미 정해져 있어서 안 바뀌고, 보이는 자리만 바뀌어요
 //  - 누워 있는 동안은 그 자리에 있다가, 일어난 다음 원래 가던 길을 따라잡아요
-//  - 발을 내디뎌 받는 선수(pose.lunge = 공 자리)는 공 쪽으로 한 발 나가요
+//  - 발을 내디뎌 받는 선수(pose.lunge = 공 자리)는 공 쪽으로 한 발 나가고, 몸을 던지는 선수(pose.to = 공 자리)는 공 쪽으로 날아가요
 function settleMoves(tl) {
   const poses = (tl.poses || []).slice().sort((a, b) => a.t - b.t);
   poses.forEach((p, n) => {
@@ -189,11 +197,12 @@ function settleMoves(tl) {
     const w = tl.tracks[p.key], was = { tracks: { [p.key]: w.slice() } }, at = (t) => tlPos(was, p.key, t);
     const before = poses.slice(0, n).filter((o) => o.key === p.key).pop(), next = poses.slice(n + 1).find((o) => o.key === p.key);
     let from = p.t, hold = at(p.t), up = p.t + (DOWN[p.kind] || 0.2);
-    if (p.lunge) {
-      const d = dist(hold, p.lunge), step = Math.min(LUNGE.STEP, Math.max(0, d - LUNGE.ARM));
-      if (step < 0.05) return;
+    const goal = p.lunge || (p.kind === 'dive' && p.to);
+    if (goal) {
+      const d = dist(hold, goal), step = p.lunge ? Math.min(LUNGE.STEP, Math.max(0, d - LUNGE.ARM)) : diveStep(hold, goal);
+      if (p.lunge && step < 0.05) return;
       from = Math.max(0, p.t - LUNGE.TIME, before ? Math.min(before.t + 0.15, p.t - 0.1) : 0);
-      hold = { x: hold.x + ((p.lunge.x - hold.x) / d) * step, y: hold.y + ((p.lunge.y - hold.y) / d) * step };
+      if (step) hold = { x: hold.x + ((goal.x - hold.x) / d) * step, y: hold.y + ((goal.y - hold.y) / d) * step };
     }
     const last = next ? Math.max(up + 0.1, next.t - 0.3) : Infinity;
     let back = up + 0.05;
@@ -299,7 +308,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       const slow = b.kind !== 'serve' && b.kind !== 'spike';
       if (plan.touched || plan.actualIn) { // 못 받았어도 몸을 던져 봄
         const kind = recvPoseOf(plan.touched ? plan.zone : 'dive', b.kind !== 'serve', dist(at, cp), slow);
-        pose(D, plan.idx, kind, tC, { side, ...((plan.zone === 'dive' || !plan.touched) && kind !== 'dive' ? { lunge: { x: cp.x, y: cp.y } } : {}) });
+        pose(D, plan.idx, kind, tC, { side, miss: !plan.touched, to: { x: cp.x, y: cp.y }, ...((plan.zone === 'dive' || !plan.touched) && kind !== 'dive' ? { lunge: { x: cp.x, y: cp.y } } : {}) });
       }
     }
     mark({ type: 'range', team: D, t0: b.t0 - 0.8, t1: tC + 0.2, idx: plan.idx });
@@ -459,7 +468,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       end(D, `${TEAM_NAME[A]} 토스 연결 실패`, tSet + 0.45);
     };
     if (!set.reached) {
-      pose(A, set.index, 'dive', tSet, { side: destR.x - pos(A, set.index, tSet).x });
+      pose(A, set.index, 'dive', tSet, { side: destR.x - pos(A, set.index, tSet).x, miss: true, to: { x: destR.x, y: destR.y } });
       tossFail('못 닿음', '못 닿음');
       return;
     }

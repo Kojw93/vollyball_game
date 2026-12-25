@@ -95,6 +95,16 @@ ballShow.serve = ({ team, i, serve, q, T }) => {
   return { ...b, h: b.h + high * 4 * u * (1 - u) };
 };
 
+// 몸을 던지거나 공을 놓치는 선수: 공이 온 쪽이 아니라 공이 떨어지는 쪽(to)을 봐요 (12/25 사용자: 못 받아도 공 쪽으로 몸을 날려야 함)
+//  화면에서 공이 거의 몸 앞뒤에 떨어지면 공이 온 쪽(from)을 봐요
+function reachFace(pos, to, from) {
+  const pass = floorPass;
+  floorPass = false; // touchAt 과 같은 이유
+  const a = P(pos.x, pos.y), dx = P(to.x, to.y).X - a.X, face = Math.sign(Math.abs(dx) > a.k * 0.15 ? dx : P(from.x, from.y).X - a.X) || 1;
+  floorPass = pass;
+  return { dir: face < 0 ? 'left' : 'right', face };
+}
+
 // 이 랠리에서 공이 닿는 순간들. 공 구간(tl.balls)마다 시작할 때 얼마나 옮길지(add)와 블로커 손(via)
 let touchMemo = { tl: null };
 function rallyTouches(tl) {
@@ -130,6 +140,11 @@ function rallyTouches(tl) {
     }
     via[k] = b.via ? touch(b.via, 'block', b.t0, from) : null;
   });
+  for (const o of tl.poses || []) { // 몸을 던지거나 놓친 공
+    if (!o.to || !(o.miss || o.kind === 'dive')) continue;
+    const b = tl.balls.filter((s) => s.t0 < o.t - 0.02).pop();
+    faces.push({ key: o.key, kind: o.kind, t: o.t, ...reachFace(tlPos(tl, o.key, o.t - 0.35), o.to, b ? b.from : SERVER_SPOT) });
+  }
   touchMemo = { tl, view, n: tl.balls.length, faces, add, via, gap: [] };
   return touchMemo;
 }
@@ -209,6 +224,12 @@ function flightTouch(s) {
       Object.assign(flightMemo, { i, kind, dir: h.dir, face: h.face, add: minus(h, end) });
     }
   }
+  // 몸을 던지거나 놓친 공 (못 받는 순간의 동작은 js/core/scene.js poseAt 과 같게)
+  const idx = plan && plan.idx, miss = plan && !plan.touched && plan.actualIn, to = s.hitPoint || s.landing;
+  if (miss || kind === 'dive') {
+    const end = receiverEnd(idx);
+    Object.assign(flightMemo, { i: idx, kind: kind || recvPoseOf('dive', false, dist(end, to)), miss: true, ...reachFace(end, to, SERVER_SPOT) });
+  }
   return flightMemo;
 }
 ballShow.flight = (s, p) => {
@@ -244,6 +265,7 @@ function touchFace(team, i) {
     }
     return best;
   }
+  if (team === 'opp' && (game.phase === 'receive' || game.phase === 'result')) { const f = flightTouch(game.shot); return f.miss && f.i === i && poseAt(team, i) ? f : null; } // 못 받은 선수는 끝까지 그쪽
   if (game.phase !== 'flight') return null;
   if (team === 'our') return i === game.serverIdx && now() - game.phaseStart <= POSE_WIN.serve[1] ? flightTouch(game.shot).hit : null;
   const f = flightTouch(game.shot), left = game.shot.flight * game.shot.flightEnd - (now() - game.phaseStart);
