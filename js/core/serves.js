@@ -151,7 +151,7 @@ const SPECIAL = {
 //  제자리 점프 타점 = 스탠딩 리치 + 점프력
 //  러닝 점프 타점 = 스탠딩 리치 + 점프력 + 15 (도움닫기로 10~20cm 더 높음)
 const RUN_BONUS = 15;
-const NET_HEIGHT = 243; // 남자 네트 높이(cm)
+const NET_HEIGHT = 224; // 여자부 네트 높이(cm)
 const REACH_LABEL = { standing: '스탠딩', standJump: '제자리 점프', running: '러닝 점프' };
 
 function reachOf(p) {
