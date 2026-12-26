@@ -34,6 +34,15 @@
 }
 .st-team small { font-size: 10px; color: var(--muted); line-height: 1.3; }
 .st-team.on { border-color: var(--accent); background: rgba(255,176,32,0.15); }
+.st-courts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.st-court {
+  display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 0 0 8px; overflow: hidden;
+  border-radius: 10px; border: 2px solid #2d4262; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; cursor: pointer;
+}
+.st-court img { display: block; width: 100%; height: auto; margin-bottom: 4px; }
+.st-court b, .st-court small { padding: 0 8px; }
+.st-court small { font-size: 11px; color: var(--muted); }
+.st-court.on { border-color: var(--accent); background: rgba(255,176,32,0.15); }
 .st-go { width: 100%; margin: 18px 0 8px; }
 .st-go { background: var(--accent); border-color: var(--accent); color: #1b1300; }
 .team-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid #fff; vertical-align: -1px; }

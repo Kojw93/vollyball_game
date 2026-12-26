@@ -5,7 +5,8 @@
 //    3단계: 앞뒤 흐림과 빛 번짐 ("화면 효과" 부분, display.blur · display.bloom)
 //    4단계: 공 빛줄기 ("공 빛줄기" 부분). 슬로모션·확대와 빛줄기 계산은 js/view/drama.js
 //  - 이 시점을 처음 고를 때 불러와요 (js/view/camera.js loadGl).
-//  - 도트 무늬(바닥·광고판·벽·소품)는 js/view/arena.js 것을, 선수 그림은 js/view/sprites.js spritePick 을 같이 써요.
+//  - 배경은 홈 경기장 그림이에요 ("그림 경기장" 부분, js/view/homes.js). 중계 시점의 배경도 여기서 그려요 (renderBack).
+//  - 소품 그림은 js/view/arena.js 것을, 선수 그림은 js/view/sprites.js spritePick 을 같이 써요.
 //  - 바닥에 그리는 원·선은 draw.js 가 바닥 펜(js/view/floorpen.js)으로 적어 주고, 여기서 작은 그림으로 그려 바닥에 붙여요. 글자는 맨 위 2D 캔버스에 그려요.
 //  - 카메라는 camera.js 의 원근 계산(tiltRaw)과 똑같이 맞춰서, 위에 그린 글자와 딱 겹쳐요.
 //  - 좌표: X = 화면 오른쪽(9 - 코트 y), Y = 높이(× VZ), Z = 카메라 쪽(+). 가까운 사이드라인이 Z = 0, 먼 쪽이 -9
@@ -16,8 +17,9 @@ const hd2d = (() => {
   const T = window.THREE;
   const api = { ready: false };
   const VZ = CAMS.hd.VZ;
-  let renderer = null, scene = null, camera = null, stands = null, plain = null;
-  let boards = null, boardKey = '', decal = null, ball = null;
+  let renderer = null, scene = null, camera = null, stands = null;
+  let plain = null, floor = null, plainFor = ''; // 경기장 그림이 없을 때(끔 · 불러오는 중)의 바닥, 그 색의 경기장
+  let decal = null, ball = null;
   let cw = 0, ch = 0;
   const actors = new Map(); // 'our:3' → 선수 한 명의 그림판
 
@@ -64,24 +66,6 @@ const hd2d = (() => {
     return new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, ...BOTH, ...opt }));
   }
 
-  // ---------- 경기장: 먼 쪽 벽과 양옆 벽, ㄷ자 ----------
-  const HALF = 16.5, FAR = 13.4, NEAR = 21; // 광고판까지: 옆으로 16.5m, 앞으로 13.4m
-  // off m 뒤에 선 벽 (높이 h0 ~ h1). tile = 그림 한 장이 몇 m
-  function wall(b, off, h0, h1, tile, f, v0 = 0, v1 = 1, shift = 0) {
-    const w = HALF + off, d = FAR + off, len = d + NEAR;
-    const U = (m) => (m + shift) / tile;
-    quad(b, [[-w, h0, -d], [w, h0, -d], [w, h1, -d], [-w, h1, -d]], [[U(-w), v0], [U(w), v0], [U(w), v1], [U(-w), v1]], f);
-    quad(b, [[-w, h0, NEAR], [-w, h0, -d], [-w, h1, -d], [-w, h1, NEAR]], [[U(-w - len), v0], [U(-w), v0], [U(-w), v1], [U(-w - len), v1]], f * 0.88);
-    quad(b, [[w, h0, -d], [w, h0, NEAR], [w, h1, NEAR], [w, h1, -d]], [[U(w), v0], [U(w + len), v0], [U(w + len), v1], [U(w), v1]], f * 0.88);
-  }
-  // off0 ~ off1 사이의 눕힌 면 (계단 바닥, 의자 앉는 곳)
-  function ledge(b, off0, off1, h, tile, f) {
-    const a = HALF + off0, A = HALF + off1, d = FAR + off0, D = FAR + off1;
-    const U = (m) => m / tile;
-    quad(b, [[-a, h, -d], [a, h, -d], [A, h, -D], [-A, h, -D]], [[U(-a), 0], [U(a), 0], [U(A), 1], [U(-A), 1]], f);
-    quad(b, [[-a, h, NEAR], [-a, h, -d], [-A, h, -D], [-A, h, NEAR]], [[U(-a - d - NEAR), 0], [U(-a), 0], [U(-A), 1], [U(-A - D - NEAR), 1]], f * 0.9);
-    quad(b, [[a, h, -d], [a, h, NEAR], [A, h, NEAR], [A, h, -D]], [[U(a), 0], [U(a + d + NEAR), 0], [U(A + D + NEAR), 1], [U(A), 1]], f * 0.9);
-  }
   // 상자 (네트 기둥·띠). 면마다 밝기를 달리해서 입체로 보여요
   function box(b, x0, x1, h0, h1, z0, z1, color) {
     quad(b, [[x0, h0, z1], [x1, h0, z1], [x1, h1, z1], [x0, h1, z1]], UNIT, 1, color);
@@ -90,75 +74,128 @@ const hd2d = (() => {
     quad(b, [[x0, h1, z1], [x1, h1, z1], [x1, h1, z0], [x0, h1, z0]], UNIT, 1, color);
   }
 
-  // 의자 그림 (18m 마다 되풀이, 0.5m 에 하나). 통로 자리는 비워요
-  const SEAT = 16, ROW_W = SEAT_TILE * WALL_PPM;
-  const inAisle = (x) => AISLES.some((a) => x + SEAT > a * WALL_PPM && x < (a + AISLE_W) * WALL_PPM);
-  function seatRow(h, colors, paint) {
-    return dotCanvas(ROW_W, h, (g, r) => {
-      for (let x = 0; x < ROW_W; x += SEAT) if (!inAisle(x)) paint(r, x, colors[dotNoise(x + 7, 5) < 0.1 ? 1 : 0]);
-    });
+  // ---------- 그림 경기장 (js/view/homes.js 의 그림) ----------
+  //  경기장 그림은 PAINT 자리에 둔 카메라로 본 모습이에요. 그 카메라를 영사기처럼 써서, 바닥 · 광고판 · 관중석 모양의
+  //  간단한 판에 그림을 비춰요. 그래서 카메라가 미끄러지거나 줌을 해도 바닥과 관중석이 진짜 입체처럼 움직여요.
+  const PAINT = { W: 1840, H: 1380, F: 1364.9, OX: 920, OY: 1020, DIST: 16, HEIGHT: 10.5 };
+  const HALF = 16.5, FAR = 13.4, NEAR = 18; // 광고판까지: 옆으로 16.5m, 앞으로 13.4m. NEAR = 바닥이 카메라 쪽으로 몇 m
+  // 광고판에서 뒤로 [몇 m, 높이 m] 를 이은 선: 광고판 → 앞벽 → 1층 → 사이 벽 → 2층 → 뒷벽
+  const STAND_SHAPE = [[0, 0], [0, 0.97], [1.8, 1.25], [2.5, 1.25], [9.3, 4.6], [9.8, 7.1], [10.6, 7.1], [16.6, 10.9], [17.5, 10.9], [17.5, 24]];
+  const CHEER_HOP = 3; // 환호할 때 관중이 뛰는 높이 (그림 세로 690칸 중 몇 칸)
+  const paint = { // 세 재질이 같이 쓰는 값
+    base: { value: null }, crowd: { value: null }, size: { value: new T.Vector2(1, 1) }, sharp: { value: 1 },
+    crowdOn: { value: 0 }, hop: { value: new T.Vector2() },
+    toPaint: { value: new T.Matrix4() },
+  };
+  let back = null, ads = null, words = null; // 경기장 그림을 비춘 판들, 바닥 광고, 광고판 글자
+  function paintMatrix() { // 입체 자리 → 그림 자리 (나누기 전)
+    const { W, H, F, OX, OY, DIST, HEIGHT } = PAINT, phi = Math.atan2(HEIGHT, 4.5 + DIST), c = Math.cos(phi), s = Math.sin(phi);
+    const d0 = DIST * c + HEIGHT * s, u0 = DIST * s - HEIGHT * c; // 깊이 = d0 - s·Y - c·Z, 위쪽 = u0 + c·Y - s·Z
+    paint.toPaint.value.set(
+      F / W, (-OX * s) / W, (-OX * c) / W, (OX * d0) / W,
+      0, (-OY * s - F * c) / H, (-OY * c + F * s) / H, (OY * d0 - F * u0) / H,
+      0, -s, -c, d0,
+      0, 0, 0, 1,
+    );
   }
-  function stepTex(tread) { // 계단 면. 통로에는 작은 계단과 불빛
-    return dotCanvas(ROW_W, 16, (g, r) => {
-      r(tread ? '#5b6479' : '#3c4459', 0, 0, ROW_W, 16);
-      r(tread ? '#7d879c' : '#2b3246', 0, tread ? 14 : 0, ROW_W, 2);
-      for (const a of AISLES) {
-        const x = a * WALL_PPM, w = AISLE_W * WALL_PPM;
-        r(tread ? '#8a94a8' : '#5b6479', x, 0, w, 16);
-        r(tread ? '#aeb7c8' : '#767f94', x, 7, w, 2);
-        r('#e0b542', x + 2, tread ? 13 : 0, 5, 2); r('#e0b542', x + w - 7, tread ? 13 : 0, 5, 2);
-      }
-    });
-  }
-
-  // ---------- 관중 (js/view/people.js 그림) ----------
-  //  줄마다 의자 앞에 사람 그림을 세워요. 층 × 팀마다 한 덩어리라서 가벼워요. 화면 왼쪽 = 우리 팀 팬, 오른쪽 = 상대 팀 팬
-  const crowd = []; // [{ team, tier, mesh }]
-  const crowdMaps = new Map(); // 그림(팀 색 · 층 · 자세) → 텍스처
-  function buildCrowd(rows, off0, h0, up, light, tier) {
-    const tall = CROWD.H / WALL_PPM, tile = SEAT_TILE;
-    for (const team of ['our', 'opp']) {
-      const b = batch(), s = team === 'our' ? -1 : 1;
-      for (let i = 0; i < rows; i++) {
-        const o = off0 + i * 0.85 + 0.55, h = h0 + i * up + 0.42, f = light - i * 0.03;
-        const w = HALF + o, d = FAR + o, len = d + NEAR, v0 = (CROWD.KINDS - 1 - (i % CROWD.KINDS)) / CROWD.KINDS, v1 = v0 + 1 / CROWD.KINDS;
-        const uv = (a, c) => [[a / tile, v0], [c / tile, v0], [c / tile, v1], [a / tile, v1]];
-        const far = s < 0 ? [-w, 0] : [0, w]; // 먼 쪽 벽의 절반
-        quad(b, [[far[0], h, -d], [far[1], h, -d], [far[1], h + tall, -d], [far[0], h + tall, -d]], uv(far[0], far[1]), f);
-        if (s < 0) quad(b, [[-w, h, NEAR], [-w, h, -d], [-w, h + tall, -d], [-w, h + tall, NEAR]], uv(-w - len, -w), f * 0.88);
-        else quad(b, [[w, h, -d], [w, h, NEAR], [w, h + tall, NEAR], [w, h + tall, -d]], uv(w, w + len), f * 0.88);
-      }
-      const mesh = meshOf(b, { alphaTest: 0.5 });
-      mesh.userData.crowd = true;
-      crowd.push({ team, tier, mesh });
-      stands.add(mesh);
+  function buildBack() {
+    paintMatrix();
+    const b = batch(), g = batch(), W = HALF + 18, top = STAND_SHAPE[STAND_SHAPE.length - 1]; // b = 관중석(가까운 것부터: 가린 곳은 안 칠해서 가벼워요), g = 바닥
+    quad(g, [[-W, 0, NEAR], [W, 0, NEAR], [W, 0, -FAR], [-W, 0, -FAR]], UNIT);
+    for (let i = 0; i + 1 < STAND_SHAPE.length; i++) {
+      const [o, h] = STAND_SHAPE[i], [O, H] = STAND_SHAPE[i + 1], x = HALF + o, X = HALF + O, z = -FAR - o, Z = -FAR - O, near = 4;
+      quad(b, [[-x, h, z], [x, h, z], [X, H, Z], [-X, H, Z]], UNIT);
+      quad(b, [[-x, h, near], [-x, h, z], [-X, H, Z], [-X, H, near]], UNIT);
+      quad(b, [[x, h, z], [x, h, near], [X, H, near], [X, H, Z]], UNIT);
     }
+    const X = HALF + top[0], Z = -FAR - top[0]; // 천장
+    quad(b, [[-X, top[1], Z], [X, top[1], Z], [X, top[1], 0], [-X, top[1], 0]], UNIT);
+    const beam = (depthWrite) => new T.ShaderMaterial({
+      ...BOTH, depthWrite, uniforms: paint,
+      vertexShader: 'uniform mat4 toPaint; varying vec3 q; void main() { q = ( toPaint * vec4( position, 1.0 ) ).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+      fragmentShader: `uniform sampler2D base, crowd; uniform vec2 size, hop; uniform float sharp, crowdOn; varying vec3 q;
+        // 도트 칸이 또렷하면서도 카메라가 움직일 때 자글거리지 않게: 칸과 칸 사이 한 픽셀만 섞어요
+        vec4 dots( sampler2D im, vec2 p, vec2 dx, vec2 dy ) {
+          vec2 e = floor( p + 0.5 ), w = max( abs( dx ) + abs( dy ), 0.0001 );
+          vec2 at = mix( p, e + clamp( ( p - e ) / w, -0.5, 0.5 ), sharp * step( max( w.x, w.y ), 1.0 ) ) / size;
+          return textureGrad( im, vec2( at.x, 1.0 - at.y ), dx / size, dy / size );
+        }
+        void main() {
+          vec2 p = q.xy / max( q.z, 0.01 ) * size, dx = dFdx( p ), dy = dFdy( p );
+          vec3 c = dots( base, p, dx, dy ).rgb;
+          if ( crowdOn > 0.5 && p.y < size.y * 0.58 ) { // 관중은 그림 위쪽에만 있어요. 환호: 8칸 너비마다 번갈아 뛰어요. hop = 화면 왼쪽 · 오른쪽 관중 (0 앉음, 1 · 2 번갈아)
+            float pose = p.x < size.x * 0.5 ? hop.x : hop.y, n = floor( p.x / size.x * 115.0 ) + 7.0 * floor( p.y / size.y * 46.0 );
+            float turn = step( 0.5, fract( sin( n * 12.9898 ) * 43758.5453 ) );
+            float up = pose < 0.5 ? 0.0 : ( abs( turn + 1.0 - pose ) < 0.5 ? 1.0 : 0.25 ) * ${CHEER_HOP.toFixed(1)} * size.y / 690.0;
+            vec4 who = dots( crowd, p + vec2( 0.0, up ), dx, dy );
+            c = mix( c, who.rgb * ( pose < 0.5 ? 1.0 : 1.12 ), who.a );
+          }
+          gl_FragColor = vec4( c, 1.0 );
+          #include <colorspace_fragment>
+        }`,
+    });
+    const tiers = meshOf(b), ground = meshOf(g); // 바닥은 깊이를 안 적어요 (placeFloor 의 바닥과 같은 까닭)
+    tiers.material = beam(true); ground.material = beam(false);
+    tiers.renderOrder = -9; ground.renderOrder = -8.5;
+    tiers.frustumCulled = ground.frustumCulled = false;
+    back = new T.Group();
+    back.add(tiers, ground);
+    // 바닥 광고: 코트 가운데 기준 가로 -14 ~ 14m, 앞뒤 -12.2 ~ 4m 를 위에서 본 투명한 그림
+    const f = batch();
+    quad(f, [[-14, 0, 4], [14, 0, 4], [14, 0, -12.2], [-14, 0, -12.2]], UNIT);
+    ads = meshOf(f, { transparent: true, opacity: 0.92, depthWrite: false });
+    ads.renderOrder = -8;
+    // 뒤쪽 광고판 글자 (js/view/arena.js BOARD_TEXT): 여섯 판 중 고른 판에만 (js/view/homes.js wordAt)
+    const w = batch();
+    for (let i = 0; i < 6; i++) quad(w, [[-HALF + i * AD_W, 0.03, 0.02 - FAR], [-HALF + (i + 1) * AD_W, 0.03, 0.02 - FAR], [-HALF + (i + 1) * AD_W, 0.97, 0.02 - FAR], [-HALF + i * AD_W, 0.97, 0.02 - FAR]], UNIT);
+    words = meshOf(w, { transparent: true, depthWrite: false });
+    words.renderOrder = -7;
+    scene.add(back, ads, words);
   }
-  function crowdMap(color, tier, pose) {
-    const key = [color, tier, pose].join();
-    let t = crowdMaps.get(key);
+  // 그림 파일 → 텍스처. 지금 경기장 것만 그래픽카드에 둬요
+  const papers = new Map(); // 파일 이름 → 텍스처
+  function paper(src) {
+    let t = papers.get(src);
     if (t) return t;
-    if (crowdMaps.size > 40) { for (const o of crowdMaps.values()) o.dispose(); crowdMaps.clear(); } // 팀을 여러 번 바꿨을 때
-    const c = document.createElement('canvas');
-    c.width = SEAT_TILE * WALL_PPM; c.height = CROWD.H * CROWD.KINDS;
-    for (let k = 0; k < CROWD.KINDS; k++) c.getContext('2d').drawImage(crowdRow(color, k + tier * CROWD.KINDS, CROWD.FILL[tier], pose, 1), 0, k * CROWD.H);
-    crowdMaps.set(key, t = texture(c, { repeat: true }));
+    const im = artImage(src);
+    if (!im) return null; // 아직 불러오는 중
+    t = texture(im, { smooth: true });
+    t.anisotropy = 1; // 대부분 크게 늘려 보는 그림이라 필요 없고, 느린 폰에서 가벼워요
+    t.wrapS = 1002; // 옆으로 넘어가면 거울처럼 되풀이
+    papers.set(src, t);
     return t;
   }
-  let crowdColors = '';
-  function placeCrowd() {
-    const pose = crowdPose(), color = crowdTeams(), key = color.our + color.opp;
-    if (key !== crowdColors) { // 새 경기: 환호 그림까지 미리 올려 둬요 (득점 순간에 끊기지 않게)
-      crowdColors = key;
-      for (const o of crowd) for (const n of [1, 2]) renderer.initTexture(crowdMap(color[o.team], o.tier, n));
+  let paperKey = '', wordsFor = '';
+  // 지금 경기장 그림이 준비됐으면 재질에 넣고 true
+  function placeBack() {
+    const id = courtNow().id, key = id + display.paint, base = paper(courtFile(id, ''));
+    const crowd = display.crowd ? paper(courtFile(id, '-crowd')) : null, floorAd = display.ads ? paper(courtFile(id, '-ads')) : null;
+    if (key !== paperKey && base) { // 경기장이 바뀌면 전 그림은 지워요
+      paperKey = key;
+      for (const [src, t] of papers) if (![base, crowd, floorAd].includes(t)) { t.dispose(); papers.delete(src); }
     }
-    for (const o of crowd) {
-      const map = crowdMap(color[o.team], o.tier, pose[o.team]);
-      o.mesh.visible = display.crowd;
-      if (o.mesh.material.map === map) continue;
-      if (!o.mesh.material.map) o.mesh.material.needsUpdate = true;
-      o.mesh.material.map = map;
+    back.visible = !!base && display.arena;
+    ads.visible = back.visible && !!floorAd;
+    words.visible = back.visible;
+    if (!back.visible) return false;
+    if (wordsFor !== id) {
+      wordsFor = id;
+      if (words.material.map) words.material.map.dispose();
+      words.material.map = texture(dotCanvas(AD_W * WALL_PPM, 30, (g) => dotText(g, BOARD_TEXT, (AD_W * WALL_PPM) / 2, 15, 21, courtNow().word)), { smooth: true });
+      words.material.needsUpdate = true;
+      const on = courtNow().wordAt || [0, 2, 4], at = words.geometry.attributes.uv, U = [0, 1, 1, 0];
+      for (let i = 0; i < 24; i++) at.setX(i, on.includes(i >> 2) ? U[i & 3] : 0); // 글자가 없는 판은 그림의 빈 왼쪽 끝만
+      at.needsUpdate = true;
     }
+    paint.base.value = base;
+    paint.size.value.set(base.image.width, base.image.height);
+    paint.sharp.value = display.paint ? 0 : 1;
+    paint.crowdOn.value = crowd ? 1 : 0;
+    paint.crowd.value = crowd || base;
+    const pose = crowdPose(), L = flipped ? 'opp' : 'our'; // 왼쪽 관중 = 화면 왼쪽 팀 편
+    paint.hop.value.set(pose[L], pose[L === 'our' ? 'opp' : 'our']);
+    if (floorAd && ads.material.map !== floorAd) { ads.material.map = floorAd; ads.material.needsUpdate = true; }
+    return true;
   }
 
   // ---------- 주심 (심판대 위, js/view/people.js) ----------
@@ -183,55 +220,8 @@ const hd2d = (() => {
   const props = []; // 세워 둔 소품: { geo, list } (straightProps 가 똑바로 세워요)
   function buildStands() {
     stands = new T.Group();
-    const add = (b, canvas, opt = {}) => stands.add(meshOf(b, { map: texture(canvas, { repeat: true }), ...opt }));
-    const rise = batch(), tread = batch();
-    // 한 층: off0 m 뒤, 첫 줄 바닥 높이 h0, 한 줄마다 up m 씩 높아져요
-    const tier = (rows, off0, h0, up, light, colors) => {
-      const back = batch(), seat = batch(), lip = batch();
-      for (let i = 0; i < rows; i++) {
-        const o = off0 + i * 0.85, h = h0 + i * up, f = light - i * 0.03;
-        wall(rise, o, h - up, h, SEAT_TILE, f, 0, 1);
-        ledge(tread, o, o + 0.85, h, SEAT_TILE, f);
-        wall(lip, o + 0.32, h + 0.26, h + 0.42, SEAT_TILE, f * 0.75);
-        ledge(seat, o + 0.32, o + 0.74, h + 0.42, SEAT_TILE, f);
-        wall(back, o + 0.76, h + 0.36, h + 0.95, SEAT_TILE, f);
-      }
-      const cut = { alphaTest: 0.5 };
-      add(back, seatRow(19, colors, (r, x, c) => {
-        r('#1b2136', x + 1, 0, 14, 19); r(c, x + 2, 1, 12, 17);
-        r(shadeDot(c, 1.3), x + 3, 1, 10, 2); r(shadeDot(c, 0.75), x + 2, 13, 12, 5); r(shadeDot(c, 0.75), x + 12, 3, 2, 11);
-      }), cut);
-      add(seat, seatRow(14, colors, (r, x, c) => { r('#1b2136', x + 1, 0, 14, 14); r(shadeDot(c, 1.12), x + 2, 1, 12, 12); r(shadeDot(c, 0.85), x + 2, 1, 12, 3); }), cut);
-      buildCrowd(rows, off0, h0, up, light, crowd.length ? 1 : 0);
-      add(lip, seatRow(5, colors, (r, x, c) => r(c, x + 1, 0, 14, 5)), cut);
-    };
-    tier(8, 2.5, 1.0, 0.45, 0.95, ['#2d5fae', '#4b86d0']);
-    tier(7, 10.6, 7.1, 0.55, 0.64, ['#2f6d64', '#3d8a7c']);
-    add(rise, stepTex(false)); add(tread, stepTex(true));
-    const one = (levels, tile, fn) => { const b = batch(); fn(b, tile); add(b, pixelsCanvas(levels[0])); };
-    one(frontWallTex(), 6, (b, w) => { wall(b, 1.8, 0, 1.25, w, 1); });
-    one(ribbonTex(), 24, (b, w) => { wall(b, 9.8, 7.1 - 84 / 32, 7.1, w, 1); });
-    one(backWallTex(), 12, (b, w) => { wall(b, 17.5, 10.4, 18.4, w, 1); });
-    const gap = batch(); // 광고판 뒤 통로 · 층 사이 바닥
-    ledge(gap, 1.8, 2.5, 1.25, 1, 1); ledge(gap, 9.8, 10.6, 7.1, 1, 1); ledge(gap, 16.55, 17.5, 10.4, 1, 0.6);
-    ledge(gap, 9.3, 9.8, 4.15, 1, 0.8); wall(gap, 9.8, 4.1, 4.5, 1, 0.6); // 1층 맨 뒤와 벽 사이
-    stands.add(meshOf(gap, { color: '#4c566c' }));
-    // 광고판 (팀이 바뀌면 그림만 바꿔요) 와 윗면
-    const b = batch();
-    // 그림에는 여섯 판이 나란히 있어요: 0~2 = 왼쪽 팀 색, 3~5 = 오른쪽 팀 색 (짝수 판에 글자). 옆벽도 그쪽 팀 색으로 골라 세워요
-    const panel = (i, p0, p1, f) => quad(b, [[...p0], [...p1], [p1[0], 0.97, p1[2]], [p0[0], 0.97, p0[2]]], [[i / 6, 0], [(i + 1) / 6, 0], [(i + 1) / 6, 1], [i / 6, 1]], f);
-    for (let i = 0; i < 6; i++) panel(i, [-HALF + i * AD_W, 0, -FAR], [-HALF + (i + 1) * AD_W, 0, -FAR], 1);
-    for (let k = 0; k * AD_W < FAR + NEAR; k++) {
-      const z0 = -FAR + k * AD_W, z1 = z0 + AD_W;
-      panel(k % 2 ? 0 : 1, [-HALF, 0, z1], [-HALF, 0, z0], 0.88);
-      panel(k % 2 ? 5 : 4, [HALF, 0, z0], [HALF, 0, z1], 0.88);
-    }
-    boards = meshOf(b);
-    const cap = batch();
-    ledge(cap, 0, 0.12, 0.97, 1, 1);
-    stands.add(boards, meshOf(cap, { color: '#c9d2e0' }));
     // 소품 (심판대 · 벤치 · 기록석 · 카메라): 종이 인형처럼 세워요
-    const art = propArt(), group = new Map();
+    const art = propSet(), group = new Map();
     for (const o of arenaProps()) {
       const im = art[o.art], w = im.width / WALL_PPM / 2, h = im.height / WALL_PPM;
       if (!group.has(o.art)) group.set(o.art, batch());
@@ -241,7 +231,6 @@ const hd2d = (() => {
     for (const [name, g] of group) {
       const m = meshOf(g, { map: texture(art[name]), alphaTest: 0.5 }), at = arenaProps().filter((o) => o.art === name);
       const mid = (k) => at.reduce((n, o) => n + o[k], 0) / at.length;
-      m.userData.prop = true;
       if (name !== 'refStand') props.push({ geo: m.geometry, list: at, base: m.geometry.attributes.position.array.slice() }); // 심판대는 주심과 맞춰야 해서 그대로
       stands.add(m, castShadow(m, 0.28, 9 - mid('y'), -mid('x')));
     }
@@ -270,22 +259,36 @@ const hd2d = (() => {
     quad(b, [[9 - y1, h, z(x0)], [9 - y1, h, z(x1)], [9 - y0, h, z(x1)], [9 - y0, h, z(x0)]], UNIT);
     return b;
   }
-  function buildFloor() {
+  // 경기장 그림이 없을 때의 바닥 그림: 색은 지금 경기장과 같아요
+  function floorMap() {
     const c = pixelsCanvas(floorTex()[0]), g = c.getContext('2d');
-    const { x: X0, y: Y0, w, h, ppm } = FLOOR_BOX;
+    const { x: X0, y: Y0, ppm } = FLOOR_BOX;
     const r = (x, y, rw, rh) => g.fillRect(Math.round((x - X0) * ppm), Math.round((y - Y0) * ppm), Math.max(1, Math.round(rw * ppm)), Math.max(1, Math.round(rh * ppm)));
     g.fillStyle = '#ffffff';
     const L = 0.05;
     r(0, 0, 9, L); r(0, 18 - L, 9, L); r(0, 0, L, 18); r(9 - L, 0, L, 18); // 바깥 선
     for (const y of [6 - L, 9, 12]) r(0, y, 9, L); // 어택 라인 · 가운데 선
     for (const y of [6 - L, 12]) for (let k = 0; k < 5; k++) { r(-1.75 + k * 0.35, y, 0.15, L); r(9.2 + k * 0.35, y, 0.15, L); } // 코트 밖으로 잇는 점선
+    return texture(c);
+  }
+  function placeFloor(on) {
+    floor.visible = plain.visible = on;
+    const id = courtNow().id;
+    if (!on || id === plainFor) return;
+    plainFor = id;
+    if (floor.material.map) floor.material.map.dispose();
+    floor.material.map = floorMap();
+    floor.material.needsUpdate = true;
+    plain.material.color.set(floorColor().free[1]);
+  }
+  function buildFloor() {
+    const { x: X0, y: Y0, w, h } = FLOOR_BOX;
     // 바닥은 깊이를 안 적어요: 몸을 던져 누운 선수 그림이 바닥 밑으로 잘리지 않게
-    const floor = meshOf(floorQuad(X0, Y0, X0 + w, Y0 + h, 0, true), { map: texture(c), depthWrite: false });
+    floor = meshOf(floorQuad(X0, Y0, X0 + w, Y0 + h, 0, true), { depthWrite: false });
     floor.renderOrder = -10;
-    // 관중석을 껐을 때 바깥까지 채우는 바닥
-    const b = batch();
+    const b = batch(); // 바깥까지 채우는 바닥
     quad(b, [[-90, 0, 40], [90, 0, 40], [90, 0, -90], [-90, 0, -90]], UNIT);
-    plain = meshOf(b, { color: '#2f769f', depthWrite: false });
+    plain = meshOf(b, { depthWrite: false });
     plain.renderOrder = -11;
     // 원·선·그림자를 그리는 얇은 판 (camera.js floorPass)
     const F = FLOOR_PASS, wide = (F.x1 - F.x0) * F.PPM, tall = (F.y1 - F.y0) * F.PPM;
@@ -463,6 +466,7 @@ const hd2d = (() => {
   }
   const lights = new T.Group(); // 조명을 켰을 때만 보이는 것들
   const glow = { value: 1 };    // 선수 머리·어깨의 빛 세기 (0 = 끔)
+  const noPaint = [];           // 경기장 그림에는 이미 그려져 있어서, 그림이 없을 때만 보이는 빛들
   const tinted = [];            // 조명을 켜면 어두워지는 것들: [재질, 원래 색, 어두운 색]
   // 움직이지 않는 물건의 그림자
   function castShadow(mesh, alpha, x = 0, z = -4.5) {
@@ -555,6 +559,7 @@ const hd2d = (() => {
     c.getContext('2d').putImageData(im, 0, 0);
     const dim = meshOf(floorQuad(F.x, F.y, F.x + F.w, F.y + F.h, 0, true), { map: texture(c), transparent: true, depthWrite: false });
     dim.renderOrder = -5;
+    noPaint.push(dim);
     lights.add(dim);
     // 천장에서 내려오는 은은한 빛줄기
     const beam = document.createElement('canvas');
@@ -569,12 +574,13 @@ const hd2d = (() => {
     for (const x of [-11, -4, 4, 11]) quad(b, [[x - 4, 0.5, -11.5], [x + 4, 0.5, -11.5], [x + 4, 13, -11.5], [x - 4, 13, -11.5]], UNIT);
     const rays = meshOf(b, { map: texture(beam), transparent: true, opacity: 0.2, depthWrite: false, blending: 2 }); // 2 = 더하기 (빛)
     rays.renderOrder = 2;
+    noPaint.push(rays);
     lights.add(rays);
-    // 관중석은 어둑하게. 광고판은 스스로 빛나니까 그대로
+    // 소품은 살짝 어둑하게
     stands.traverse((o) => {
-      if (!o.material || o === boards || o.name === 'shadow') return;
+      if (!o.material || o.name === 'shadow') return;
       const base = o.material.color.clone();
-      tinted.push([o.material, base, base.clone().multiply(new T.Color(o.userData.prop ? '#dfe3f2' : o.userData.crowd ? '#b9bfdc' : '#8d96bd'))]);
+      tinted.push([o.material, base, base.clone().multiply(new T.Color('#dfe3f2'))]);
     });
     scene.add(lights);
   }
@@ -593,11 +599,12 @@ const hd2d = (() => {
   //  ③ 선수·공·네트·이름(layer 1)을 그 위에 그려요. 그래서 경기에 필요한 것은 늘 또렷해요.
   const BACK = '#10162a'; // 아무것도 없는 곳의 색
   const FX = {
-    FAR: [-10.5, 0, -19, 3], // 먼 쪽: 바닥 Z = -10.5 부터 흐려지기 시작해서, 관중석(Z -19, 높이 3m)에서 가장 흐려요
+    FAR: [-13.4, 0.97, -30, 9], // 먼 쪽: 광고판 위(Z = -13.4)부터 흐려지기 시작해서, 2층 관중석(Z -30, 높이 9m)에서 가장 흐려요
     NEAR: [1.6, 0, 4.6, 0],  // 가까운 쪽: 사이드라인 1.6m 앞부터 4.6m 앞(벤치)까지
     SIZE: 0.0042,  // 가장 흐린 곳의 번짐 크기 (화면 높이의 비율)
     BRIGHT: 0.62,  // 이보다 밝은 곳(0~1)만 빛이 번져요
     GLOW: 0.75,    // 번지는 빛의 세기
+    PAINT: [0.86, 0.5], // 홈 경기장 그림일 때의 BRIGHT · GLOW: 코트가 밝은 크림색인 경기장(흥국생명 · SOOP)이 하얗게 날아가지 않게
   };
   let fx = null;
   function fxMaterial(uniforms, body, opt = {}) {
@@ -679,7 +686,9 @@ const hd2d = (() => {
       fxPass('soft', b.texture, a, 0, (r * 4) / H);
     }
     if (display.bloom) {
-      fx.bright.uniforms.line.value = screenV(FX.FAR[0], 0);
+      fx.bright.uniforms.line.value = screenV(-10.5, 0);
+      fx.bright.uniforms.from.value = back.visible ? FX.PAINT[0] : FX.BRIGHT;
+      fx.glow.uniforms.power.value = back.visible ? FX.PAINT[1] : FX.GLOW;
       fxPass('bright', fx.copy, c, 2 / W, 2 / H);
       for (const wide of [1, 2]) { // 두 번 번지게 해서 부드럽게
         fxPass('soft', c.texture, d, (H * 0.007 * wide) / W, 0);
@@ -715,6 +724,7 @@ const hd2d = (() => {
     renderer.setClearColor(BACK, 1); // scene.background 를 쓰면 두 번에 나눠 그릴 때(화면 효과) 앞 그림이 지워져요
     camera = new T.PerspectiveCamera(40, 1, 0.5, 200);
     buildFloor();
+    buildBack();
     buildStands();
     buildNet();
     buildReferee();
@@ -729,7 +739,7 @@ const hd2d = (() => {
     const cv = renderer.domElement;
     cv.style.display = on ? 'block' : 'none';
     if (!on) return;
-    cw = w; ch = h;
+    cw = w; ch = h; backKey = '';
     renderer.setPixelRatio(Math.min(2, dpr)); // 폰은 2배까지만 (더 촘촘해도 차이가 안 보이고 느려져요)
     renderer.setSize(w, h, false);
     cv.style.width = w + 'px';
@@ -739,7 +749,7 @@ const hd2d = (() => {
   // 카메라: camera.js 의 값(CAMS.hd, tilt)을 그대로 따라가요
   const m4 = new T.Matrix4();
   function aim() {
-    const C = CAMS.hd, phi = camPitch(C);
+    const C = CAMS[display.cam], phi = camPitch(C);
     const c = Math.cos(phi), s = Math.sin(phi), cy = Math.cos(C.yaw || 0), sy = Math.sin(C.yaw || 0);
     camera.position.set(C.pan || 0, C.HEIGHT, C.DIST);
     camera.up.set(sy * s, c, -cy * s);
@@ -926,20 +936,15 @@ const hd2d = (() => {
 
   // ---------- 매 화면 ----------
   api.render = function (people, balls) {
-    frameNo++; fresh = 0; tagTurns = 1;
+    frameNo++; fresh = 0; tagTurns = 1; backKey = '';
     zooming = Math.abs(tilt.F - zoomWas) > 0.01; zoomWas = tilt.F;
     const view = aim();
+    const painted = placeBack();
+    placeFloor(!painted);
+    for (const m of noPaint) m.visible = !painted;
     stands.visible = display.arena;
     straightProps();
-    placeCrowd();
     placeReferee();
-    const teams = game.teams.our + '|' + game.teams.opp + '|' + flipped;
-    if (teams !== boardKey) { // 경기하는 팀이 바뀌거나 코트를 뒤집으면 광고판을 새로
-      boardKey = teams;
-      if (boards.material.map) boards.material.map.dispose();
-      boards.material.map = texture(pixelsCanvas(boardTex(teamBoards())[0]), { repeat: true });
-      boards.material.needsUpdate = true;
-    }
     drawFloor();
     setLight(display.light);
     for (const a of actors.values()) a.root.visible = a.name.visible = a.under.visible = a.shades[0].visible = a.shades[1].visible = a.shades[2].visible = a.shades[3].visible = false;
@@ -969,6 +974,22 @@ const hd2d = (() => {
     if (display.blur || display.bloom) renderWithEffects();
     else { camera.layers.enableAll(); renderer.render(scene, camera); }
     warmUp(people);
+  };
+  // 중계 시점(2D)의 배경: 경기장 그림만 그려요. 그림이 아직 없으면 false (그때는 js/view/arena.js 가 그려요)
+  let backKey = '';
+  api.renderBack = function () {
+    if (!placeBack()) return false;
+    aim();
+    const { base, crowd, hop } = paint;
+    const key = [base.value.id, crowd.value.id, hop.value.x, hop.value.y, ads.visible, display.paint, cw, ch, renderer.getPixelRatio(), ...camera.position.toArray(), ...camera.projectionMatrix.elements].join();
+    if (key === backKey) return true; // 지난 화면과 똑같으면 그대로
+    backKey = key;
+    const hide = scene.children.filter((o) => o.visible && o !== back && o !== ads && o !== words);
+    for (const o of hide) o.visible = false;
+    camera.layers.set(0);
+    renderer.render(scene, camera);
+    for (const o of hide) o.visible = true;
+    return true;
   };
   api.info = () => renderer.info;
   api.skins = () => skins.size;

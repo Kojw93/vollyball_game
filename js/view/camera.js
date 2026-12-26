@@ -51,6 +51,8 @@ const display = {
   crowd: load('vb_crowd_v1', true), // 관중 (js/view/people.js)
   bench: load('vb_bench_v1', true), // 감독 · 코치 · 후보 선수 (js/view/bench.js)
   arena: load('vb_arena_v1', true), // 도트 경기장 배경 (js/view/arena.js). 끄면 단색 코트
+  paint: load('vb_paint_v1', false), // 홈 경기장을 도트 대신 예쁜 그림으로 (js/view/homes.js)
+  ads: load('vb_ads_v1', false), // 바닥 광고 (중계 · 입체 도트). 12/26 사용자: 기능만 넣고 처음에는 꺼 두기
   cam: CAMS[load('vb_cam_v1', 'top')] ? load('vb_cam_v1', 'top') : 'top', // 시점
 };
 const tiltOn = () => !floorPass && display.cam !== 'top';     // 원근(멀리 있는 게 작게) 시점인지: 탑뷰만 아니에요
@@ -65,6 +67,9 @@ function glView(id = display.cam) {
   const v = GL_VIEWS[id] && GL_VIEWS[id].get();
   return v && v.ready ? v : null;
 }
+// 중계 시점은 선수를 2D 로 그리지만, 홈 경기장 그림은 입체 도트의 그래픽카드 캔버스를 뒤에 깔아서 보여줘요 (안 되는 기기에서는 js/view/arena.js 도트 경기장)
+const glBack = () => (display.cam === 'tv' && display.arena ? glView('hd') : null);
+const glFor = (id) => (id === 'tv' ? 'hd' : id); // 그 시점에 필요한 입체 파일
 const arenaOn = () => display.arena && tiltOn() && !real3d(); // 도트 경기장을 그릴지 (탑뷰는 단색 코트, 입체 도트는 따로 그려요)
 // 시점 바꾸기 (코트 오른쪽 위 🎥 버튼, 키보드 V)
 //  가로 화면(폰 가로 · PC, js/view/layout.js)과 세로 화면은 시점을 따로 기억해요 (가로는 처음에 중계 시점)
@@ -77,7 +82,7 @@ function setCam(id) {
   loadGl(id);
   resize();
 }
-// 입체 파일(Three.js 약 0.5MB)은 입체 도트 시점을 처음 고를 때만 불러와요. 준비되기 전에는 비스듬한 그림으로 보여요
+// 입체 파일(Three.js 약 0.5MB)은 입체 도트나 중계 시점을 처음 고를 때만 불러와요. 준비되기 전에는 비스듬한 그림으로 보여요
 const glLoads = {};
 function loadScript(src) {
   return glLoads[src] || (glLoads[src] = new Promise((ok, no) => {
@@ -88,7 +93,8 @@ function loadScript(src) {
     document.body.appendChild(el);
   }));
 }
-function loadGl(id) {
+function loadGl(cam) {
+  const id = glFor(cam);
   const v = GL_VIEWS[id];
   if (!v || v.asked) return;
   v.asked = true;
@@ -208,7 +214,7 @@ function resize() {
   canvas.style.height = ch + 'px';
   canvas.width = Math.round(cw * dpr);
   canvas.height = Math.round(ch * dpr);
-  for (const id in GL_VIEWS) { const v = glView(id); if (v) v.resize(cw, ch, dpr, id === display.cam); }
+  for (const id in GL_VIEWS) { const v = glView(id); if (v) v.resize(cw, ch, dpr, id === display.cam || (id === 'hd' && !!glBack())); }
   // 코트 위 지시 창이 네트에 맞춰 붙도록 네트 높이(%)를 알려줘요 (style.css .court-ov)
   const wrap = document.getElementById('courtWrap');
   if (wrap) {

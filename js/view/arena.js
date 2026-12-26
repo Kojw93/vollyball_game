@@ -5,6 +5,7 @@
 //  - 바닥에는 광고를 넣지 않아요 (12/22 사용자: 정신없음). 광고판은 지금 경기하는 두 팀 색이고, 글자는 BOARD_TEXT 하나만, 한 판씩 건너뛰며 써요 (12/22 사용자).
 //  - 주심과 관중 그림은 js/view/people.js. 감독 · 카메라맨은 아직 없어요 (그림을 만들면 arenaProps 에 넣으면 돼요).
 //  - 경기장은 카메라에 붙어 있어요: 코트를 바꿔도(코트 체인지) 먼 쪽에 늘 관중석이 보여요.
+//  - 색은 지금 하는 홈 경기장 색이에요 (js/view/homes.js). 중계 시점은 보통 홈 경기장 그림(js/view/hd2d.js renderBack)을 쓰고, 그래픽카드를 못 쓸 때만 여기 도트 경기장이 나와요.
 //  - 탑뷰는 단색 코트라 이 파일을 안 써요 (js/view/camera.js arenaOn)
 // =====================================================================
 
@@ -199,18 +200,23 @@ function backWallTex() {
   }), WALL_PPM);
 }
 
-// 바닥 색 [어두움, 보통, 밝음, 빛]. 단색 코트(탑뷰, 경기장을 껐을 때)도 여기 '보통' 색을 써요 (js/view/draw.js drawPlainCourt)
-const FLOOR_COLOR = {
-  front: ['#c8642f', '#cf6b34', '#d5733b', '#dc7d45'],
-  back: ['#dc8f5c', '#e29764', '#e79f6d', '#ecaa7a'],
-  free: ['#2b7099', '#2f769f', '#357da6', '#3f89b1'],
-};
+// 바닥 색 [어두움, 보통, 밝음, 빛]: 지금 경기장 색 (js/view/homes.js). 단색 코트(탑뷰, 경기장을 껐을 때)도 여기 '보통' 색을 써요 (js/view/draw.js drawPlainCourt)
+const floorShades = new Map();
+function floorColor() {
+  const { id, floor } = courtNow();
+  let c = floorShades.get(id);
+  if (!c) {
+    const [front, back, free] = floor.map((hex) => [0.95, 1, 1.04, 1.08].map((f) => shadeDot(hex, f)));
+    floorShades.set(id, c = { front, back, free });
+  }
+  return c;
+}
 // 바닥: 앞 구역(어택 라인 안)은 진하게, 뒤 구역은 연하게, 바깥은 파랗게. 은은한 조명 빛과 매트 이음선
 function floorTex() {
   const { x: X0, y: Y0, w, h, ppm } = FLOOR_BOX;
   const W = w * ppm, H = h * ppm, out = new Int32Array(W * H);
   const zone = (names) => names.map(packHex); // [어두움, 보통, 밝음, 빛]
-  const FRONT = zone(FLOOR_COLOR.front), BACK = zone(FLOOR_COLOR.back), FREE = zone(FLOOR_COLOR.free);
+  const color = floorColor(), FRONT = zone(color.front), BACK = zone(color.back), FREE = zone(color.free);
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const x = X0 + (i + 0.5) / ppm, y = Y0 + (j + 0.5) / ppm;
@@ -230,16 +236,19 @@ function floorTex() {
 
 // 처음 그릴 때 한 번만 만들어요
 let arenaArt = null;
+let propIms = null; // 소품 그림 (중계 시점은 배경이 그림이어도 소품은 여기 것을 써요)
+const propSet = () => propIms || (propIms = propArt());
 function buildArena() {
-  const rows = [];
+  const rows = [], seats = courtNow().seats.map((c) => [c, shadeDot(c, 1.35)]); // 층마다 [의자 색, 가끔 섞이는 색]
   // off = 광고판에서 몇 m 뒤, h = 꼭대기 높이 (m). 가까운 것부터
   rows.push({ off: 0, h: 0.97, tex: null, board: true });
   rows.push({ off: 1.8, h: 1.25, tex: frontWallTex() });
-  for (let i = 0; i < 8; i++) rows.push({ off: 2.5 + i * 0.85, h: 1.45 + i * 0.45, tex: seatTex(i, 0.9 - i * 0.03, ['#2d5fae', '#4b86d0']), tier: 0, kind: i % CROWD.KINDS });
+  for (let i = 0; i < 8; i++) rows.push({ off: 2.5 + i * 0.85, h: 1.45 + i * 0.45, tex: seatTex(i, 0.9 - i * 0.03, seats[0]), tier: 0, kind: i % CROWD.KINDS });
   rows.push({ off: 9.8, h: 7.0, tex: ribbonTex() });
-  for (let i = 0; i < 7; i++) rows.push({ off: 10.6 + i * 0.85, h: 7.3 + i * 0.55, tex: seatTex(i + 20, 0.6 - i * 0.03, ['#2f6d64', '#3d8a7c']), tier: 1, kind: i % CROWD.KINDS });
+  for (let i = 0; i < 7; i++) rows.push({ off: 10.6 + i * 0.85, h: 7.3 + i * 0.55, tex: seatTex(i + 20, 0.6 - i * 0.03, seats[1]), tier: 1, kind: i % CROWD.KINDS });
   rows.push({ off: 17.5, h: 19, tex: backWallTex() });
-  arenaArt = { rows, floor: floorTex(), props: propArt() };
+  arenaArt = { id: courtNow().id, rows, floor: floorTex() };
+  boardKey = arenaKey = '';
 }
 
 // ---------- 소품 그림 ----------
@@ -324,7 +333,7 @@ function arenaP(x, y, h) {
 
 // 바닥 · 광고판 · 관중석. 카메라가 그대로면 지난번에 찍은 그림을 다시 써요
 function drawArena(W, H) {
-  if (!arenaArt) buildArena();
+  if (!arenaArt || arenaArt.id !== courtNow().id) buildArena(); // 경기장이 바뀌면 색을 새로
   // 경기하는 팀이 바뀌거나 코트를 뒤집으면 광고판만 새로 만들어요
   const teams = game.teams.our + '|' + game.teams.opp + '|' + flipped;
   if (teams !== boardKey) {
@@ -506,7 +515,7 @@ function paintArena(px, bw, bh, C) {
 
 // 소품 하나 (발밑 가운데가 (x, y))
 function drawProp(o) {
-  const im = arenaArt.props[o.art], c = arenaP(o.x, o.y, 0);
+  const im = propSet()[o.art], c = arenaP(o.x, o.y, 0);
   const k = vzAt(c) / WALL_PPM, w = im.width * k, h = im.height * k;
   ctx.fillStyle = 'rgba(8,14,30,0.28)';
   ctx.fillRect(c.X - w * 0.5, c.Y - Math.max(1, h * 0.03), w, Math.max(2, h * 0.06));

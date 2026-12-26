@@ -2,9 +2,9 @@
 //  시작 화면 (start.html) — 게임 화면과 따로 된 페이지예요
 //  - 첫 화면: 새 게임 / 이어하기
 //  - 새 게임: 🏐 연습 경기 / 🗓️ 리그 / 🎬 시나리오 → 옵션 화면 (점수 방식, js/core/formats.js) → 빈 슬롯에서 새로 시작 (빈 슬롯이 없으면 덮어쓸 슬롯 고르기)
-//    연습 경기는 그다음 우리 팀 / 상대 팀 고르기 화면이 나와요
+//    연습 경기는 그다음 우리 팀 / 상대 팀 / 경기할 코트 고르기 화면이 나와요
 //    시나리오는 그다음 시나리오 고르기 화면 (지금은 "신인감독 김연경" 하나, js/core/scenario.js)
-//  - start.html#teams: 게임 화면의 "팀 다시 고르기"로 오면 지금 연습 경기 슬롯의 팀 고르기 화면
+//  - start.html#teams: 게임 화면의 "팀 · 코트 다시 고르기"로 오면 지금 연습 경기 슬롯의 팀 고르기 화면
 //  - 이어하기: 저장 슬롯 고르기 (지우기도 여기서)
 //  - 고르면 js/view/slots.js playSlot 이 게임 화면(index.html)으로 보내요
 // =====================================================================
@@ -15,6 +15,8 @@ let newScenarioId = null; // 새 게임 → 시나리오에서 고른 시나리�
 let newFormat = 'real'; // 옵션 화면에서 고른 점수 방식 (js/core/formats.js)
 let teamSlot = null;    // 팀 고르기: 저장할 슬롯 { n, fresh(새 게임인지) }
 let teamPick = { ...DEFAULT_TEAMS }; // 팀 고르기에서 고른 두 팀
+
+let courtPick = null; // 팀 고르기에서 고른 경기장 (안 고르면 우리 팀 홈)
 
 const back = '<button class="st-back" data-st="menu">← 뒤로</button>';
 function slotCard(s, btns) {
@@ -52,7 +54,7 @@ function renderStart() {
       <h3 class="st-side">점수 방식</h3>
       <div class="st-cards">${Object.entries(MATCH_FORMATS).map(([id, f]) => `<button class="st-card ${newFormat === id ? 'on' : ''}" data-format="${id}" aria-pressed="${newFormat === id}">
         <span class="st-card-title">${f.icon} ${f.name}</span><span class="st-card-desc">${f.desc}</span></button>`).join('')}</div>
-      <button class="st-big st-go" data-st-options="1">${newType === 'practice' ? '다음: 팀 고르기' : '게임 시작'}</button>
+      <button class="st-big st-go" data-st-options="1">${newType === 'practice' ? '다음: 팀과 코트 고르기' : '게임 시작'}</button>
       <p class="note st-center">점수 방식은 이 게임의 모든 경기에 적용되고, 시작한 뒤에는 바꿀 수 없어요.</p>`;
   } else if (startView === 'full') {
     html = `${back}<h2 class="st-ask">빈 슬롯이 없어요</h2>
@@ -74,10 +76,14 @@ function renderStart() {
     const grid = (side) => `<div class="st-teams">${TEAM_DATA.map((t) => `<button class="st-team ${teamPick[side] === t.id ? 'on' : ''}" data-tside="${side}" data-tid="${t.id}">
       <b><i class="team-dot" style="background:${t.color.home}"></i> ${escapeHtml(t.name)}</b><small>${escapeHtml(t.full)}</small></button>`).join('')}</div>`;
     const info = (side) => { const t = teamInfo(teamPick[side]); return `${escapeHtml(t.full)}${t.coach ? ` · 감독 ${escapeHtml(t.coach)}` : ''}`; };
+    const at = courtPick || teamPick.our;
+    const courts = `<div class="st-courts">${HOME_COURTS.map((c) => `<button class="st-court ${at === c.id ? 'on' : ''}" data-court="${c.id}" aria-pressed="${at === c.id}">
+      <img src="img/arenas/${c.id}-small.webp" alt="" width="320" height="181"><b>${escapeHtml(c.name)}</b><small>${escapeHtml(teamInfo(c.id).name)} 홈</small></button>`).join('')}</div>`;
     html = `<button class="st-back" data-st="${teamSlot && !teamSlot.fresh ? 'game' : 'options'}">← 뒤로</button>
-      <h2 class="st-ask">🏐 연습 경기 · 팀 고르기</h2>
+      <h2 class="st-ask">🏐 연습 경기 · 팀과 코트 고르기</h2>
       <h3 class="st-side">🔵 우리 팀 <small>${info('our')}</small></h3>${grid('our')}
       <h3 class="st-side">🔴 상대 팀 <small>${info('opp')}</small></h3>${grid('opp')}
+      <h3 class="st-side">🏟️ 경기할 코트 <small>안 고르면 우리 팀 홈 경기장에서 해요.</small></h3>${courts}
       ${same ? '<p class="note bad st-center">우리 팀과 상대 팀은 다른 팀으로 골라 주세요.</p>' : ''}
       <button class="st-big st-go" data-st-play="1" ${same ? 'disabled' : ''}>경기 시작</button>
       <p class="note st-center">V-리그 여자부 2026-27 실제 선수 명단이에요. 능력치·키는 아직 포지션별 임시값이에요.${teamSlot && !teamSlot.fresh ? ' 팀을 바꾸면 지금 하던 경기는 1세트 0:0부터 새로 시작해요.' : ''}</p>`;
@@ -116,6 +122,7 @@ document.getElementById('startBody').addEventListener('click', (e) => {
     return;
   }
   if (b.dataset.tside) { teamPick[b.dataset.tside] = b.dataset.tid; renderStart(); return; }
+  if (b.dataset.court) { courtPick = b.dataset.court; renderStart(); return; }
   if (b.dataset.stPlay) { playTeams(); return; }
   if (b.dataset.go) { playSlot(+b.dataset.go); return; }
   if (b.dataset.del) {
@@ -132,6 +139,7 @@ function startNew(n, over = false) {
   if (newType !== 'practice') { if (over) clearSlot(n); saveFormat(n); playSlot(n, newType); return; }
   teamSlot = { n, fresh: true, over };
   teamPick = { ...DEFAULT_TEAMS };
+  courtPick = null;
   show('teams');
 }
 // 옵션 화면에서 고른 점수 방식을 그 슬롯에 저장
@@ -153,6 +161,7 @@ function playTeams() {
   const { n, fresh, over } = teamSlot;
   const key = (k) => storeKey(k, n, 'practice');
   const get = (k) => { try { return JSON.parse(rawGet(key(k))); } catch (e) { return null; } };
+  const saveCourt = () => rawSet(key('vb_court_v1'), JSON.stringify(courtPick || teamPick.our));
   if (fresh) {
     if (over) clearSlot(n);
     saveFormat(n);
@@ -160,22 +169,24 @@ function playTeams() {
     // 팀이 바뀐 쪽은 선수단을 새로 만들고, 경기는 1세트 0:0부터 (게임 화면의 팀 바꾸기와 같아요)
     const old = { ...DEFAULT_TEAMS, ...(get('vb_teams_v1') || {}) };
     const changed = ['our', 'opp'].filter((side) => old[side] !== teamPick[side]);
-    if (!changed.length) { playSlot(n); return; }
+    if (!changed.length) { saveCourt(); playSlot(n); return; } // 코트만 바꾸면 하던 경기는 그대로
     for (const side of changed) rawDel(key(side === 'our' ? 'vb_our_v2' : 'vb_opp_v2'));
     rawDel(key('vb_match_v1'));
     rawDel(key('vb_server_v1'));
   }
   rawSet(key('vb_teams_v1'), JSON.stringify(teamPick));
+  saveCourt();
   rawSet(slotTimeKey(n), String(Date.now()));
   playSlot(n, 'practice');
 }
 
 clearPlayFlag(); // 시작 화면에 오면 게임 화면에서 나온 거예요
-// 게임 화면의 "팀 다시 고르기"로 왔으면: 지금 연습 경기 슬롯의 팀 고르기 화면
+// 게임 화면의 "팀 · 코트 다시 고르기"로 왔으면: 지금 연습 경기 슬롯의 팀 고르기 화면
 if (location.hash === '#teams' && slotType(activeSlot) === 'practice') {
   history.replaceState(null, '', 'start.html');
   teamSlot = { n: activeSlot, fresh: false };
   teamPick = { ...DEFAULT_TEAMS, ...(slotLoad(activeSlot, 'vb_teams_v1', {}) || {}) };
+  courtPick = slotLoad(activeSlot, 'vb_court_v1', null);
   startView = 'teams';
 }
 renderStart();
