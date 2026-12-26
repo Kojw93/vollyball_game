@@ -157,13 +157,13 @@ const setLine = () => {
 // 리그 경기면 점수판에 몇 라운드 경기인지
 function leagueLine() {
   if (typeof scenarioLine === 'function' && slotType(activeSlot) === 'scenario') return scenarioLine(); // js/view/scenario.js
-  if (!inLeagueCtx()) return '<p class="sb-league practice">연습 경기 · 리그 기록에 안 들어가요</p>';
+  if (!inLeagueCtx()) return '<p class="sb-league practice">연습 경기 · ' + courtNow().name + ' · 리그 기록에 안 들어가요</p>';
   const p = leaguePending();
   if (!p) {
     if (match.leagueDone) return '<p class="sb-league">🗓️ 리그 경기 끝 (결과가 리그에 들어갔어요)</p>';
     return '<p class="sb-league practice">지금 할 리그 경기가 없어요 · 리그 메뉴에서 다음 우리 경기를 여세요</p>';
   }
-  return `<p class="sb-league">${season.days[p.day].post ? '🌸 봄배구' : '🗓️ 리그'} ${dayName(season, p.day)}</p>`;
+  return `<p class="sb-league">${season.days[p.day].post ? '🌸 봄배구' : '🗓️ 리그'} ${dayName(season, p.day)} · ${courtNow().name}</p>`;
 }
 function renderScore() {
   const m = match;

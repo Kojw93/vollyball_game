@@ -125,7 +125,7 @@
           <button id="resetSet" class="link">세트 처음부터</button>
           <button id="resetMatch" class="link">경기 처음부터</button>
           <button id="openRecords" class="link">📊 경기 기록</button>
-          <button id="pickTeams" class="link practice-only">🏆 팀 다시 고르기</button>
+          <button id="pickTeams" class="link practice-only">🏆 팀 · 코트 다시 고르기</button>
         </div>
       </div>
       <details id="layers">
@@ -134,7 +134,9 @@
         <label><input type="checkbox" id="tvFlip"> 중계 시점: 코트 체인지 (세트 사이, 마지막 세트)</label>
         <label><input type="checkbox" id="flipCourt"> 다른 시점에서도 코트 체인지</label>
         <label><input type="checkbox" id="tvZoom"> 중계 시점: 실제 중계처럼 줌인</label>
-        <label><input type="checkbox" id="arenaOn"> 도트 경기장 (느린 폰이면 꺼 보세요)</label>
+        <label><input type="checkbox" id="arenaOn"> 경기장 배경 (느린 폰이면 꺼 보세요)</label>
+        <label><input type="checkbox" id="paintOn"> 경기장을 도트 대신 그림으로 (중계 · 입체 도트)</label>
+        <label><input type="checkbox" id="adsOn"> 바닥 광고 (중계 · 입체 도트)</label>
         <label><input type="checkbox" id="realBodyOn"> 실제 신체 비율 선수 (시험)</label>
         <label><input type="checkbox" id="crowdOn"> 관중 (느린 폰이면 꺼 보세요)</label>
         <label><input type="checkbox" id="benchOn"> 감독 · 코치 · 후보 선수 (느린 폰이면 꺼 보세요)</label>
@@ -264,6 +266,7 @@
           <li><b>도트 선수</b>: 유니폼 = 팀 옷 색 (두 팀 색이 비슷하면 상대 팀은 흰 원정 옷을 입어요). <b>리베로</b>는 다른 색 옷이에요. 얼굴·머리 모양·머리 색·키는 선수마다 달라요. 리시브·토스·스파이크·블록·몸 던지기·서브·득점 기쁨 동작을 해요.</li>
           <li><b>발밑 고리</b>: <b>흰색이면 전위</b>(2·3·4번 자리), <b>검은색이면 후위</b>(1·5·6번 자리). 노란 바깥 고리는 서버나 지금 공을 다루는 선수예요.</li>
           <li><b>🎥 시점</b>: 코트 오른쪽 위 🎥 버튼(키보드 V)을 누를 때마다 <b>탑뷰</b>(위에서 내려다봄. 선수는 등번호 원, 주심과 감독은 글자 원으로 보여줘요. 가로 화면에서는 코트도 가로로 누워요) → <b>비스듬히</b>(우리 팀 뒤에서 비스듬히 내려다봄, 도트) → <b>중계</b>(TV 중계처럼 옆에서. 코트는 늘 수평이에요. 서브할 때는 코트 전체를, 랠리 때는 코트 가운데를 당겨서 보여주고, 공이 많이 벗어날 때만 따라가요. 지시를 고를 때는 코트 전체를 보여줘요. "코트에 보일 것"에서 줌인을 끌 수 있어요) → <b>입체 도트</b>(시험판: 진짜 입체 경기장에 도트 선수를 세웠어요. 중계처럼 옆에서 봐요. 화면이 느리면 "코트에 보일 것"에서 조명·흐림·빛 번짐을 끌 수 있어요) 순서로 바뀌어요. 계산은 똑같고 보이는 모습만 달라요. 입체 도트는 처음 고를 때 파일을 불러와서 잠깐 걸릴 수 있어요.</li>
+          <li><b>🏟️ 경기장</b>: 프로 7개 구단과 원더독스의 홈 경기장이 있어요. 리그는 <b>홈팀</b> 경기장, 시나리오는 <b>원더독스</b> 경기장에서 하고, 연습 경기는 시작 전 팀을 고르는 화면에서 <b>코트</b>도 골라요. 중계와 입체 도트에서 경기장 모습이 다 보이고, 탑뷰와 비스듬히에서는 바닥과 의자 색이 그 경기장 색이에요. "코트에 보일 것"에서 도트 대신 그림으로 보기, 바닥 광고, 관중을 켜고 끌 수 있어요.</li>
           <li>1세트와 5세트는 동전 던지기로 먼저 서브할 팀을 정해요. 2~4세트는 지난 세트에 먼저 리시브한 팀이 먼저 서브해요. 세트마다 로테이션은 처음 자리로 돌아가요.</li>
           <li>서브권이 있는 팀이 이기면 같은 선수가 한 번 더 서브해요.</li>
           <li>서브를 받은 팀이 이기면 <b>사이드아웃</b>: 서브권을 가져오고 시계 방향으로 한 칸 <b>로테이션</b>해요. 새로 1번 자리에 온 선수가 서브해요.</li>
@@ -372,6 +375,7 @@
   <script src="js/core/lineup.js"></script>
   <script src="js/core/autoplay.js"></script>
   <!-- 화면 (그리기, 글자·버튼, 누르기): 그래픽을 바꿀 때는 이쪽만 -->
+  <script src="js/view/homes.js"></script>
   <script src="js/view/sprites.js"></script>
   <script src="js/view/art-data.js"></script>
   <script src="js/view/look-data.js"></script>

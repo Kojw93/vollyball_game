@@ -226,9 +226,13 @@ const CROWD = {
   WEAR: ['#e9ecf2', '#39404f', '#7b8496', '#b98a5e', '#5d7a62', '#a8505a', '#d9c49a', '#54688f'],
 };
 // 지금 관중 모습: { our, opp } = 0 앉음 · 1, 2 환호 (번갈아)
+//  득점한 팀 쪽 관중이 환호해요. 홈팀이 득점하면 관중 모두가 환호해요 (js/view/homes.js homeSide)
 function crowdPose() {
   const out = { our: 0, opp: 0 }, over = rallyOver();
-  if (over && over.s < (match.over && game.phase === 'result' ? CROWD.CHEER_WIN : CROWD.CHEER)) out[over.team] = 1 + (Math.floor(over.s / CROWD.BEAT) % 2);
+  if (over && over.s < (match.over && game.phase === 'result' ? CROWD.CHEER_WIN : CROWD.CHEER)) {
+    out[over.team] = 1 + (Math.floor(over.s / CROWD.BEAT) % 2);
+    if (over.team === homeSide()) out[otherTeam(over.team)] = out[over.team];
+  }
   return out;
 }
 // 팬 옷 색 = 팀 상징색 (선수들이 흰 원정 옷을 입어도 팬은 팀 색)

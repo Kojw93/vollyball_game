@@ -17,7 +17,7 @@ function scenarioLine() {
   if (!scenario) return '<p class="sb-league practice">시나리오를 시작하지 않았어요</p>';
   const sc = scenarioInfo(scenario.id);
   const p = scenarioPending();
-  if (p != null) return `<p class="sb-league">🎬 ${escapeHtml(sc.title)} · ${p + 1}번째 경기 / ${sc.stages.length}</p>`;
+  if (p != null) return `<p class="sb-league">🎬 ${escapeHtml(sc.title)} · ${p + 1}번째 경기 / ${sc.stages.length} · ${courtNow().name}</p>`;
   if (match.scenarioDone) return `<p class="sb-league">🎬 ${escapeHtml(sc.title)} · 경기 끝 (결과가 시나리오에 들어갔어요)</p>`;
   return '<p class="sb-league practice">지금 할 시나리오 경기가 없어요 · 시나리오 메뉴에서 다음 경기를 여세요</p>';
 }

@@ -23,6 +23,7 @@ const SLOT_COUNT = 3;
 const SLOT_KEYS = [
   'vb_format_v1',    // 경기 방식: 정식 경기 / 스피드 매치 (js/core/formats.js)
   'vb_teams_v1',     // 우리 팀 · 상대 팀 고르기
+  'vb_court_v1',     // 연습 경기를 하는 경기장 (js/view/homes.js)
   'vb_our_v2',       // 우리 팀 선수단 (능력치 고친 것 포함)
   'vb_opp_v2',       // 상대 팀 선수단
   'vb_match_v1',     // 경기 메뉴의 경기 (점수 · 세트 · 로테이션 · 교체)

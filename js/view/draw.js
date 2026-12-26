@@ -12,13 +12,14 @@ const GRADE_COLOR = {
 };
 
 // ---------- 그리기 ----------
-// 단색 코트 (탑뷰, 도트 경기장을 껐을 때). 색은 도트 경기장 바닥과 같아요 (js/view/arena.js FLOOR_COLOR)
+// 단색 코트 (탑뷰, 도트 경기장을 껐을 때). 색은 도트 경기장 바닥과 같아요 (js/view/arena.js floorColor)
 function drawPlainCourt(W, H) {
-  ctx.fillStyle = FLOOR_COLOR.free[1]; // 바깥(프리존)
+  const color = floorColor();
+  ctx.fillStyle = color.free[1]; // 바깥(프리존)
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = FLOOR_COLOR.back[1];
+  ctx.fillStyle = color.back[1];
   rectM(0, 0, 9, 18);
-  ctx.fillStyle = FLOOR_COLOR.front[1]; // 어택 라인 안쪽
+  ctx.fillStyle = color.front[1]; // 어택 라인 안쪽
   rectM(0, 6, 9, 6);
 
   ctx.strokeStyle = '#fff';
@@ -42,6 +43,7 @@ function draw() {
 
   const gl = glView(), hd = !!gl; // 입체 도트: 코트·네트·선수·공은 뒤쪽 캔버스(js/view/hd2d.js)가 그리고, 여기서는 그 위에 원·글자만 그려요
   if (hd) ctx.clearRect(0, 0, W, H);
+  else if (arenaOn() && glBack() && glBack().renderBack()) ctx.clearRect(0, 0, W, H); // 중계: 홈 경기장 그림을 뒤쪽 캔버스에 (js/view/hd2d.js)
   else if (arenaOn()) drawArena(W, H); // 도트 바닥 · 광고판 · 관중석 (js/view/arena.js)
   else drawPlainCourt(W, H);
 

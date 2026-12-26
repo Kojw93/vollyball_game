@@ -113,11 +113,11 @@ for (const [id, k, store] of [['tvFlip', 'tvFlip', 'vb_tvflip_v1'], ['flipCourt'
   el.addEventListener('change', () => { display[k] = el.checked; save(store, display[k]); swapViewChanged(); renderCoach(); el.blur(); });
 }
 // 하나씩 켜고 끄는 것들: [체크박스 id, display 이름]
-for (const [id, key] of [['tvZoom', 'tvZoom'], ['arenaOn', 'arena'], ['crowdOn', 'crowd'], ['benchOn', 'bench'], ['lightOn', 'light'],
+for (const [id, key] of [['tvZoom', 'tvZoom'], ['arenaOn', 'arena'], ['crowdOn', 'crowd'], ['paintOn', 'paint'], ['adsOn', 'ads'], ['benchOn', 'bench'], ['lightOn', 'light'],
   ['blurOn', 'blur'], ['bloomOn', 'bloom'], ['slowmoOn', 'slowmo'], ['streakOn', 'streak']]) {
   const el = document.getElementById(id);
   el.checked = display[key];
-  el.addEventListener('change', () => { display[key] = el.checked; save(`vb_${key.toLowerCase()}_v1`, display[key]); el.blur(); });
+  el.addEventListener('change', () => { display[key] = el.checked; save(`vb_${key.toLowerCase()}_v1`, display[key]); if (key === 'arena') resize(); el.blur(); });
 }
 const realBodyEl = document.getElementById('realBodyOn'); // 시험: 실제 신체 비율 선수 (js/view/art.js)
 realBodyEl.checked = realBody;
