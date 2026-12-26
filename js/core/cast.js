@@ -14,12 +14,13 @@ const CAST = {
   TIMING_MOOD: { perfect: 'good', good: 'good', miss: 'bad' },
   // 공 종류(js/core/rally.js incoming 의 kind)마다 받는 동작을 부르는 짧은 이름
   RECV: { serve: '리시브', spike: '디그', tip: '팁 수비', roll: '연타 수비', soft: '원터치 공 수비', free: '찬스볼', over: '넘어온 공', joust: '경합 공 살리기', net: '네트 공 살리기' },
+  PANCAKE: '팬케이크!', // 공 종류와 상관없이 팬케이크로 받으면
   GRADE_MOOD: { '#': 'good', '+': 'good', '!': 'ok', '-': 'bad', '/': 'bad', '=': 'bad' },
 };
 
-// 리시브·디그 멘트 (g = 등급 # + ! - / =)
-const castRecv = (t, team, name, kind, g) => ({
-  t, team, who: name, act: CAST.RECV[kind] || '수비',
+// 리시브·디그 멘트 (g = 등급 # + ! - / =, pancake = 팬케이크로 받았는지)
+const castRecv = (t, team, name, kind, g, pancake = false) => ({
+  t, team, who: name, act: pancake ? CAST.PANCAKE : CAST.RECV[kind] || '수비',
   word: RULES.GRADES[g].label + (g === '#' ? '!' : ''), mood: CAST.GRADE_MOOD[g],
 });
 

@@ -39,13 +39,13 @@ function receiverPos(i) {
     const target = shot.hitPoint || shot.landing;
     const p = game.phase === 'result' ? 1 : Math.min(1, (now() - game.phaseStart) / 0.25);
     const d = dist(end, target) || 1;
-    const kk = Math.max(0, (d - plan.ranges.body * 0.6) / d) * p;
+    const kk = (reachStep(plan, end, target) / d) * p;
     return { ...base, x: end.x + (target.x - end.x) * kk, y: end.y + (target.y - end.y) * kk };
   }
   // 못 받고 몸을 던진 선수도 공 쪽으로 날아가요
   if (plan.idx === i && !plan.touched && plan.actualIn && !(plan.wfs[i] && plan.wfs[i].fell)) {
     const d = dist(end, shot.landing), slide = game.phase === 'result' ? 1 : Math.min(1, (now() - game.phaseStart) / 0.25);
-    const kk = recvPoseOf('dive', false, d) === 'dive' ? (diveStep(end, shot.landing) / d) * slide : 0;
+    const kk = fliesIn(planPose(plan, false, d)) ? (diveStep(end, shot.landing) / d) * slide : 0;
     return { ...base, x: end.x + (shot.landing.x - end.x) * kk, y: end.y + (shot.landing.y - end.y) * kk };
   }
   return { ...base, ...end };
@@ -270,13 +270,13 @@ function overlapCells() {
 //  "지금 이 선수가 무슨 동작을 하는지"만 계산해요. 어떤 그림으로 보일지는 js/view/sprites.js 가 정해요.
 //  돌려주는 값: null(특별한 동작 없음: 기본 자세나 달리기) 또는
 //   { kind, q, side, serve }
-//    kind = receive(언더 리시브) dig(디그) over(오버핸드 리시브) overJump(점프 오버핸드) dive(몸 던지기) set(토스) setJump(점프 토스)
+//    kind = receive(언더 리시브) dig(디그) over(오버핸드 리시브) overJump(점프 오버핸드) dive(몸 던지기) pancake(팬케이크) set(토스) setJump(점프 토스)
 //           spike(스파이크) tip(팁) block(블록) serve(서브 때림) serveHold(서브 전 공 들고) serveToss(공 띄우기) fall(넘어짐)
 //           cheer(득점 기쁨) sad(실점)
 //    q = 기준 순간(공에 닿는 순간·뛰는 순간)에서 지난 시간(초). 기준 순간 전이면 음수. serveToss 는 0~1 (공을 얼마나 띄웠는지)
 //    side = 공이 몸의 어느 쪽에 있었는지 (코트 x 차이, 몸 던지는 방향), serve = 서브 종류
 const POSE_WIN = {
-  receive: [-0.4, 0.35], dig: [-0.4, 0.35], over: [-0.35, 0.3], overJump: [-0.45, 0.4], dive: [-0.35, 0.8],
+  receive: [-0.4, 0.35], dig: [-0.4, 0.35], over: [-0.35, 0.3], overJump: [-0.45, 0.4], dive: [-0.35, 0.8], pancake: [-0.35, 1.2],
   set: [-0.4, 0.3], setJump: [-0.45, 0.4], spike: [-0.75, 0.45], tip: [-0.75, 0.45],
   block: [-0.45, 0.5], serve: [-0.05, 0.45], fall: [0, 1.6],
 };
@@ -324,7 +324,7 @@ function poseAt(team, i) {
     }
     if (i !== plan.idx) return null;
     const hp = game.shot.hitPoint || game.shot.landing, me = receiverPos(i);
-    const kind = plan.touched || plan.actualIn ? recvPoseOf(plan.touched ? plan.zone : 'dive', false, dist(receiverEnd(i), hp)) : null;
+    const kind = plan.touched || plan.actualIn ? planPose(plan, false, dist(receiverEnd(i), hp)) : null;
     if (!kind) return null;
     const tc = game.shot.flight * (game.shot.flightEnd ?? 1);
     const q = game.phase === 'flight' ? t - tc : game.phase === 'receive' ? t : 0.2;

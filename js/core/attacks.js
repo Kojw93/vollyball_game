@@ -191,10 +191,10 @@ const PLAY_RULES = {
   EARLY: ['MB1', 'MB2', 'OPP'],
 
   // 이 공격을 때릴 선수 (slot). 없으면 null
-  //  t: { players, roles(slot 순서 역할 또는 null), front(앞줄 slot들), tosser(토스하는 slot), pos(slot→팀 기준 좌표) }
+  //  t: { players, roles(slot 순서 역할 또는 null), front(앞줄 slot들), tosser(토스하는 slot), down(누워 있어서 못 뛰는 slot), pos(slot→팀 기준 좌표) }
   attacker(id, t) {
     const pl = PLAYS[id];
-    const ok = (i) => i !== t.tosser && !isLibero(t.players[i]) && (pl.row === 'front') === t.front.includes(i);
+    const ok = (i) => i !== t.tosser && i !== t.down && !isLibero(t.players[i]) && (pl.row === 'front') === t.front.includes(i);
     const idx = t.players.map((_, i) => i).filter(ok);
     if (t.roles) return idx.find((i) => (t.roles[i] || '').startsWith(pl.role)) ?? null;
     // 세터가 없어서 역할을 모르면: 오픈만, 그 줄에서 토스 자리에 가장 가까운 선수
@@ -207,7 +207,7 @@ const PLAY_RULES = {
     let best = null;
     for (const id of this.OPEN_ONLY) {
       t.players.forEach((p, i) => {
-        if (i === t.tosser || isLibero(p) || !t.front.includes(i)) return; // 뒷줄은 네트 앞에서 못 때려요
+        if (i === t.tosser || i === t.down || isLibero(p) || !t.front.includes(i)) return; // 뒷줄은 네트 앞에서 못 때려요
         const d = t.pos ? dist(t.pos(i), PLAYS[id].spot) : 0;
         if (!best || d < best.d) best = { id, i, d };
       });
