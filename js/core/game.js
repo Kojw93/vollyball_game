@@ -479,14 +479,22 @@ function startRally(shot, g, cp) {
   tl.acts = [{ team: 'opp', i: shot.rec.receiverIndex, kind: 'receive' }]; // 선수 동작 기록 (js/core/rally.js act)
   // 화면용 동작: 서브를 받는 순간 (js/core/scene.js poseAt)
   const rp = tlPos(tl, 'opp:' + shot.rec.receiverIndex, 0);
-  tl.poses = [{ key: 'opp:' + shot.rec.receiverIndex, kind: planPose(plan, false, dist(receiverEnd(shot.rec.receiverIndex), cp)), t: 0, side: cp.x - rp.x }];
+  const ri = shot.rec.receiverIndex, who = plan.miscomm && plan.miscomm.type === 'collide' ? plan.miscomm.who : [];
+  tl.poses = [poseOf('opp:' + ri, planPose(plan, false, dist(receiverEnd(ri), cp)), 0, game.opp[ri], { side: cp.x - rp.x, to: { x: cp.x, y: cp.y } })];
+  // 역동작에 넘어졌거나(서브가 날아오는 동안) 부딪혀 넘어진 선수는, 일어난 다음에야 움직여요
+  const hitT = shot.flight * (shot.flightEnd ?? 1);
+  game.opp.forEach((r, i) => {
+    if (i === ri) return;
+    if (plan.wfs && plan.wfs[i] && plan.wfs[i].fell) tl.poses.push(poseOf('opp:' + i, 'fall', RULES.REACTION - hitT, r));
+    else if (who.includes(i)) tl.poses.push(poseOf('opp:' + i, 'fall', 0, r));
+  });
   const rb = rallyBuilder(teams, tl);
   if (g === '/') {
     // 리시브가 바로 우리 코트로 넘어옴 → 우리 팀이 받아서 공격
     // 낮게 날아가면 네트에 걸리고, 남은 터치로 상대가 살릴 수도 있어요 (js/core/rally.js overPass)
     rb.overPass('opp', shot.rec.receiverIndex, cp, 0);
   } else {
-    rb.attackPhase('opp', shot.rec.receiverIndex, cp, 0, g, false, plan.zone === 'pancake');
+    rb.attackPhase('opp', shot.rec.receiverIndex, cp, 0, g);
   }
   settleMoves(tl);
   shot.tl = tl;

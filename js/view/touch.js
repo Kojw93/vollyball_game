@@ -143,7 +143,7 @@ function rallyTouches(tl) {
   for (const o of tl.poses || []) { // 몸을 던지거나 놓친 공
     if (!o.to || !(o.miss || fliesIn(o.kind))) continue;
     const b = tl.balls.filter((s) => s.t0 < o.t - 0.02).pop();
-    faces.push({ key: o.key, kind: o.kind, t: o.t, ...reachFace(tlPos(tl, o.key, o.t - 0.35), o.to, b ? b.from : SERVER_SPOT) });
+    faces.push({ key: o.key, kind: o.kind, t: o.t, down: o.down, ...reachFace(tlPos(tl, o.key, o.t - 0.35), o.to, b ? b.from : SERVER_SPOT) });
   }
   touchMemo = { tl, view, n: tl.balls.length, faces, add, via, gap: [] };
   return touchMemo;
@@ -260,7 +260,7 @@ function touchFace(team, i) {
     const t = rallyT(), key = team + ':' + i;
     let best = null; // 두 동작이 겹치면 나중 것 (js/core/scene.js poseAt 과 같게)
     for (const f of rallyTouches(game.shot.tl).faces) {
-      const w = POSE_WIN[f.kind], q = t - f.t;
+      const w = POSE_WIN[f.kind], q = poseClock(f, t);
       if (f.key === key && q >= w[0] && q <= w[1] && (!best || f.t > best.t)) best = f;
     }
     return best;

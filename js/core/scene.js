@@ -292,7 +292,7 @@ function poseAt(team, i) {
     let best = null, air = null;
     for (const e of tl.poses || []) {
       if (e.key !== key || !POSE_WIN[e.kind]) continue;
-      const w = POSE_WIN[e.kind], q = rt - e.t;
+      const w = POSE_WIN[e.kind], q = poseClock(e, rt);
       if (LAND_T[e.kind] && q >= 0 && q < LAND_T[e.kind]) air = e;
       if (q >= w[0] && q <= w[1] && (!best || e.t > best.t)) best = e;
     }
@@ -301,7 +301,7 @@ function poseAt(team, i) {
       const land = LAND_T[air.kind], quick = Math.max(0.18, Math.min(land, best.t - air.t - 0.15)), q = rt - air.t;
       if (q < quick) return { kind: air.kind, q: (q * land) / quick, side: 0, serve: null };
     }
-    if (best) return { kind: best.kind, q: rt - best.t, side: best.side || 0, serve: best.serve || null };
+    if (best) return { kind: best.kind, q: poseClock(best, rt), side: best.side || 0, serve: best.serve || null };
     // 랠리가 끝나면 득점한 팀은 기뻐하고, 실점한 팀은 아쉬워해요
     const tEnd = tl.end - RALLY_RULES.END_SHOW;
     if (tl.win && tl.win.team && rt > tEnd + 0.15) return { kind: tl.win.team === team ? 'cheer' : 'sad', q: rt - tEnd };
@@ -319,7 +319,7 @@ function poseAt(team, i) {
   if (plan && ['flight', 'receive', 'result'].includes(game.phase)) {
     const wf = plan.wfs && plan.wfs[i];
     if (wf && wf.fell) {
-      const q = game.phase === 'flight' ? t - RULES.REACTION : 0.8;
+      const q = game.phase === 'flight' ? poseClock(poseOf(key, 'fall', RULES.REACTION, game.opp[i]), t) : 0.8;
       return q >= 0 ? { kind: 'fall', q } : null;
     }
     if (i !== plan.idx) return null;
