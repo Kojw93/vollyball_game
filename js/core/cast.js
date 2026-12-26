@@ -13,7 +13,7 @@ const CAST = {
   TIMING: { perfect: '퍼펙트 타이밍!', good: '좋은 타이밍!', miss: '타이밍 미스', early: '너무 빨랐어요', late: '너무 늦었어요' },
   TIMING_MOOD: { perfect: 'good', good: 'good', miss: 'bad' },
   // 공 종류(js/core/rally.js incoming 의 kind)마다 받는 동작을 부르는 짧은 이름
-  RECV: { serve: '리시브', spike: '디그', tip: '팁 수비', soft: '원터치 공 수비', free: '찬스볼', over: '넘어온 공', joust: '경합 공 살리기', net: '네트 공 살리기' },
+  RECV: { serve: '리시브', spike: '디그', tip: '팁 수비', roll: '연타 수비', soft: '원터치 공 수비', free: '찬스볼', over: '넘어온 공', joust: '경합 공 살리기', net: '네트 공 살리기' },
   GRADE_MOOD: { '#': 'good', '+': 'good', '!': 'ok', '-': 'bad', '/': 'bad', '=': 'bad' },
 };
 
