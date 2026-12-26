@@ -135,17 +135,18 @@ const TOSS_RULES = {
   //  T: 리시브 후 공이 세터 쪽에 오기까지 걸리는 시간(초)
   //  cands = 토스 보낼 곳 후보 [{ key, spot:{x,y}, flight, pen, label }] (앞에 있는 것부터 시도).
   //          없으면 예전처럼 레프트/라이트 반반. false 면 공에 닿는지만 계산하고 토스는 안 정함 (나중에 aim)
-  plan(setter, start, ball, T, rand = Math.random, cands) {
+  plan(setter, start, ball, T, rand = Math.random, cands, late = 0) { // late = 누워 있다가 일어나기까지 걸리는 시간(초)
+    const go = Math.max(this.REACTION, late);
     // 두 번째 공을 쫓을 때는 옆걸음(RULES.moveSpeed)이 아니라 전력으로 뛰어요 (서브 리시브 때 세터가 토스 자리로 뛰는 속도, 12/18)
     const speed = typeof FORMATION_RULES !== 'undefined' ? FORMATION_RULES.runSpeed(setter) : RULES.moveSpeed(setter);
     const R = this;
     const d = dist(start, ball);
     const dir = d > 1e-6 ? { x: (ball.x - start.x) / d, y: (ball.y - start.y) / d } : { x: 0, y: 0 };
-    const arrive = R.REACTION + d / speed; // 공 밑에 도착하는 시각
-    const moved = Math.min(d, Math.max(0, T - R.REACTION) * speed);
+    const arrive = go + d / speed; // 공 밑에 도착하는 시각
+    const moved = Math.min(d, Math.max(0, T - go) * speed);
     const end = { x: start.x + dir.x * moved, y: start.y + dir.y * moved };
     const gap = d - moved; // 공까지 남은 거리
-    const out = { start, end, dir, speed, go: R.REACTION, moveEnd: R.REACTION + moved / speed, ball, gap };
+    const out = { start, end, dir, speed, go, moveEnd: go + moved / speed, ball, gap };
 
     // 몸 방향: 실제 세터처럼 레프트(4번 자리) 쪽을 봐요 → 프론트 토스 = 레프트, 백토스 = 라이트·이동 공격
     //  (12/18 고침: 예전 임시값은 반대쪽을 봐서 레프트로 갈 때 늘 백토스였어요)

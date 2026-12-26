@@ -368,6 +368,7 @@ function hit() {
       ballAt: netCord ? null : (q) => ballPath(base, q),
       firstGuess: netCord ? netCord.first : null,
       descent: descentOf(prof.id, prof.mode),
+      ballSpeed: dist(base.from, landing) / flight,
       skip: earlySkip(early, runner, landing), // 토스할 세터와 미리 뛰는 공격수는 리시브하지 않아요
     });
     // 미리 뛰는 선수들: 서브 동작이 시작될 때부터 뛰고 있었으니, 지금 있는 곳에서 이어서 뛰어요 (짧은 서브를 받으러 간 선수는 빼고)
@@ -414,8 +415,8 @@ function castLanded(shot) {
       { team: 'opp', who: '', act: `${TEAM_NAME.opp} 득점!`, word: '서브 범실', mood: 'point' });
     return;
   }
-  const { grade, touched, receiverIndex } = shot.rec;
-  const line = castRecv(0, 'opp', game.opp[receiverIndex].name, 'serve', grade);
+  const { grade, touched, receiverIndex, plan } = shot.rec;
+  const line = castRecv(0, 'opp', game.opp[receiverIndex].name, 'serve', grade, !!plan.pancake);
   if (!touched) line.word = '못 받음';
   castSay(line, ...judged);
   if (grade === '=') castSay({ team: 'our', who: server().name, act: '서브 에이스!', mood: 'point' });
@@ -460,7 +461,7 @@ function startRally(shot, g, cp) {
     // 받는 선수가 공 쪽으로 몸을 뻗는 모습
     const end = receiverEnd(plan.idx);
     const d = dist(end, cp) || 1;
-    const kk = Math.max(0, (d - plan.ranges.body * 0.6) / d);
+    const kk = reachStep(plan, end, cp) / d;
     tl.tracks['opp:' + plan.idx].push({ t: 0.25, x: end.x + (cp.x - end.x) * kk, y: end.y + (cp.y - end.y) * kk });
   }
   // 서브가 맞은 뒤 흐른 시간만큼 베이스 자리로 가고 있던 곳에서 시작해서 마저 가요
@@ -478,7 +479,15 @@ function startRally(shot, g, cp) {
   tl.acts = [{ team: 'opp', i: shot.rec.receiverIndex, kind: 'receive' }]; // 선수 동작 기록 (js/core/rally.js act)
   // 화면용 동작: 서브를 받는 순간 (js/core/scene.js poseAt)
   const rp = tlPos(tl, 'opp:' + shot.rec.receiverIndex, 0);
-  tl.poses = [{ key: 'opp:' + shot.rec.receiverIndex, kind: recvPoseOf(plan.zone, false, dist(receiverEnd(shot.rec.receiverIndex), cp)), t: 0, side: cp.x - rp.x }];
+  const ri = shot.rec.receiverIndex, who = plan.miscomm && plan.miscomm.type === 'collide' ? plan.miscomm.who : [];
+  tl.poses = [poseOf('opp:' + ri, planPose(plan, false, dist(receiverEnd(ri), cp)), 0, game.opp[ri], { side: cp.x - rp.x, to: { x: cp.x, y: cp.y } })];
+  // 역동작에 넘어졌거나(서브가 날아오는 동안) 부딪혀 넘어진 선수는, 일어난 다음에야 움직여요
+  const hitT = shot.flight * (shot.flightEnd ?? 1);
+  game.opp.forEach((r, i) => {
+    if (i === ri) return;
+    if (plan.wfs && plan.wfs[i] && plan.wfs[i].fell) tl.poses.push(poseOf('opp:' + i, 'fall', RULES.REACTION - hitT, r));
+    else if (who.includes(i)) tl.poses.push(poseOf('opp:' + i, 'fall', 0, r));
+  });
   const rb = rallyBuilder(teams, tl);
   if (g === '/') {
     // 리시브가 바로 우리 코트로 넘어옴 → 우리 팀이 받아서 공격

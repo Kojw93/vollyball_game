@@ -197,19 +197,32 @@ const LUNGE = {
 };
 // 몸을 던질 때 공 쪽으로 날아가는 거리: 팔이 닿을 만큼(ARM)만 남기고, 많아야 FLY 만큼 (m, 임시)
 //  NET = 네트에서 이만큼은 떨어져서 멈춰요 (팔이 네트 밑으로 넘어가지 않게)
-const DIVE = { ARM: 0.95, FLY: 1.0, NET: 1.2 };
-function diveStep(from, to) {
-  const d = dist(from, to), step = Math.min(DIVE.FLY, Math.max(0, d - DIVE.ARM));
+//  FLY_HIT = 공에 닿은 다이빙·팬케이크는 손이 공까지 가야 해서 더 멀리 날아가요
+const DIVE = { ARM: 0.95, FLY: 1.0, FLY_HIT: 1.5, NET: 1.2 };
+function diveStep(from, to, fly = DIVE.FLY) {
+  const d = dist(from, to), step = Math.min(fly, Math.max(0, d - DIVE.ARM));
   const gap = Math.abs(from.y - RULES.NET_Y), closing = (gap - Math.abs(to.y - RULES.NET_Y)) / (d || 1); // 1m 갈 때마다 네트에 가까워지는 거리
   return closing > 0 ? Math.min(step, Math.max(0, gap - DIVE.NET) / closing) : step;
 }
 function recvPoseOf(zone, dig = false, d = Infinity, slow = false) {
   if (zone === 'dive' && d <= (slow ? LUNGE.SLOW : LUNGE.MAX)) return dig ? 'dig' : 'receive';
-  return { dive: 'dive', over: 'over', overJump: 'overJump' }[zone] || (dig ? 'dig' : 'receive');
+  return { dive: 'dive', pancake: 'pancake', over: 'over', overJump: 'overJump' }[zone] || (dig ? 'dig' : 'receive');
 }
+// 리시브 계산 결과(rules.js planReceive) → 화면 동작 이름. 못 받았어도 몸은 던져 봐요
+const planPose = (plan, dig, d, slow) => recvPoseOf(plan.touched ? plan.zone : plan.pancake ? 'pancake' : 'dive', dig, d, slow);
+const fliesIn = (kind) => kind === 'dive' || kind === 'pancake'; // 바닥에 몸을 던지는 동작
+// 우리 서브를 받아 낸 선수가 공 쪽으로 몸을 뻗는 거리(m)
+const reachStep = (plan, from, to) => (plan.zone === 'pancake' ? diveStep(from, to, DIVE.FLY_HIT) : Math.max(0, dist(from, to) - plan.ranges.body * 0.6));
 
-// 넘어지거나 몸을 던진 선수가 다시 일어나 움직이기까지 (동작 기준 순간부터, 초). 그림 길이는 js/view/sprites.js ANIM
-const DOWN = { dive: 0.75, fall: 1.4 };
+// 넘어지거나 몸을 던진 선수가 다시 일어나 움직이기까지 (동작 기준 순간부터, 초). 민첩성 5 기준이고, 민첩성이 높을수록 빨라요 (12/26 사용자 결정)
+//  일어나기 전에는 토스하러 가거나 공격하러 뛰거나 수비할 수 없어요. 그림 길이(js/view/sprites.js ANIM)는 일어나는 시간에 맞춰 늘고 줄어요
+const DOWN = { dive: 0.75, pancake: 1.1, fall: 1.4 };
+const DOWN_AGILITY = 0.07; // 민첩성 1마다 7% 빨리 일어남
+const downTime = (kind, p) => DOWN[kind] * (1 - ((p.agility || 5) - 5) * DOWN_AGILITY);
+// 선수 동작 하나 (tl.poses 에 넣는 값). 바닥에 눕는 동작이면 down = 일어나기까지 걸리는 시간
+const poseOf = (key, kind, t, p, extra) => ({ key, kind, t, ...(DOWN[kind] ? { down: downTime(kind, p) } : {}), ...extra });
+// 동작의 그림 시계: 기준 순간에서 지난 시간(초). 누웠다 일어나는 동작은 그 선수가 일어나는 빠르기에 맞춰요
+const poseClock = (e, t) => (t > e.t && e.down ? ((t - e.t) * DOWN[e.kind]) / e.down : t - e.t);
 const CATCH_UP = 5.5; // 일어난 뒤 원래 가던 길을 따라잡는 빠르기 (m/초)
 // 다 계산한 랠리의 선수 발걸음을 동작에 맞춰 다듬어요. 결과(점수·등급)는 이미 정해져 있어서 안 바뀌고, 보이는 자리만 바뀌어요
 //  - 누워 있는 동안은 그 자리에 있다가, 일어난 다음 원래 가던 길을 따라잡아요
@@ -220,19 +233,21 @@ function settleMoves(tl) {
     if (!DOWN[p.kind] && !p.lunge) return;
     const w = tl.tracks[p.key], was = { tracks: { [p.key]: w.slice() } }, at = (t) => tlPos(was, p.key, t);
     const before = poses.slice(0, n).filter((o) => o.key === p.key).pop(), next = poses.slice(n + 1).find((o) => o.key === p.key);
-    let from = p.t, hold = at(p.t), up = p.t + (DOWN[p.kind] || 0.2);
-    const goal = p.lunge || (p.kind === 'dive' && p.to);
+    let from = p.t, hold = at(p.t), up = p.t + (p.down || 0.2);
+    const goal = p.lunge || (fliesIn(p.kind) && p.to);
     if (goal) {
-      const d = dist(hold, goal), step = p.lunge ? Math.min(LUNGE.STEP, Math.max(0, d - LUNGE.ARM)) : diveStep(hold, goal);
+      const d = dist(hold, goal), step = p.lunge ? Math.min(LUNGE.STEP, Math.max(0, d - LUNGE.ARM)) : diveStep(hold, goal, p.miss ? DIVE.FLY : DIVE.FLY_HIT);
       if (p.lunge && step < 0.05) return;
       from = Math.max(0, p.t - LUNGE.TIME, before ? Math.min(before.t + 0.15, p.t - 0.1) : 0);
       if (step) hold = { x: hold.x + ((goal.x - hold.x) / d) * step, y: hold.y + ((goal.y - hold.y) / d) * step };
     }
+    // 랠리가 시작되는 순간(0초)에 몸을 던지면 미리 날아올 시간이 없어서, 닿은 다음에 마저 미끄러져요
+    const hit = goal && p.t <= 0 ? LUNGE.TIME : Math.max(p.t, from + 1e-3);
     const last = next ? Math.max(up + 0.1, next.t - 0.3) : Infinity;
     let back = up + 0.05;
     while (back < last && dist(hold, at(back)) > CATCH_UP * (back - up)) back += 0.05;
     back = Math.min(back, last);
-    tl.tracks[p.key] = [...w.filter((k) => k.t < from), { t: from, ...at(from) }, { t: Math.max(p.t, from + 1e-3), ...hold }, { t: up, ...hold },
+    tl.tracks[p.key] = [...w.filter((k) => k.t < from), { t: from, ...at(from) }, { t: hit, ...hold }, { t: up, ...hold },
       { t: back, ...at(back) }, ...w.filter((k) => k.t > back)];
   });
 }
@@ -252,7 +267,11 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   // 선수 동작 기록 (체력·기록용): kind = 'receive' | 'dig' | 'toss' | 'attack' | 'block'
   const act = (team, i, kind) => (tl.acts ||= []).push({ team, i, kind });
   // 화면용 선수 동작 (js/core/scene.js poseAt → 도트 그림). t = 공에 닿는(뛰는) 순간, side = 공이 몸의 어느 쪽(x)인지
-  const pose = (team, i, kind, t, extra) => (tl.poses ||= []).push({ key: key(team, i), kind, t, ...extra });
+  const pose = (team, i, kind, t, extra) => (tl.poses ||= []).push(poseOf(key(team, i), kind, t, teams[team].players[i], extra));
+  // 바닥에 누운 선수: 일어나는 때(초)와, 일어난 다음에 to 로 가기 (서 있는 선수는 t 부터 바로 가요)
+  const upAt = (team, i) => (tl.poses || []).reduce((m, q) => (q.down && q.key === key(team, i) ? Math.max(m, q.t + q.down) : m), -Infinity);
+  const lateBy = (team, i, t) => Math.max(0, upAt(team, i) - t);
+  const run = (team, i, t, to, speed) => tlMove(tl, key(team, i), t + lateBy(team, i, t), to, speed);
   // 선수별 기록용 사건 (js/core/stats.js 가 KOVO식 기록으로 바꿔요). i = 경기장 자리(slot)
   //  srv 서브(res: ace/err/in, 서버는 stats.js 가 채워요) · rec 리시브(g 등급) · dig 디그(ok) · set 토스(ok = 득점으로 이어짐, err = 연결 실패)
   //  atk 공격(back 후위, res: kill/err/blocked/play) · blkA 블록 시도 · blk 블로킹 득점 · blkEff 유효블로킹
@@ -291,7 +310,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
   // 공을 넘긴 팀: 앞줄은 네트 앞 블록 자리, 뒷줄은 수비 자리로 돌아감
   function backToBase(team, t) {
-    teams[team].players.forEach((r, i) => tlMove(tl, key(team, i), t, teams[team].def[i], RULES.moveSpeed(r)));
+    teams[team].players.forEach((r, i) => run(team, i, t, teams[team].def[i], RULES.moveSpeed(r)));
   }
 
   // 공을 받은 팀의 공격수들이 각자 기본 공격 자리의 도움닫기 자리로 감 (js/core/attacks.js PLAY_RULES.homePlay)
@@ -303,7 +322,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     players.forEach((r, i) => {
       if (skip.includes(i) || isLibero(r)) return;
       const id = PLAY_RULES.homePlay(roles[i], front.includes(i));
-      if (id) tlMove(tl, key(team, i), t, flip(team, PLAYS[id].approach), PLAY_RULES.APPROACH_SPEED);
+      if (id) run(team, i, t, flip(team, PLAYS[id].approach), PLAY_RULES.APPROACH_SPEED);
     });
   }
 
@@ -315,18 +334,20 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     backToBase(A, b.t0 + R.BACK_DELAY);
     const P = teams[D].players;
     const seg = { t0: b.t0, dur: b.dur, qEnd: 1, from: b.from, to: { x: b.land.x, y: b.land.y, h: 0 }, arc: b.arc, path: b.path, via: b.via };
-    const recv = P.map((r, i) => ({ ...r, ...flip(D, pos(D, i, b.t0)), delay: (b.delays && b.delays[i]) || 0 }));
+    const recv = P.map((r, i) => ({ ...r, ...flip(D, pos(D, i, b.t0)), 
+      delay: Math.max((b.delays && b.delays[i]) || 0, lateBy(D, i, b.t0 + RULES.REACTION)) })); // 누워 있으면 일어난 다음에 움직여요
     const descent = b.descent || Math.max(0.15, b.from.h / Math.max(0.5, dist(b.from, b.land)));
     // 서브 리시브: 세터와 앞줄 미들·아포짓은 받지 않고 자기 자리로 뛰어가요 (b.early, 서브 동작이 시작될 때 이미 출발했어요) (js/core/formation.js)
     const early = b.early || [];
     const plan = RULES.planReceive(recv, flip(D, b.land), b.pres || null, {
       flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0, ...(b.recv || {}),
+      ballSpeed: dist(b.from, b.land) / b.dur,
       ballAt: (q) => flip(D, segAt(seg, q)), descent, skip: [...earlySkip(early, teams[D].setter, flip(D, b.land)), ...(b.skip || [])],
     }, rand);
     for (const i of Object.keys(plan.tracks)) {
       tlPath(tl, key(D, +i), b.t0, plan.tracks[i].map((p) => flip(D, p)), plan.dt);
     }
-    early.forEach((run, i) => { if (run && !plan.tracks[i]) tlMove(tl, key(D, i), b.t0, flip(D, run.to), run.speed); });
+    early.forEach((e, i) => { if (e && !plan.tracks[i]) run(D, i, b.t0, flip(D, e.to), e.speed); });
     if (plan.touched && plan.contact) seg.qEnd = plan.contact.p;
     ball(seg);
     const tC = segEnd(seg);
@@ -338,8 +359,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       const at = pos(D, plan.idx, tC), side = cp.x - at.x;
       const slow = b.kind !== 'serve' && b.kind !== 'spike';
       if (plan.touched || plan.actualIn) { // 못 받았어도 몸을 던져 봄
-        const kind = recvPoseOf(plan.touched ? plan.zone : 'dive', b.kind !== 'serve', dist(at, cp), slow);
-        pose(D, plan.idx, kind, tC, { side, miss: !plan.touched, to: { x: cp.x, y: cp.y }, ...((plan.zone === 'dive' || !plan.touched) && kind !== 'dive' ? { lunge: { x: cp.x, y: cp.y } } : {}) });
+        const kind = planPose(plan, b.kind !== 'serve', dist(at, cp), slow);
+        pose(D, plan.idx, kind, tC, { side, miss: !plan.touched, to: { x: cp.x, y: cp.y }, ...((plan.zone === 'dive' || !plan.touched) && !fliesIn(kind) ? { lunge: { x: cp.x, y: cp.y } } : {}) });
       }
     }
     mark({ type: 'range', team: D, t0: b.t0 - 0.8, t1: tC + 0.2, idx: plan.idx });
@@ -364,7 +385,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
         if (isIn) ev({ k: 'rec', team: D, i: plan.idx, g: '=', noTouch: true });
       }
       if (isIn) {
-        say(tC, D, plan.idx, CAST.RECV[b.kind] || '수비', '못 받음', 'bad');
+        say(tC, D, plan.idx, plan.pancake ? CAST.PANCAKE : CAST.RECV[b.kind] || '수비', '못 받음', 'bad');
         log(D, `${what} 실패: ${who(D, plan.idx)} 선수가 못 받음${notes.length ? ' (' + notes.join(', ') + ')' : ''}`);
         judged(call, tC);
         end(A, serve ? '서브 에이스' : b.kind === 'net' ? `${TEAM_NAME[D]} 네트에 걸린 공을 못 살림` : `${TEAM_NAME[D]} 코트에 공이 떨어짐`, tC);
@@ -393,9 +414,10 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       if (b.kind === 'soft' && g !== '=' && pendEff && pendEff.team === D) ev({ k: 'blkEff', team: D, i: pendEff.i });
     }
     if (b.kind === 'soft') pendEff = null;
-    tl.calls.push(castRecv(tC, D, nm(D, plan.idx), b.kind, g));
+    const flat = plan.zone === 'pancake';
+    tl.calls.push(castRecv(tC, D, nm(D, plan.idx), b.kind, g, flat));
     const gl = RULES.GRADES[g] ? RULES.GRADES[g].label : '';
-    mark({ type: 'tag', key: key(D, plan.idx), t0: tC, t1: tC + 0.9, text: `${what} ${g}` });
+    mark({ type: 'tag', key: key(D, plan.idx), t0: tC, t1: tC + 0.9, text: `${flat ? '팬케이크' : what} ${g}` });
     log(D, `${who(D, plan.idx)} ${what} ${g} (${gl})${notes.length ? ' · ' + notes.join(', ') : ''}`);
     if (b.kind !== 'free' && b.kind !== 'over' && b.kind !== 'net' && !serve && D === 'our') tl.digs = (tl.digs || 0) + 1;
 
@@ -459,7 +481,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       const p = teams[team].players[i];
       if (skip.includes(i) || isLibero(p)) continue;
       const d = dist(flip(team, pos(team, i, t0)), to);
-      const spare = tHit - t0 - R.DIRECT_REACT - d / FORMATION_RULES.runSpeed(p);
+      const spare = tHit - t0 - Math.max(R.DIRECT_REACT, lateBy(team, i, t0)) - d / FORMATION_RULES.runSpeed(p);
       if (spare >= 0 && (!best || spare > best.spare)) best = { i, spare, d };
     }
     return best;
@@ -501,7 +523,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const spot = { x: cT.x, y: cT.y };
     const a = ATTACK_RULES.plan(teams[T].players[i], flip(T, pos(T, i, tRun)),
       { land: spot, target: spot, err: (RULES.NET_Y - cT.y) * R.DIRECT_ERR_PER_M, fail: false }, rand, DIRECT_PLAY);
-    tlLerp(tl, key(T, i), tRun, tHit, flip(T, a.hit));
+    tlLerp(tl, key(T, i), tRun + lateBy(T, i, tRun), tHit, flip(T, a.hit));
     act(T, i, 'attack');
     pose(T, i, SOFT_ATTACKS.includes(a.id) ? 'tip' : 'spike', tHit);
     strike(T, i, a, { play: DIRECT_PLAY, tHit, c, delays: surprised(otherTeam(T)), set: null, blk: { inBlock: [], support: ' (갑자기 넘어온 공이라 블록을 못 뜸)' } });
@@ -549,6 +571,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   // 공을 받은 팀(A): 세터 토스 → 공격 / 상대(D): 블록
   //  ri = 받은 선수, cp = 받은 곳(화면 좌표, 높이 h), t = 받은 시각, grade = 받은 등급
   //  fromServe = 서브 리시브 다음 공격 (감독의 공격 지시는 이때만 써요)
+  //  ri = 공을 받은 선수. 몸을 던졌거나 넘어진 선수는 일어난 다음에야 토스·공격하러 가요
   function attackPhase(A, ri, cp, t, grade, fromServe) {
     const D = otherTeam(A);
     const P = teams[A].players;
@@ -562,7 +585,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     // 토스하는 세터: 시스템이 정한 세터 (6-2 는 뒷줄 세터, 4-2 는 앞줄 세터). 없으면 명단의 첫 세터
     const si = teams[A].setter != null ? teams[A].setter : P.findIndex((r) => r.setter);
     const planFor = (i) => {
-      const pl = TOSS_RULES.plan(P[i], flip(A, pos(A, i, t)), pd.d, passT, rand, false); // 닿는지만 (토스 방향은 공격 유형을 정한 뒤)
+      const pl = TOSS_RULES.plan(P[i], flip(A, pos(A, i, t)), pd.d, passT, rand, false, lateBy(A, i, t)); // 닿는지만 (토스 방향은 공격 유형을 정한 뒤)
       pl.index = i;
       return pl;
     };
@@ -605,7 +628,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
     // 공격 유형 고르기 (js/core/attacks.js PLAYS)
     //  감독 지시가 있으면 그것, 리시브가 나빠서 못 하면 오픈으로. 지시가 없으면 세터가 할 수 있는 것 중에서 고름 (선수 자율)
-    const ctx = { players: P, roles: teams[A].roles || null, front: teams[A].front, tosser: set.index, pos: (i) => flip(A, pos(A, i, t)) };
+    const ctx = { players: P, roles: teams[A].roles || null, front: teams[A].front, tosser: set.index, late: (i) => lateBy(A, i, t), pos: (i) => flip(A, pos(A, i, t)) };
     const bySetter = set.index === si;
     const avail = PLAY_RULES.available(ctx, grade, bySetter, passT + 0.2);
     const order = fromServe ? teams[A].order : null;
@@ -671,7 +694,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     let ai;
     if (choice) {
       ai = choice.i;
-      tlMove(tl, key(A, ai), t, flip(A, play.approach), PLAY_RULES.APPROACH_SPEED);
+      run(A, ai, t, flip(A, play.approach), PLAY_RULES.APPROACH_SPEED);
     } else {
       //  (앞줄에 때릴 사람이 없으면) 토스가 가는 곳에 가장 가까운 선수. 리베로는 공격 못 해요 (js/core/squad.js)
       ai = P.map((r, i) => ({ i, d: dist(flip(A, pos(A, i, tSet)), st.target) }))
@@ -695,7 +718,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const ak = key(A, ai);
     const hitR = flip(A, a.hit);
     if (over > 0 && tossOver(A, D, ai, a, st.index, landR, over, tSet, tHit, setEv)) return;
-    tlLerp(tl, ak, tSet, tHit, hitR);
+    tlLerp(tl, ak, Math.min(tSet + lateBy(A, ai, tSet), tHit), tHit, hitR);
 
     // 블록: 앞줄 3명 중 토스 쪽 선수 + 가운데 선수가 공격수 앞으로 (반대쪽 선수는 그대로)
     const blk = moveBlockers(D, hitR, tSet, tHit, play && play.fake, high && rand() < R.HIGH_THIRD);
@@ -705,7 +728,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       teams[D].players.forEach((r, i) => {
         if (blk.moved.includes(i)) return;
         const sp = defSpotFor(teams[D].defSys, teams[D].roles, teams[D].front, i, hx);
-        if (sp) tlMove(tl, key(D, i), tSet, flip(D, sp), DEF_RULES.speed(r));
+        if (sp) run(D, i, tSet, flip(D, sp), DEF_RULES.speed(r));
       });
     }
 
@@ -944,4 +967,4 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   return { incoming, attackPhase, overPass };
 }
 
-if (typeof module !== 'undefined') module.exports = { RALLY_RULES, recvPoseOf, settleMoves, rallyBuilder, makeTimeline, tlPos, segAt, segEnd, flip, passDest };
+if (typeof module !== 'undefined') module.exports = { RALLY_RULES, recvPoseOf, planPose, settleMoves, rallyBuilder, makeTimeline, tlPos, segAt, segEnd, flip, passDest };

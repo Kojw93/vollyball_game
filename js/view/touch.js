@@ -141,9 +141,9 @@ function rallyTouches(tl) {
     via[k] = b.via ? touch(b.via, 'block', b.t0, from) : null;
   });
   for (const o of tl.poses || []) { // 몸을 던지거나 놓친 공
-    if (!o.to || !(o.miss || o.kind === 'dive')) continue;
+    if (!o.to || !(o.miss || fliesIn(o.kind))) continue;
     const b = tl.balls.filter((s) => s.t0 < o.t - 0.02).pop();
-    faces.push({ key: o.key, kind: o.kind, t: o.t, ...reachFace(tlPos(tl, o.key, o.t - 0.35), o.to, b ? b.from : SERVER_SPOT) });
+    faces.push({ key: o.key, kind: o.kind, t: o.t, down: o.down, ...reachFace(tlPos(tl, o.key, o.t - 0.35), o.to, b ? b.from : SERVER_SPOT) });
   }
   touchMemo = { tl, view, n: tl.balls.length, faces, add, via, gap: [] };
   return touchMemo;
@@ -216,7 +216,7 @@ function flightTouch(s) {
   if (flightMemo.shot === s && flightMemo.view === view) return flightMemo;
   const hit = serveHit('our', game.serverIdx, s.serveId);
   flightMemo = { shot: s, view, add: null, i: -1, hit, start: minus(hit, ballPath(s, 0)) };
-  const kind = plan && plan.touched && recvPoseOf(plan.zone, false, dist(receiverEnd(plan.idx), s.hitPoint || s.landing));
+  const kind = plan && plan.touched && planPose(plan, false, dist(receiverEnd(plan.idx), s.hitPoint || s.landing));
   if (kind && HAND_OF[kind]) {
     const i = plan.idx, pos = receiverEnd(i), end = ballPath(s, s.flightEnd);
     if (dist(pos, end) < TOUCH.FAR) {
@@ -226,9 +226,9 @@ function flightTouch(s) {
   }
   // 몸을 던지거나 놓친 공 (못 받는 순간의 동작은 js/core/scene.js poseAt 과 같게)
   const idx = plan && plan.idx, miss = plan && !plan.touched && plan.actualIn, to = s.hitPoint || s.landing;
-  if (miss || kind === 'dive') {
+  if (miss || fliesIn(kind)) {
     const end = receiverEnd(idx);
-    Object.assign(flightMemo, { i: idx, kind: kind || recvPoseOf('dive', false, dist(end, to)), miss: true, ...reachFace(end, to, SERVER_SPOT) });
+    Object.assign(flightMemo, { i: idx, kind: kind || planPose(plan, false, dist(end, to)), miss: true, ...reachFace(end, to, SERVER_SPOT) });
   }
   return flightMemo;
 }
@@ -260,7 +260,7 @@ function touchFace(team, i) {
     const t = rallyT(), key = team + ':' + i;
     let best = null; // 두 동작이 겹치면 나중 것 (js/core/scene.js poseAt 과 같게)
     for (const f of rallyTouches(game.shot.tl).faces) {
-      const w = POSE_WIN[f.kind], q = t - f.t;
+      const w = POSE_WIN[f.kind], q = poseClock(f, t);
       if (f.key === key && q >= w[0] && q <= w[1] && (!best || f.t > best.t)) best = f;
     }
     return best;

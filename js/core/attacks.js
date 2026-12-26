@@ -191,7 +191,7 @@ const PLAY_RULES = {
   EARLY: ['MB1', 'MB2', 'OPP'],
 
   // 이 공격을 때릴 선수 (slot). 없으면 null
-  //  t: { players, roles(slot 순서 역할 또는 null), front(앞줄 slot들), tosser(토스하는 slot), pos(slot→팀 기준 좌표) }
+  //  t: { players, roles(slot 순서 역할 또는 null), front(앞줄 slot들), tosser(토스하는 slot), late(slot→일어나서 뛰기까지 더 걸리는 초, 없으면 0), pos(slot→팀 기준 좌표) }
   attacker(id, t) {
     const pl = PLAYS[id];
     const ok = (i) => i !== t.tosser && !isLibero(t.players[i]) && (pl.row === 'front') === t.front.includes(i);
@@ -208,7 +208,7 @@ const PLAY_RULES = {
     for (const id of this.OPEN_ONLY) {
       t.players.forEach((p, i) => {
         if (i === t.tosser || isLibero(p) || !t.front.includes(i)) return; // 뒷줄은 네트 앞에서 못 때려요
-        const d = t.pos ? dist(t.pos(i), PLAYS[id].spot) : 0;
+        const d = t.pos ? dist(t.pos(i), PLAYS[id].spot) + (t.late ? t.late(i) * this.APPROACH_SPEED : 0) : 0; // 누워 있으면 그만큼 멀리 있는 셈
         if (!best || d < best.d) best = { id, i, d };
       });
     }
@@ -224,7 +224,7 @@ const PLAY_RULES = {
     for (const id of ids) {
       const i = this.attacker(id, t);
       if (i == null) continue;
-      if (time != null && t.pos && dist(t.pos(i), PLAYS[id].approach) / this.APPROACH_SPEED > time) continue; // 도움닫기 자리까지 못 감
+      if (time != null && t.pos && (t.late ? t.late(i) : 0) + dist(t.pos(i), PLAYS[id].approach) / this.APPROACH_SPEED > time) continue; // (일어나서) 도움닫기 자리까지 못 감
       out.push({ id, i });
     }
     return out;

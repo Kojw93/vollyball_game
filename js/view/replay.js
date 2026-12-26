@@ -69,7 +69,7 @@ function updateReplay() {
 }
 
 // ---------- 공유 글 ----------
-const poseName = { receive: '언더 리시브', dig: '디그', over: '오버핸드 리시브', overJump: '점프 오버핸드', dive: '몸 던지기', set: '토스', setJump: '점프 토스',
+const poseName = { receive: '언더 리시브', dig: '디그', over: '오버핸드 리시브', overJump: '점프 오버핸드', dive: '몸 던지기', pancake: '팬케이크', set: '토스', setJump: '점프 토스',
   spike: '스파이크', tip: '팁', block: '블록', serve: '서브', fall: '넘어짐', cheer: '기뻐함', sad: '아쉬워함' };
 function replayText() {
   const r = replay.on, s = r.rec.shot, m = match, N = TEAM_NAME, n1 = (v) => v.toFixed(1);

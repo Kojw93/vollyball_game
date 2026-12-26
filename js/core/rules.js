@@ -129,17 +129,53 @@ const RULES = {
   // ---------- 세 겹 원: 몸쪽 / 리시브 범위 / 다이빙 범위 (반지름, m) ----------
   //  몸쪽: 기본 리시브, 확률 높음
   //  리시브 범위: 사이드 리시브·니드롭 (키·윙스팬, 반사신경·민첩성이 넓혀 줌)
-  //  다이빙 범위: 다이빙·롤링·한손 리시브 (키·윙스팬·점프력이 넓혀 줌)
+  //  다이빙 범위: 다이빙·롤링·한손 리시브. 몸 크기보다 수비 능력(반사신경·민첩성)이 더 많이 정해요 (12/26 사용자 결정)
   receiveRanges(r) {
     const body = 0.45;
     const recv = 0.9 + (r.wingspan - 185) * 0.006 + (r.height - 185) * 0.004
       + r.reflex * 0.02 + r.agility * 0.02;
-    const dive = recv + 0.5 + (r.wingspan - 185) * 0.006 + (r.height - 185) * 0.004 + (r.jump - 50) * 0.012;
+    const dive = recv + 0.47 + (r.reflex + r.agility - 10) * 0.06
+      + (r.wingspan - 185) * 0.003 + (r.height - 185) * 0.002 + (r.jump - 50) * 0.006;
     const R = Math.max(body + 0.2, recv);
     const D = Math.max(R + 0.3, dive);
     // 수비 인지 범위: "내 공"이라고 알아채고 움직이는 범위. 궤적 예측이 높을수록 넓음
     const aware = D + 0.3 + r.predict * 0.12;
     return { body, recv: R, dive: D, aware };
+  },
+
+  // ---------- 달리던 힘으로 더 멀리 (다이빙·팬케이크) ----------
+  //  한 스텝 이상 움직이면서 몸을 던지면, 달리던 방향으로만 더 멀리 닿아요. 멈춰 있었거나 역동작이면 그대로예요 (12/26 사용자 결정)
+  SLIDE: {
+    STEP: 0.7,   // 이만큼(m)은 움직여야 해요 (한 스텝)
+    FULL: 1.4,   // 이만큼(m) 움직이면 최대로 늘어나요
+    MAX: 0.3,    // 최대로 늘어나는 거리(m)
+    LAST: 0.2,   // 마지막 이 시간(초) 동안 움직인 쪽 = 달리던 방향
+    MOVING: 0.1, // 그동안 이만큼(m)은 움직였어야 달리는 중으로 쳐요
+  },
+  slideReach(m, landing) {
+    const S = this.SLIDE;
+    if (m.wf || m.moved < S.STEP) return 0;
+    const a = m.track[Math.max(0, m.track.length - 1 - Math.round(S.LAST / m.dt))];
+    const vx = m.end.x - a.x, vy = m.end.y - a.y, v = Math.hypot(vx, vy), d = dist(m.end, landing);
+    if (v < S.MOVING || !d) return 0;
+    const same = (vx * (landing.x - m.end.x) + vy * (landing.y - m.end.y)) / (v * d); // 공이 달리던 쪽이면 1, 옆이면 0, 뒤면 음수
+    return S.MAX * Math.min(1, m.moved / S.FULL) * Math.max(0, same);
+  },
+
+  // ---------- 팬케이크: 다이빙으로도 안 닿는 공을, 손등을 바닥에 깔아 받아요 (12/26 사용자 결정) ----------
+  //  모든 선수가 할 수 있고, 성공 확률은 수비 능력을 따라가요. 느린 공(팁·연타·원터치·플로터)에만 돼요.
+  PANCAKE: {
+    REACH: 0.3,              // 다이빙보다 더 닿는 거리(m)
+    BASE: 0.4,               // 느린 공일 때 성공 확률 (수비 능력이 모두 5인 선수)
+    REFLEX: 0.05, AGILITY: 0.05, SKILL: 0.03, // 능력이 5에서 1 오를 때마다
+    MIN: 0.05, MAX: 0.85,
+    SLOW: 8, FAST: 18,       // 공 속도(m/초): 8 이하면 그대로, 빨라질수록 줄다가 18 이상이면 못 해요
+  },
+  pancakeChance(r, speed) {
+    const K = this.PANCAKE;
+    if (!(speed < K.FAST)) return 0; // 속도를 모르면(NaN 등) 안 해요
+    const able = K.BASE + (r.reflex - 5) * K.REFLEX + (r.agility - 5) * K.AGILITY + (r.skill - 5) * K.SKILL;
+    return Math.max(K.MIN, Math.min(K.MAX, able)) * Math.min(1, (K.FAST - speed) / (K.FAST - K.SLOW));
   },
 
   // 오버핸드로 닿는 높이(m): 키+윙스팬 → 스탠딩 리치, 여기에 점프력을 더하면 점프 리치
@@ -158,6 +194,7 @@ const RULES = {
     body: { label: '몸쪽', how: '기본 리시브', penalty: 0 },
     recv: { label: '리시브 범위', how: '사이드 리시브·니드롭', penalty: 10 },
     dive: { label: '다이빙 범위', how: '다이빙·롤링·한손 리시브', penalty: 24 },
+    pancake: { label: '다이빙 범위 바로 밖', how: '팬케이크', penalty: 50 }, // 겨우 손등에 맞히는 거라 나쁨(-) 근처가 가장 많아요
     over: { label: '머리 위', how: '오버핸드 리시브', penalty: 10 },        // 키+윙스팬 높이 안 = 리시브 범위와 같음
     overJump: { label: '머리 위 높이', how: '점프해서 한 손 오버핸드', penalty: 24 }, // 점프해야 닿음 = 한손 리시브처럼
   },
@@ -349,10 +386,14 @@ const RULES = {
     return { i, r, pre, post, ranges, start, wf, track, dt: DT, moved, end: { ...pos } };
   },
 
-  // 땅에 떨어지는 공: 몸쪽 / 리시브 범위 / 다이빙 범위 중 어디인지
-  groundZone(m, landing) {
+  // 땅에 떨어지는 공: 몸쪽 / 리시브 범위 / 다이빙 범위 / 팬케이크 중 어디인지. speed = 공 속도(m/초)
+  groundZone(m, landing, speed) {
     const d = dist(m.end, landing);
-    return d <= m.ranges.body ? 'body' : d <= m.ranges.recv ? 'recv' : d <= m.ranges.dive ? 'dive' : null;
+    if (d <= m.ranges.body) return 'body';
+    if (d <= m.ranges.recv) return 'recv';
+    const dive = m.ranges.dive + this.slideReach(m, landing);
+    if (d <= dive) return 'dive';
+    return d <= dive + this.PANCAKE.REACH && this.pancakeChance(m.r, speed) > 0 ? 'pancake' : null;
   },
 
   // 머리 위로 지나가는 공: 키+윙스팬 높이 안이면 오버핸드, 점프해야 닿으면 점프 한 손 오버핸드
@@ -375,8 +416,8 @@ const RULES = {
   },
 
   // 한 선수가 받을 수 있는 가장 좋은 방법 { zone, contact(오버핸드면 공을 맞힌 곳) }
-  bestZone(m, landing, ballAt, T, descent = 0.55) {
-    const g = this.groundZone(m, landing);
+  bestZone(m, landing, ballAt, T, descent = 0.55, speed) {
+    const g = this.groundZone(m, landing, speed);
     const o = this.overZone(m, ballAt, T, landing, descent);
     const pen = (z) => (z ? this.ZONE[z].penalty : 999);
     if (o && pen(o.zone) < pen(g)) return { zone: o.zone, contact: o };
@@ -387,7 +428,7 @@ const RULES = {
   //  서브를 치는 순간 공이 떨어질 때까지 선수들의 움직임을 미리 계산해 둡니다. (화면은 이걸 다시 보여줌)
   //  receivers: 상대 선수들, landing: 실제 낙하 지점, pres: 선수별 서브 전 예측 원
   //  opts: { flight(초), power, timing, move, spin, floaty(플로터 계열), penalty, receiverPenalty(i),
-  //          ballAt(p) 공의 바닥 위치, descent 공이 떨어지는 기울기 }
+  //          ballAt(p) 공의 바닥 위치, descent 공이 떨어지는 기울기, ballSpeed 공 속도(m/초, 없으면 팬케이크 안 함) }
   planReceive(receivers, landing, pres, opts, rand = Math.random) {
     const T = opts.flight;
     // 수비 인지 범위에 공이 들어오는 선수는 모두 움직임 (아무도 없으면 가장 가까운 선수)
@@ -435,7 +476,7 @@ const RULES = {
       return plan;
     }
 
-    let best = this.bestZone(main, landing, opts.ballAt, T, opts.descent);
+    let best = this.bestZone(main, landing, opts.ballAt, T, opts.descent, opts.ballSpeed);
 
     // 미스커뮤니케이션: 공이 두 명 이상의 수비 인지 범위가 겹친 곳에 떨어졌을 때
     //  같이 받으려는 선수끼리만 생겨요. 블록에 뜬 선수(delay > 0)는 이미 블록을 했으니 서로 미룰 일이 없어서 빼요
@@ -462,7 +503,7 @@ const RULES = {
           // 서로 미루다 수비 스텝이 좋은 선수가 늦게 간신히 받음 → 한 단계 나쁜 방법으로 처리
           const taker = movers.filter((m) => talkers.includes(m.i) && !(m.wf && m.wf.fell)).sort((a, b) => b.r.step - a.r.step)[0];
           if (taker && taker !== main) setMain(taker);
-          best = this.bestZone(main, landing, opts.ballAt, T, opts.descent);
+          best = this.bestZone(main, landing, opts.ballAt, T, opts.descent, opts.ballSpeed);
           if (best.zone) {
             const k = this.ZONE_ORDER.indexOf(best.zone);
             if (k >= 0) best.zone = this.ZONE_ORDER[Math.min(2, k + 1)];
@@ -475,8 +516,13 @@ const RULES = {
 
     plan.zone = best.zone;
     plan.contact = best.contact;
+    if (plan.zone === 'pancake') { // 손이 바닥에 먼저 들어가야 해요. 늦으면 못 받은 것
+      const chance = this.pancakeChance(main.r, opts.ballSpeed);
+      plan.pancake = { chance, ok: rand() < chance };
+      if (!plan.pancake.ok) plan.zone = null;
+    }
     if (!plan.zone) {
-      plan.notes.push('다이빙 범위 밖이라 닿지 못함');
+      plan.notes.push(plan.pancake ? '팬케이크를 했지만 손이 한발 늦음' : '다이빙 범위 밖이라 닿지 못함');
       plan.grade = '=';
       return plan;
     }
@@ -519,6 +565,8 @@ const RULES = {
     q += gaussian(rand) * 14;          // 운
 
     let grade;
+    // 팬케이크는 살짝 떠오르기만 해서 보통(!) 아니면 나쁨(-)이에요. 닿는지는 이미 확률(pancakeChance)로 정했으니 여기서 또 범실이 나지는 않아요
+    if (o.zone === 'pancake') q = Math.max(6, Math.min(35.9, q));
     if (q >= 50) grade = '#';
     else if (q >= 36) grade = '+';
     else if (q >= 22) grade = '!';
