@@ -76,7 +76,7 @@ const ATTACK_RULES = {
     const hit = { x: set.land.x, y: Math.min(set.land.y, back ? PLAY_RULES.BACK_LINE + 0.4 : RULES.NET_Y - 0.3) };
     const out = { from, hit, run: dist(from, hit) / this.RUN_SPEED };
     if (set.fail || dist(hit, set.target) > this.REACH) { out.none = true; return out; }
-    const id = this.pick(rand);
+    const id = (play && play.only) || this.pick(rand);
     const a = ATTACKS[id];
     // 어느 쪽에서 때리는지: 4번 쪽(레프트) / 2번 쪽(라이트). 가운데 공격은 반반
     const side = set.target.x > 5 ? 'left' : set.target.x < 3.5 ? 'right' : rand() < 0.5 ? 'left' : 'right';
@@ -134,6 +134,10 @@ const PLAYS = {
   pipe:  { name: '파이프',     type: 'back',  role: 'OH',  row: 'back',  spot: { x: 4.5, y: 6.3 }, approach: { x: 4.5, y: 3.4 }, flight: 0.95, tossPen: 6,  diff: 0.06, weight: 7 },
   backR: { name: '백어택',     type: 'back',  role: 'OPP', row: 'back',  spot: { x: 1.6, y: 6.3 }, approach: { x: 1.4, y: 3.4 }, flight: 1.1,  tossPen: 4,  diff: 0.06, weight: 5 },
 };
+// 넘어온 공을 바로 때리기 / 네트를 살짝 넘어간 토스를 밀어 넣기 (js/core/rally.js). 세터나 감독이 고르는 게 아니라 PLAY_ORDER 에는 없어요
+//  only = 때리는 방법을 하나로 정함. 기록에서는 오픈으로 세요 (KOVO 가 어떻게 세는지 확인하지 못해서 임시)
+const DIRECT_PLAY = { name: '다이렉트 킬', type: 'open', diff: -0.3 };
+const PUSH_PLAY = { name: '밀어 넣기', type: 'open', diff: 0, only: 'tip' };
 const PLAY_ORDER = ['openL', 'openR', 'qopen', 'quick', 'slide', 'time', 'pipe', 'backR'];
 
 const PLAY_RULES = {
@@ -234,4 +238,4 @@ function earlySkip(early, runner, land) {
   return (early || []).map((run, i) => (run && (i === runner || !short) ? i : -1)).filter((i) => i >= 0);
 }
 
-if (typeof module !== 'undefined') module.exports = { ATTACKS, ATTACK_ORDER, ATTACK_RULES, PLAYS, PLAY_ORDER, PLAY_RULES };
+if (typeof module !== 'undefined') module.exports = { ATTACKS, ATTACK_ORDER, ATTACK_RULES, PLAYS, DIRECT_PLAY, PUSH_PLAY, PLAY_ORDER, PLAY_RULES };

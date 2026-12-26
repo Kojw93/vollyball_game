@@ -48,6 +48,7 @@ const TOSS_RULES = {
   FAIL_BASE: 0.02,   // 토스 실패(범실) 기본 확률
   FAIL_HARD: 0.15,   // 어려운 토스면 실패 확률 +15%
   FAIL_PER_ACC: 0.001, // 정확도 100에서 1 모자랄 때마다 실패 확률 +0.1%
+  NET_SIDE: 0.5,     // 세터는 네트를 넘기지 않으려고 안쪽으로 올려요 → 네트 쪽으로 빗나가는 거리는 이만큼(배)
   CONTACT_H: 2.4,    // 세터가 공을 만지는 높이(m)
   SET_H: 3.0,        // 공격수 자리에 도착할 때 공 높이(m)
   // 토스 방향을 앞·뒤로 보는 범위(도). 파이프(앞쪽 뒷줄)·백어택(뒤쪽 뒷줄)처럼 조금 비스듬히 뒤로 가는 토스도
@@ -181,6 +182,7 @@ const TOSS_RULES = {
     } else {
       const sigma = 0.15 + (100 - out.acc) * 0.025; // 정확도 90 → 0.4m, 50 → 1.4m
       err = { x: gaussian(rand) * sigma * 0.7, y: gaussian(rand) * sigma * 0.7 };
+      if (err.y > 0) err.y *= R.NET_SIDE; // 네트 쪽
     }
     out.target = { x: spot.x, y: spot.y };
     out.land = { x: spot.x + err.x, y: Math.min(RULES.NET_Y + 1.5, spot.y + err.y) };
