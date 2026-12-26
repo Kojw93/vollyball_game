@@ -5,7 +5,7 @@
 //  - 서브처럼 만들었어요: 노리는 곳(목표 원)이 있고, 확률로
 //      성공 → 목표 원 안 아무 곳 / 실패 → 훨씬 넓은 원 안 아무 곳 (코트 밖이면 아웃)
 //  - 성공 확률 = 공격수의 공격 능력 + 토스가 얼마나 정확했는지 + 공격 종류 난이도
-//  - 블로킹, 우리 팀 수비, 세터 덤프, 호흡은 아직 없어요 (나중에 설계하면 넣기)
+//  - 호흡은 아직 없어요 (나중에 넣기)
 //  - 숫자는 전부 "임시값"이에요. 밸런스는 나중에 여기서 고치면 됩니다.
 // =====================================================================
 
@@ -19,7 +19,11 @@ const ATTACKS = {
   shortCross: { name: '숏크로스', aim: { x: 1.0, y: 12.0 }, r: 1.0, diff: 0.12, weight: 15, speed: 18, arc: 0.2 },
   tip:        { name: '팁',      aim: { x: 6.6, y: 10.4 }, r: 0.9, diff: -0.10, weight: 20, speed: 5,  arc: 1.4 },
 };
+// 보통 공격에서 비율대로 고르는 것들
 const ATTACK_ORDER = ['cross', 'straight', 'shortCross', 'tip'];
+// 연타: 힘을 빼고 블록 위로 넘겨 코트 가운데 깊은 곳에 떨어뜨리는 공. 2단 연결과 2단 공격에서만 골라요 (그래서 weight 0)
+ATTACKS.roll = { name: '연타', aim: { x: 4.5, y: 14.8 }, r: 1.7, diff: -0.15, weight: 0, speed: 9, arc: 1.3 };
+const SOFT_ATTACKS = ['tip', 'roll']; // 블록 위로 살짝 넘기는 공격
 
 const ATTACK_RULES = {
   HIT_H: 3.2,          // 공을 때리는 높이(m)
@@ -40,7 +44,7 @@ const ATTACK_RULES = {
   netChance(p, id, set) {
     let c = this.NET_BASE + (set.err || 0) * this.NET_TOSS_PER_M - ((p.spike || 5) - 5) * this.NET_STAT;
     if (RULES.NET_Y - set.land.y < this.NET_TIGHT_M) c += this.NET_TIGHT;
-    if (id === 'tip') c *= this.NET_TIP;
+    if (SOFT_ATTACKS.includes(id)) c *= this.NET_TIP;
     return Math.max(0.003, c);
   },
 
@@ -61,11 +65,31 @@ const ATTACK_RULES = {
   },
 
   // 공격 종류 고르기 (정해진 비율대로 랜덤)
-  pick(rand = Math.random) {
-    const total = ATTACK_ORDER.reduce((s, id) => s + ATTACKS[id].weight, 0);
+  //  hard = true 면 세게 때리는 것 중에서만
+  pick(rand = Math.random, hard = false) {
+    const ORDER = hard ? ATTACK_ORDER.filter((id) => !SOFT_ATTACKS.includes(id)) : ATTACK_ORDER;
+    const total = ORDER.reduce((s, id) => s + ATTACKS[id].weight, 0);
     let r = rand() * total;
-    for (const id of ATTACK_ORDER) { r -= ATTACKS[id].weight; if (r < 0) return id; }
+    for (const id of ORDER) { r -= ATTACKS[id].weight; if (r < 0) return id; }
     return 'cross';
+  },
+
+  // 2단 연결로 높게 올라온 공을 어떻게 할지: 공격수가 토스를 보고 골라요 (12/26 사용자 결정)
+  //  돌려주는 값: ATTACKS 의 하나(때리는 방법) 또는 'safe'(안전하게 넘기기). err = 토스 오차(m)
+  HIGH: {
+    GOOD: 1.0,        // 토스 오차가 이 거리(m)까지는 좋은 토스 → 거의 강하게
+    BAD: 1.9,         // 이보다 많이 빗나가면 나쁜 토스 → 대부분 안전하게
+    HARD: { good: 0.85, mid: 0.4, bad: 0.1 }, // 강하게 때릴 확률
+    HARD_STAT: 0.08,  // 공격 능력 5에서 1 오를 때마다 +8% (애매한 공·나쁜 공)
+    SAFE: { good: 0, mid: 0.1, bad: 0.7 },    // 강하게 안 때릴 때 그냥 넘길 확률 (나머지는 팁·연타)
+  },
+  highChoice(p, err, rand = Math.random) {
+    const H = this.HIGH;
+    const q = err <= H.GOOD ? 'good' : err <= H.BAD ? 'mid' : 'bad';
+    const hard = H.HARD[q] + (q === 'good' ? 0 : ((p.spike || 5) - 5) * H.HARD_STAT);
+    if (rand() < hard) return this.pick(rand, true);
+    if (rand() < H.SAFE[q]) return 'safe';
+    return SOFT_ATTACKS[rand() < 0.5 ? 0 : 1];
   },
 
   // 공격 전체 계획
@@ -81,7 +105,7 @@ const ATTACK_RULES = {
     // 어느 쪽에서 때리는지: 4번 쪽(레프트) / 2번 쪽(라이트). 가운데 공격은 반반
     const side = set.target.x > 5 ? 'left' : set.target.x < 3.5 ? 'right' : rand() < 0.5 ? 'left' : 'right';
     out.id = id;
-    out.target = this.aimFor(id, side);
+    out.target = (play && play.aim) || this.aimFor(id, side);
     out.radius = this.radius(p, id);
     out.chance = Math.max(this.MIN, this.chance(p, id, set.err) - (play ? play.diff : 0));
     out.netChance = this.netChance(p, id, set);
@@ -137,6 +161,8 @@ const PLAYS = {
 // 넘어온 공을 바로 때리기 / 네트를 살짝 넘어간 토스를 밀어 넣기 (js/core/rally.js). 세터나 감독이 고르는 게 아니라 PLAY_ORDER 에는 없어요
 //  only = 때리는 방법을 하나로 정함. 기록에서는 오픈으로 세요 (KOVO 가 어떻게 세는지 확인하지 못해서 임시)
 const DIRECT_PLAY = { name: '다이렉트 킬', type: 'open', diff: -0.3 };
+// 2단 공격(세터 덤프): 앞줄 세터가 토스하는 척하면서 두 번째 터치에 넘겨요. 언제 하는지는 js/core/tosses.js DUMP
+const DUMP_PLAY = { name: '2단 공격', type: 'open', diff: 0 };
 const PUSH_PLAY = { name: '밀어 넣기', type: 'open', diff: 0, only: 'tip' };
 const PLAY_ORDER = ['openL', 'openR', 'qopen', 'quick', 'slide', 'time', 'pipe', 'backR'];
 
@@ -238,4 +264,4 @@ function earlySkip(early, runner, land) {
   return (early || []).map((run, i) => (run && (i === runner || !short) ? i : -1)).filter((i) => i >= 0);
 }
 
-if (typeof module !== 'undefined') module.exports = { ATTACKS, ATTACK_ORDER, ATTACK_RULES, PLAYS, DIRECT_PLAY, PUSH_PLAY, PLAY_ORDER, PLAY_RULES };
+if (typeof module !== 'undefined') module.exports = { ATTACKS, ATTACK_ORDER, ATTACK_RULES, PLAYS, DIRECT_PLAY, PUSH_PLAY, DUMP_PLAY, SOFT_ATTACKS, PLAY_ORDER, PLAY_RULES };

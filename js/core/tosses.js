@@ -9,7 +9,7 @@
 //    언더핸드 토스 ─┬→ 프론트 토스 → 점프 프론트 토스 ┐
 //                  ├→ 백토스     → 점프 백토스     ┴→ 원핸드 토스
 //                  └→ 사이드 토스
-//    세터 덤프(투 어택) : 트리에만 있고 아직 안 씀 (공격 시스템이 생기면 넣기)
+//    세터 덤프 = 2단 공격 : 토스하는 척하면서 두 번째 터치에 넘기는 공격 (아래 TOSS_RULES.DUMP)
 //  모든 선수는 처음부터 언더핸드 토스를 가지고 있어요.
 //  지금은 레벨업이 없어요. 선수마다 정해진 토스 스킬과 레벨(1~5)을 가지고 있어요.
 // =====================================================================
@@ -24,7 +24,7 @@ const TOSSES = {
   jumpBack:  { name: '점프 백토스',      prereq: ['back'],                dirs: ['back'],                  acc: 65, accPerLv: 4, flight: 0.85 },
   side:      { name: '사이드 토스',      prereq: ['under'],               dirs: ['side'],                  acc: 60, accPerLv: 4, flight: 1.1 },
   oneHand:   { name: '원핸드 토스',      prereq: ['jumpFront', 'jumpBack'], dirs: ['front', 'side', 'back'], acc: 60, accPerLv: 4, flight: 1.0 },
-  dump:      { name: '세터 덤프(투 어택)', prereq: [], dirs: [], acc: 0, accPerLv: 0, flight: 0, attack: true }, // 아직 안 씀
+  dump:      { name: '2단 공격(세터 덤프)', prereq: [], dirs: [], acc: 0, accPerLv: 0, flight: 0, attack: true }, // 토스가 아니라 공격 (TOSS_RULES.DUMP)
 };
 const TOSS_ORDER = ['under', 'front', 'jumpFront', 'back', 'jumpBack', 'side', 'oneHand', 'dump'];
 
@@ -85,6 +85,38 @@ const TOSS_RULES = {
   // 세터는 토스 기술을 전부 가지고 있어요 (12/18 사용자 결정. 레벨은 정해진 것, 없으면 1)
   owns(p, id) { return id === 'under' || !!(p.setter || p.pos === 'S') || !!(p.tosses && p.tosses[id]); },
   level(p, id) { return (p.tosses && p.tosses[id]) || 1; },
+
+  // ---------- 2단 연결: 리시브가 흔들려 세터가 제대로 못 올릴 때, 높고 느리게 올려서 공격까지 잇기 ----------
+  HIGH: {
+    FLIGHT: 1.9,      // 날아가는 시간(초). 보통 오픈 토스는 1.3초
+    FAR: 3.0,         // 공격수 자리까지 이 거리(m)보다 멀면 정확도가 떨어져요
+    PER_M: 4,         //   1m 멀어질 때마다 정확도 -4
+  },
+  // 2단 연결 토스가 멀어서 깎이는 정확도
+  highPen(ball, spot) { return Math.max(0, dist(ball, spot) - this.HIGH.FAR) * this.HIGH.PER_M; },
+
+  // ---------- 2단 공격 (세터 덤프) ----------
+  //  앞줄 세터만 해요. 뒷줄 세터는 규칙 때문에 네트 앞에서 네트보다 높은 공을 공격할 수 없어요
+  DUMP: {
+    GRADES: ['#', '+'],  // 리시브·디그가 이만큼 좋아야 노려요
+    NET: 2.2,            // 공이 네트에서 이 거리(m) 안일 때만
+    TRY: 0.12, TRY_STAT: 0.02, // 할 확률: 기본 12%, 토스 능력 5에서 1 오를 때마다 +2%
+    FOOL: 0.3,           // 상대가 속을 확률: 기본 (점프 토스를 못 하는 세터)
+    FOOL_JUMP: 0.2,      //   점프 토스를 할 수 있으면 +20% (12/26 사용자 결정)
+    FOOL_LV: 0.05,       //   점프 토스 레벨이 1보다 높을 때마다 +5%
+    FOOL_STAT: 0.04,     //   토스 능력 5에서 1 오를 때마다 +4%
+    BLOCK_ADD: 0.25,     // 안 속으면 블로커가 기다리고 있어서 블록에 맞을 확률이 이만큼 더 높아요
+    // 노리는 곳 후보 [때리는 방법, x, y] (공격하는 팀 기준, 상대 코트는 y 9~18). 수비가 가장 먼 빈 곳으로 넘겨요
+    SPOTS: [['tip', 2.0, 10.6], ['tip', 4.5, 11.0], ['tip', 7.0, 10.6], ['roll', 1.6, 15.5], ['roll', 4.5, 14.8], ['roll', 7.4, 15.5]],
+    LATE: 0.35,          // 속은 팀은 이만큼(초) 늦게 움직여요
+  },
+  dumpTry(p) { return this.DUMP.TRY + ((p.toss || 5) - 5) * this.DUMP.TRY_STAT; },
+  dumpFool(p) {
+    const D = this.DUMP;
+    const lv = Math.max(...['jumpFront', 'jumpBack'].map((id) => (this.owns(p, id) ? this.level(p, id) : 0)));
+    const c = D.FOOL + (lv ? D.FOOL_JUMP + (lv - 1) * D.FOOL_LV : 0) + ((p.toss || 5) - 5) * D.FOOL_STAT;
+    return Math.max(0.1, Math.min(0.9, c));
+  },
 
   // 이 토스의 정확도 (0~100)
   accuracy(p, id, { hard, rush, stretch }) {
