@@ -51,7 +51,7 @@ function randomLook(name) {
 }
 const styleCache = new Map();
 function styleOf(p) {
-  const b = baseOf(p) || {}, id = b.name + '#' + b.num;
+  const b = baseOf(p) || {}, id = b.name + '#' + (b.face != null ? b.face : b.num); // face = 등번호를 바꾼 선수의 원래 번호
   let s = styleCache.get(id);
   if (!s) {
     s = readLook(PLAYER_LOOKS[id] || PLAYER_LOOKS[b.name] || randomLook(b.name || id));

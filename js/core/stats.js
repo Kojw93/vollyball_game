@@ -161,13 +161,12 @@ function packBox(box) {
     ...ATK_TYPES.flatMap(([k]) => [L.t[k].a, L.t[k].k])]);
   return { teams: { ...box.teams }, p: { our: side(box.p.our), opp: side(box.p.opp) } };
 }
-const rosterCache = {};
-function unpackBox(pk) {
+// squads = 그 경기를 한 시즌의 명단 (js/core/contracts.js. 안 쓰면 지금 명단, null = 원래 명단)
+function unpackBox(pk, squads = leagueSquads) {
   const side = (rows, id) => {
-    const roster = (rosterCache[id] ||= buildTeam(id).roster);
     const out = {};
     for (const row of rows) {
-      const p = roster.find((r) => r.num === row[0]) || { num: row[0], name: '?', pos: '' };
+      const p = playerByNumber(id, row[0], squads) || { num: row[0], name: '?', pos: '' };
       const L = emptyLine(p);
       L.sets = row[1];
       PACK_KEYS.forEach((k, j) => { L[k] = row[2 + j]; });

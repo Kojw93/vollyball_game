@@ -29,6 +29,7 @@ const SLOT_KEYS = [
   'vb_match_v1',     // 경기 메뉴의 경기 (점수 · 세트 · 로테이션 · 교체)
   'vb_bigid_v1',     // 큰 저장소에서 이 슬롯의 번호 (리그 시즌 · 지난 시즌, js/core/bigstore.js)
   'vb_seasoninfo_v1', // 리그 시즌 요약 (슬롯 목록에 보여줄 것)
+  'vb_book_v1',      // 리그 장부: 팀별 명단 · 연봉 · 계약 · 이적시장 (js/core/contracts.js)
   'vb_season_v1',    // 예전 리그 시즌 (지금은 안 써요. 남아 있으면 지워요)
   'vb_scenario_v1',  // 시나리오 진행 (몇 번째 경기까지 했는지 · 결과)
   'vb_lastbox_v1',   // 지난 경기 기록

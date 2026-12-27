@@ -5,7 +5,7 @@
 //  - 계산은 js/core/ranking.js, awards.js, history.js
 // =====================================================================
 
-const LG_TABS = [['table', '순위·일정'], ['rank', '선수 랭킹'], ['award', '시상식'], ['past', '역대 시즌']];
+const LG_TABS = [['table', '순위·일정'], ['rank', '선수 랭킹'], ['award', '시상식'], ['market', '계약·이적'], ['past', '역대 시즌']];
 let leagueTab = 'table';
 let leaguePast = null; // 보고 있는 지난 시즌 (leagueHistory 의 번호, null = 지금 시즌)
 let rankSel = null;    // 전체 순위를 보고 있는 항목 (null = 항목마다 5위까지)
@@ -18,7 +18,7 @@ function pickSeason(i) { leaguePast = i; leagueSel = null; leagueRound = null; r
 // 시즌 고르기 (지난 시즌이 있을 때만)
 function seasonPick() {
   if (!leagueHistory.length) return '';
-  const now = season ? `${season.name} (지금)` : '새 시즌 준비 중';
+  const now = season ? `${season.name} (지금)` : marketOpen() ? '이적시장' : '새 시즌 준비 중';
   return `<label class="lg-pick">시즌 <select data-lg-season>
     <option value="" ${leaguePast == null ? 'selected' : ''}>${escapeHtml(now)}</option>
     ${leagueHistory.map((s, i) => `<option value="${i}" ${leaguePast === i ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).reverse().join('')}</select></label>`;
@@ -43,7 +43,7 @@ const whoText = (w) => `<b>${escapeHtml(w.name)}</b> <span class="note">${teamDo
 // ---------- 선수 랭킹 ----------
 function renderRanks(s) {
   if (!s || !gamesPlayed(s)) return '<p class="note">아직 끝난 경기가 없어요. 경기를 하면 항목별 순위가 나와요.</p>';
-  const players = rankPlayers(seasonStats(s));
+  const players = rankPlayers(seasonStats(s), s === season ? leagueSquads : s.squads || null);
   const mine = (id) => (id === s.my ? 'mine' : '');
   if (rankSel) return rankFull(s, players, mine);
   const cards = RANKS.map((R) => {
@@ -106,15 +106,14 @@ function renderAwards(s) {
     return `<div class="lg-award ${mine(w)}"><span class="ttl">${icon} ${name}</span>
       ${w ? `<p class="win">${whoText(w)}</p><p class="note">${A.reporters}표 중 ${w.votes}표${rest ? ` · ${rest}` : ''}${sub ? `<br>${sub}` : ''}</p>` : '<p class="note">후보가 없어요</p>'}</div>`;
   };
-  const ss = seasonStats(s);
+  const players = rankPlayers(seasonStats(s), s === season ? leagueSquads : s.squads || null);
   const seasonLine = (w) => {
-    const L = w && ss[w.team] && ss[w.team].p[w.num];
+    const p = w && players.find((x) => x.team === w.team && x.L.num === w.num), L = p && p.L;
     return L ? `${L.g}경기 ${L.kill + L.blk + L.ace}득점 · 블로킹 ${L.blk} · 서브 ${L.ace}${L.pos === 'S' ? ` · 세트 ${L.set}` : ''}${L.pos === 'L' || L.pos === 'OH' ? ` · 디그 ${L.dig}` : ''}` : '';
   };
   const coachLine = (w) => (w && w.pred ? `시즌 전 예상 ${w.pred}위 → 정규리그 ${w.rank}위` : '');
   const best = A.best7.map((w) => `<li class="${mine(w)}"><span class="ps">${POS_LABEL[w.pos]}</span>${teamDot(w.team)}<b>${escapeHtml(w.name)}</b> <small>${tname(w.team)}</small>
     <span class="pt" title="기록 ${w.rec}점 + 투표 ${w.total - w.rec}점">${w.total}점</span></li>`).join('');
-  const players = rankPlayers(ss);
   const tops = RANKS.map((R) => {
     const t = rankList(players, R.id).filter((p) => p.rank === 1);
     return t.length ? `<li class="${t.some((p) => p.team === s.my) ? 'mine' : ''}"><span class="ps">${R.name}</span><span class="who">${t.map((p) => `<span>${teamDot(p.team)}<b>${escapeHtml(p.L.name)}</b> <small>${tname(p.team)}</small></span>`).join('')}</span><span class="pt">${rankText(R.id, t[0].v)}</span></li>` : '';
