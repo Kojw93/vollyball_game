@@ -450,27 +450,17 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 #speedBox [data-cam] span { font-size: 11px; font-weight: 700; }
 #speedLabel { min-width: 34px; text-align: center; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-/* 코트 위 경기 지시 창 (js/view/panels.js renderCoach)
-   네트는 코트 그림 높이의 49.2% 자리 (화면 영역 y -3m ~ 21.4m 중 9m). 창은 네트 바로 옆에 붙어서 자기 코트 쪽으로 커져요.
-   폰에서는 코트 그림보다 조금 넓게 (화면 너비까지) 써서 버튼이 덜 좁아요 */
+/* 경기 지시 창 (js/view/panels.js renderCoach): 아래 칸(#controls)의 중계 글(#hint) 옆.
+   세로 화면은 글 바로 아래, 가로 화면은 글 오른쪽 (아래 body.land .court-ov) */
 .court-ov {
-  position: absolute; z-index: 1; /* 속도 버튼(#speedBox)이 위에 보여요. 아래 버튼 칸(#controls, z-index 2)이 겹치면 그 밑으로 */
-  left: 50%; transform: translateX(-50%);
-  width: min(calc(100vw - 16px), 460px);
-  max-height: calc(50.8% - 8px); overflow-y: auto; overscroll-behavior: contain;
+  box-sizing: border-box; max-width: 460px; margin: 0 auto 8px;
+  max-height: 45vh; overflow-y: auto; overscroll-behavior: contain;
   background: rgba(10,18,32,0.9); border: 1px solid #3c5a85; border-radius: 12px;
   padding: 6px 8px; text-align: center;
   box-shadow: 0 4px 14px rgba(0,0,0,0.4);
 }
-.court-ov.ov-bottom { top: calc(var(--net, 49.2%) + 6px); max-height: calc(100% - var(--net, 49.2%) - 8px); }
-.court-ov.ov-top { bottom: calc(100% - var(--net, 49.2%) + 6px); max-height: calc(var(--net, 49.2%) - 52px); } /* 오른쪽 위 속도 버튼을 안 가리게. --net = 네트 높이 (js/view/draw.js resize, 시점마다 달라요) */
 /* 중계 시점: 코트 칸만 페이지 너비(520px)를 넘어 화면 너비까지 (최대 1280px) */
 body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50% - min(50vw - 8px, 640px)); height: min(80vh, calc(min(100vw - 16px, 1280px) * 0.5625)); } /* TV 화면처럼 16:9 */
-/* 중계 시점(가로): 네트 왼쪽·오른쪽에 붙어서 자기 코트 쪽으로 커져요 (--netx = 네트 가로 위치) */
-.side-cam .court-ov { top: 44px; bottom: auto; transform: none; max-height: calc(100% - 52px); width: min(calc(var(--netx, 50%) - 10px), 420px); }
-.side-cam .court-ov.ov-left { left: auto; right: calc(100% - var(--netx, 50%) + 6px); }
-.side-cam .court-ov.ov-right { left: calc(var(--netx, 50%) + 6px); }
-.side-cam .court-ov.ov-right { width: min(calc(100% - var(--netx, 50%) - 14px), 420px); }
 #serveOverlay { border-color: rgba(127,184,255,0.7); }
 #recvOverlay { border-color: rgba(255,122,122,0.7); }
 .court-ov .coach-path { margin: 0 0 5px; }
@@ -568,7 +558,6 @@ body.land .sb-tag { flex: none; }
 body.land .sb-bug { width: 220px; }
 body.land #speedBox { position: fixed; top: 6px; right: 6px; z-index: 7; }
 body.land #squadToast { position: fixed; top: 70px; left: 52px; }
-body.land .side-cam .court-ov { top: 70px; max-height: calc(100% - 140px); }
 body.land #controls {
   position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 6;
   display: flex; align-items: flex-end; gap: 10px; padding: 0; background: none; pointer-events: none;
@@ -582,9 +571,22 @@ body.land #hint {
   border-left: 4px solid var(--accent); border-radius: 4px;
 }
 body.land #hint:empty { visibility: hidden; }
+/* 지시 창: 자막 오른쪽, 화면 오른쪽 아래. 코트를 덜 가리게 낮고 넓게 */
+body.land .court-ov { flex: 0 1 450px; min-width: 300px; margin: 0 0 0 auto; padding: 4px 8px; max-height: calc(100vh - 90px); }
+body.land #hint:has(~ .court-ov:not([hidden])) { flex-shrink: 8; min-width: 170px; } /* 글이 두 줄이 되더라도 창을 넓게 */
+body.land .court-ov:not([hidden]) ~ #actionBtn { margin-left: 0; min-width: 0; }
+body.land .court-ov .coach-path, body.land .court-ov .ov-head { margin-bottom: 3px; }
+body.land .court-ov .note { margin-bottom: 3px; }
+body.land #serveOverlay:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 84px; column-gap: 6px; }
+body.land #serveOverlay > * { grid-column: 1 / -1; }
+body.land #serveOverlay > #servePick { grid-column: 1; margin-bottom: 3px; }
+body.land #serveOverlay > #powerPick { grid-column: 2; flex-direction: column; gap: 3px; margin-bottom: 3px; }
+body.land #powerPick .pick { padding: 0; font-size: 12px; }
+body.land #serveInfo { font-size: 10.5px; margin: 0; }
 body.land #actionBtn { width: auto; min-width: 150px; white-space: nowrap; flex: none; margin-left: auto; padding: 11px 18px; font-size: 17px; box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
 body.land #actionBtn:disabled { visibility: hidden; } /* 랠리 중 누를 수 없는 버튼(…)이 앞줄 선수를 가리지 않게 */
 body.land #squadAlert { position: fixed; left: 8px; bottom: 60px; max-width: min(380px, 60vw); }
+body.land #controls:has(.court-ov:not([hidden])) #squadAlert { bottom: auto; top: 74px; } /* 지시 창과 겹치지 않게 위로 */
 body.land #lineupPanel {
   position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 9;
   width: min(560px, 94vw); max-height: 84vh; overflow-y: auto; text-align: left;

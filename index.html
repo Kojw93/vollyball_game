@@ -60,19 +60,6 @@
       <div id="stage">
         <div id="courtWrap">
           <canvas id="court"></canvas>
-          <!-- 경기 지시 창: 코트 위에 겹쳐 보여요 (js/view/panels.js renderCoach)
-               우리 서브 = 우리 코트 쪽에 (상대 코트를 보며 고르게), 상대 서브 전 = 상대 코트 쪽에 (우리 코트를 보며 고르게) -->
-          <div id="serveOverlay" class="court-ov" hidden>
-            <div id="coachPanel" hidden></div>
-            <div id="servePick" class="pick-row"></div>
-            <div id="powerPick" class="pick-row"></div>
-            <p id="serveInfo"></p>
-            <div id="serveDef"></div>
-          </div>
-          <div id="recvOverlay" class="court-ov" hidden>
-            <p id="recvHead" class="ov-head"></p>
-            <div id="atkPanel"></div>
-          </div>
           <!-- 일시정지 · 경기 속도 (js/view/panels.js renderSpeed) -->
           <!-- 교체·작전타임 알림 (js/view/panels.js showSquadNews) -->
           <div id="squadToast" hidden></div>
@@ -94,6 +81,19 @@
         <div id="lineupPanel" hidden></div>
         <div id="squadAlert"></div>
         <p id="hint">상대 코트를 눌러 서브할 곳을 정하세요</p>
+        <!-- 경기 지시 창: 중계 글(#hint) 옆에 보여요. 가로 화면 = 글 오른쪽(화면 오른쪽 아래), 세로 화면 = 글 바로 아래
+             우리 서브 = 서브 지시, 상대 서브 전 = 리시브 후 공격 · 수비 대형 (js/view/panels.js renderCoach) -->
+        <div id="serveOverlay" class="court-ov" hidden>
+          <div id="coachPanel" hidden></div>
+          <div id="servePick" class="pick-row"></div>
+          <div id="powerPick" class="pick-row"></div>
+          <p id="serveInfo"></p>
+          <div id="serveDef"></div>
+        </div>
+        <div id="recvOverlay" class="court-ov" hidden>
+          <p id="recvHead" class="ov-head"></p>
+          <div id="atkPanel"></div>
+        </div>
         <button id="actionBtn" disabled>서브 토스</button>
         <!-- 랠리 다시 보기 (js/view/replay.js) -->
         <div id="replayBar" hidden>
@@ -110,7 +110,7 @@
           <p id="replayMsg"></p>
         </div>
       </div>
-      <!-- 자주 안 쓰는 버튼은 아래 고정 칸(#controls) 밖에 둬요: 고정 칸이 작아야 코트 위 지시 창을 덜 가려요
+      <!-- 자주 안 쓰는 버튼은 아래 고정 칸(#controls) 밖에 둬요: 고정 칸이 작아야 코트를 덜 가려요
            가로 화면에서는 ⏯ 버튼을 누르면 떠서 보여요 (js/view/layout.js) -->
       <div id="moreBox">
       <div id="controlsMore">

@@ -57,7 +57,6 @@ const display = {
 };
 const tiltOn = () => !floorPass && display.cam !== 'top';     // 원근(멀리 있는 게 작게) 시점인지: 탑뷰만 아니에요
 const topSide = () => !floorPass && display.cam === 'top' && landMode; // 가로 화면 탑뷰: 코트를 눕혀서 네트가 세로로
-const sideView = () => topSide() || (tiltOn() && !!CAMS[display.cam].side); // 우리 팀 · 상대 팀이 화면 왼쪽 · 오른쪽인 시점인지
 const real3d = () => !!CAMS[display.cam].real;      // 높이도 진짜 입체로 계산하는지 (입체 도트)
 // 그래픽카드로 그리는 시점 (입체 도트): 준비됐으면 그 시점을 그리는 것, 아니면 null
 const GL_VIEWS = {
@@ -215,14 +214,6 @@ function resize() {
   canvas.width = Math.round(cw * dpr);
   canvas.height = Math.round(ch * dpr);
   for (const id in GL_VIEWS) { const v = glView(id); if (v) v.resize(cw, ch, dpr, id === display.cam || (id === 'hd' && !!glBack())); }
-  // 코트 위 지시 창이 네트에 맞춰 붙도록 네트 높이(%)를 알려줘요 (style.css .court-ov)
-  const wrap = document.getElementById('courtWrap');
-  if (wrap) {
-    wrap.style.setProperty('--net', ((P(4.5, 9).Y / ch) * 100).toFixed(2) + '%');
-    wrap.style.setProperty('--netx', ((P(4.5, 9).X / cw) * 100).toFixed(2) + '%');
-    wrap.classList.toggle('side-cam', sideView());
-  }
-  if (typeof placeOverlays === 'function') placeOverlays();
 }
 
 // 미터 → 화면 픽셀. h = 바닥에서의 높이(m). 코트가 바뀌어 있으면 코트 가운데를 기준으로 180° 돌려요
