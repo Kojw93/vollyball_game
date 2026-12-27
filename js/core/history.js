@@ -55,7 +55,7 @@ async function loadLeague() {
 // 시즌을 작게 만들기
 function packSeason(s, no) {
   return {
-    no, name: s.name, year: seasonYear(s), teams: s.teams, my: s.my, rounds: s.rounds, pending: null, post: s.post, awards: s.awards,
+    no, name: s.name, year: seasonYear(s), teams: s.teams, my: s.my, rounds: s.rounds, pending: null, post: s.post, awards: s.awards, preview: s.preview,
     days: s.days.map((d) => (d.post ? d : { ...d, games: d.games.map((g) => ({ ...g, res: { ...g.res, box: null } })) })),
     stats: packStats(seasonStats(s)),
   };

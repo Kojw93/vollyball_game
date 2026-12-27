@@ -328,6 +328,10 @@ body.wide header, body.wide main { max-width: 960px; }
 .crown { color: var(--accent); font-size: 11px; }
 /* 리그 */
 .lg-head { margin: 4px 0 8px; }
+.lg-preview { margin: 10px 0; }
+.lg-preview summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.lg-preview .up { color: #6fd08c; }
+.lg-preview .down { color: #ff8f8f; }
 .lg-ctrl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
 .lg-ctrl .stop { color: #fff; border-color: var(--bad); background: var(--bad); }
 .lg-run { color: var(--accent); font-size: 13px; }

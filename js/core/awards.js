@@ -10,6 +10,7 @@
 //    · 영플레이어상 후보 = 이번 시즌과 직전 두 시즌에 신인 드래프트로 들어온 선수
 //  - 임시로 정한 것 (AWARD_RULES 에서 바꿀 수 있어요)
 //    · 기자가 표를 주는 기준 = 기록 점수 × 팀 성적, 기자마다 보는 눈이 조금씩 달라요 (랜덤)
+//    · 감독상 = 승점 + 시즌 전 예상 순위(js/core/preview.js)보다 오른 만큼 더하기, 내려간 만큼 빼기 (12/27 사용자 결정, 숫자는 임시)
 //    · 베스트7 의 아웃사이드 히터·미들 블로커·리베로 기록 부문
 // =====================================================================
 
@@ -19,7 +20,8 @@ const AWARD_RULES = {
   // 선수 기여 점수: 기록 하나에 몇 점으로 볼지 (임시)
   VALUE: { kill: 1, blk: 1, ace: 1, set: 0.12, dig: 0.1, recOk: 0.1, recE: -0.2, atkE: -0.3, atkB: -0.2, svE: -0.2 },
   TEAM: [1.2, 1.1, 1.05, 1, 0.95, 0.9, 0.85], // 정규리그 1위~7위 팀 선수에게 곱하는 값 (임시)
-  COACH_CHAMP: 1.2,                          // 감독상: 우승 팀 감독에게 곱하는 값 (임시)
+  COACH_CHAMP: 1.2,                          // 감독상: 우승 팀 감독의 승점에 곱하는 값 (임시)
+  COACH_RISE: 12,                            // 감독상: 예상보다 한 순위 오를 때마다 더하는 점수, 내려가면 빼요 (임시)
   BEST7: [ // [포지션, 뽑는 수, 기록 부문들(60점을 똑같이 나눠요)]
     ['S', 1, ['set']],
     ['OH', 2, ['point', 'at', 'r']],
@@ -90,7 +92,11 @@ function makeAwards(s, rand = Math.random) {
   const finals = rankPlayers(statsOfDays(s, (d) => d.post === 'final')).filter((p) => p.team === champ);
   const year = seasonYear(s);
   const young = players.filter((p) => { const y = (DRAFT_YEAR[p.team] || {})[p.L.num]; return y && y <= year && y > year - R.YOUNG_YEARS; });
-  const coaches = st.map((r) => ({ who: { team: r.id, name: teamInfo(r.id).coach }, score: r.pts * (r.id === champ ? R.COACH_CHAMP : 1) }));
+  const coaches = st.map((r) => {
+    const pred = previewRank(s, r.id); // 예측이 없는 시즌이면 승점만 봐요
+    const rise = pred ? pred - r.rank : 0;
+    return { who: { team: r.id, name: teamInfo(r.id).coach, rank: r.rank, pred }, score: r.pts * (r.id === champ ? R.COACH_CHAMP : 1) + rise * R.COACH_RISE };
+  });
   return {
     reporters: R.REPORTERS,
     mvp: top3(pressVote(byValue(players, (p) => teamMul[p.team]), 1, rand)),

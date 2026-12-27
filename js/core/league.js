@@ -86,7 +86,12 @@ function newSeason(my = null, rand = Math.random, year = FIRST_SEASON) {
 }
 const isMine = (g, my) => (g.home === my || g.away === my ? 1 : 0);
 let season = null; // 지금 시즌. 게임을 열 때 js/core/history.js loadLeague 가 불러와요 (저장은 saveSeason)
-function startSeason(my = null) { season = newSeason(my, Math.random, nextSeasonYear()); saveSeason(); return season; }
+function startSeason(my = null) {
+  season = newSeason(my, Math.random, nextSeasonYear());
+  season.preview = makePreview(season.teams); // 시즌 전 전력 예측 (js/core/preview.js)
+  saveSeason();
+  return season;
+}
 // 다음 경기가 우리 경기인지 (우리가 직접 해야 하는 경기)
 const isOurGame = (n, s = season) => !!(n && s && s.my && isMine(n.game, s.my));
 // 지금 경기 메뉴에서 하고 있는 리그 경기 { day, gi } (없으면 null)
