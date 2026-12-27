@@ -86,7 +86,7 @@ function renderStart() {
       <h3 class="st-side">🏟️ 경기할 코트 <small>안 고르면 우리 팀 홈 경기장에서 해요.</small></h3>${courts}
       ${same ? '<p class="note bad st-center">우리 팀과 상대 팀은 다른 팀으로 골라 주세요.</p>' : ''}
       <button class="st-big st-go" data-st-play="1" ${same ? 'disabled' : ''}>경기 시작</button>
-      <p class="note st-center">V-리그 여자부 2026-27 실제 선수 명단이에요. 능력치·키는 아직 포지션별 임시값이에요.${teamSlot && !teamSlot.fresh ? ' 팀을 바꾸면 지금 하던 경기는 1세트 0:0부터 새로 시작해요.' : ''}</p>`;
+      <p class="note st-center">V-리그 여자부 2026-27 실제 선수 명단이에요. 능력치는 실제 기록으로 정했어요 (팀워크·점프력·체력은 임시값).${teamSlot && !teamSlot.fresh ? ' 팀을 바꾸면 지금 하던 경기는 1세트 0:0부터 새로 시작해요.' : ''}</p>`;
   } else {
     html = `${back}<h2 class="st-ask">이어하기</h2>
       <p class="note st-center">슬롯 하나에는 연습 경기 · 리그 · 시나리오 중 하나만 저장돼요.</p>

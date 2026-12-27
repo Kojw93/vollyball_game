@@ -16,7 +16,8 @@ const STAMINA_MAX = 150;
 const TEN_KEYS = ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork', 'toss', 'spike', 'block'];
 
 // ---------- 포지션별 임시 능력치 ----------
-//  실제 선수 능력치를 정하기 전까지 모든 선수가 포지션별 기본값을 써요.
+//  리그 7개 팀 선수는 이 값 위에 실제 기록으로 정한 능력치(js/core/ratings.js)를 덮어써요.
+//  시나리오 팀 선수와, 팀워크·점프력은 아직 이 기본값을 써요.
 const POS_LABEL = { S: '세터', OH: '아웃사이드 히터', OP: '아포짓', MB: '미들 블로커', L: '리베로' };
 const POS_SHORT = { S: 'S', OH: 'OH', OP: 'OP', MB: 'MB', L: 'L' };
 const POS_BASE = {

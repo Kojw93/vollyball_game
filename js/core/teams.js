@@ -4,13 +4,13 @@
 //    출처: 나무위키 각 구단 "선수단" 틀 (2026-12-17에 확인). 시즌 중에 바뀔 수 있어요.
 //  - 키(cm)는 실제 값이에요. 출처: 나무위키 각 구단 "2026-27 시즌" 문서의 선수 등록 현황 표 (2026-12-19에 확인).
 //    윙스팬은 실제 값을 몰라서 "키 + 포지션별 차이(4~6cm)"로 정해요 (js/core/players.js benchPlayer).
-//  - 다른 능력치는 아직 정하지 않아서 전부 포지션별 같은 임시값이에요.
-//    그래서 지금은 같은 포지션이면 키·윙스팬 말고는 실력이 똑같아요.
+//  - 서브·리시브·토스·공격·블로킹 능력치는 실제 기록으로 정한 표(js/core/ratings.js)에서 가져와요.
+//    팀워크·점프력·체력은 아직 포지션별 같은 임시값이에요.
 // =====================================================================
 
 // 포지션 줄은 "번호 이름 키" 를 쉼표로 이어 써요. 이름 뒤 표시: (C) 주장, (VC) 부주장, (부상) 부상 중
 //  키(cm)는 빼도 돼요 (그럼 포지션별 임시 키). 예) '11 김수지(C) 188'
-//  각 포지션에서 앞에 쓴 선수가 기본 선발이에요 (임시: 외국인·아시아쿼터 → 주장 → 등번호 순, 부상 선수는 빼요)
+//  기본 선발은 각 포지션에서 능력치가 좋은 순이에요 (starterScore, 부상 선수는 빼요). 점수가 같으면 앞에 쓴 선수부터
 const TEAM_DATA = [
   { id: 'hk', color: { home: '#e5267b', libero: '#1fa39a' },
      name: '흥국생명', full: '인천 흥국생명 핑크스파이더스', coach: '요시하라 토모코',
@@ -83,6 +83,15 @@ function parsePlayer(txt) {
     height: m[4] ? Number(m[4]) : null };
 }
 
+// 기본 선발을 고를 때 쓰는 점수: 포지션마다 중요한 능력치를 더 크게 봐요 (12/27 사용자 결정: 능력치 좋은 순. 비율은 임시)
+const starterScore = (p) => ({
+  S: p.toss * 3 + p.block,
+  OH: p.spike * 1.5 + p.skill + p.block * 0.5,
+  OP: p.spike * 2 + p.block,
+  MB: p.spike + p.block * 1.2,
+  L: p.skill * 2 + p.step + p.reflex,
+}[p.pos]);
+
 // 팀 하나의 명단과 기본 선발 만들기
 //  roster = 선수 전체 (포지션 순서: 세터 → 아웃사이드 히터 → 아포짓 → 미들 블로커 → 리베로)
 //  lineup = 경기장 6자리(slot)에 들어갈 명단 순서 번호, libero = 리베로 명단 순서 번호
@@ -97,13 +106,16 @@ function buildTeam(id) {
       const i = roster.length;
       roster.push(benchPlayer(p.num, p.name, pos, 0, {
         ...(p.height ? bodyOf(pos, p.height) : {}),
+        ...ratingOf(id, p.name), rated: true,
         ...(p.captain ? { captain: p.captain } : {}),
         ...(p.injured ? { injured: true } : {}),
       }));
       byPos[pos].push(i);
     }
   }
-  // 기본 선발: 포지션마다 앞에 쓴 선수부터 (부상 선수는 빼요. 다 부상이면 그래도 넣어요)
+  // 기본 선발: 포지션마다 능력치 좋은 순 (부상 선수는 빼요. 다 부상이면 그래도 넣어요)
+  //  능력치가 다 같은 시나리오 팀은 앞에 쓴 선수부터예요
+  for (const pos of TEAM_POS_ORDER) byPos[pos].sort((a, b) => starterScore(roster[b]) - starterScore(roster[a]));
   const fit = (pos) => byPos[pos].filter((i) => !roster[i].injured);
   const pick = (pos, n) => { const a = fit(pos); return a.length >= n ? a.slice(0, n) : a.concat(byPos[pos]).slice(0, n); };
   const [s] = pick('S', 1), [op] = pick('OP', 1), [oh1, oh2] = pick('OH', 2), [mb1, mb2] = pick('MB', 2);
@@ -137,6 +149,7 @@ function loadRoster(team, id) {
   const saved = load(ROSTER_KEY[team], null);
   if (!Array.isArray(saved) || !saved.length) return fresh.roster;
   fillRealHeights(saved, fresh.roster);
+  fillRatings(saved, fresh.roster);
   saved.forEach(commToTeamwork);
   return saved;
 }
@@ -154,6 +167,18 @@ function fillRealHeights(saved, fresh) {
     if (!b || !f || p.height !== b.height || p.wingspan !== b.wingspan) continue;
     p.height = f.height;
     p.wingspan = f.wingspan;
+  }
+}
+// 실제 기록으로 정한 능력치(ratings.js)를 넣기 전에 저장된 명단은 능력치가 포지션별 임시값이에요.
+//  임시값 그대로인 것만 새 능력치로 바꿔요 (직접 고친 값은 그대로). rated = 이미 바꾼 선수
+function fillRatings(saved, fresh) {
+  for (const p of saved) {
+    if (p.rated) continue;
+    p.rated = true;
+    const f = fresh.find((q) => q.num === p.num && q.name === p.name && q.pos === p.pos);
+    if (!f) continue;
+    const old = benchPlayer(p.num, p.name, p.pos);
+    for (const k of RATING_KEYS) if (p[k] === old[k]) p[k] = f[k];
   }
 }
 

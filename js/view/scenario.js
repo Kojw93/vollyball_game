@@ -85,7 +85,7 @@ function renderScenario() {
   }
 
   const note = `<p class="note">${escapeHtml(sc.source || '')}
-    능력치·키는 아직 포지션별 임시값이라 같은 포지션이면 실력이 똑같아요 (밸런스는 나중에).
+    능력치는 아직 포지션별 임시값이라 같은 포지션이면 실력이 똑같아요 (밸런스는 나중에).
     ${p == null ? '<button class="link" data-sc="restart">시나리오 처음부터 다시</button>' : ''}</p>`;
   el.innerHTML = head + ctrl + box + table + note;
 }
