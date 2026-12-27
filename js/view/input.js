@@ -188,6 +188,8 @@ document.getElementById('lineupPanel').addEventListener('change', (ev) => {
 });
 document.getElementById('lineupPanel').addEventListener('click', (ev) => {
   if (ev.target.closest('[data-ludef]')) draftDefault();
+  const de = ev.target.closest('[data-def]');
+  if (de) setDefSys(de.dataset.def);
 });
 document.getElementById('squadBox').addEventListener('change', (ev) => {
   const el = ev.target;
@@ -198,7 +200,8 @@ document.getElementById('squadBox').addEventListener('change', (ev) => {
 document.getElementById('squadBox').addEventListener('click', (ev) => {
   const b = ev.target.closest('button');
   if (!b) return;
-  if (b.dataset.libin != null) doLiberoIn(+b.dataset.libin);
+  if (b.dataset.def) setDefSys(b.dataset.def);
+  else if (b.dataset.libin != null) doLiberoIn(+b.dataset.libin);
   else if (b.dataset.libout) doLiberoOut();
   else if (b.dataset.to) doTimeout();
 });

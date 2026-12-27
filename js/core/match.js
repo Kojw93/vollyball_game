@@ -78,6 +78,7 @@ function newMatch(prev) {
     // 수비 대형 (js/core/formation.js DEF_SYSTEMS). 상대는 퍼리미터
     defSys: { our: cont && prev.defSys ? prev.defSys.our : 'perimeter', opp: 'perimeter' },
     sysWindow: -1,       // 작전타임·교체를 한 쉬는 시간(그때까지 난 점수 수)이면 시스템을 바꿀 수 있어요
+    defWindow: -1,       // 작전타임(상대·테크니컬 포함)을 한 쉬는 시간이면 수비 대형을 바꿀 수 있어요
     prevStarters: cont && prev.subs ? { our: prev.subs.our.starters, opp: prev.subs.opp.starters } : null,
   };
 }
@@ -97,6 +98,7 @@ function loadMatch() {
   m.cards ||= newCards();
   if (!m.system || !SYSTEMS[m.system.our] || !SYSTEMS[m.system.opp]) m.system = { our: '5-1', opp: '5-1' }; // 시스템이 생기기 전에 저장된 경기
   if (m.sysWindow == null) m.sysWindow = -1;
+  if (m.defWindow == null) m.defWindow = -1;
   if (!m.defSys || !DEF_SYSTEMS[m.defSys.our]) m.defSys = { our: 'perimeter', opp: 'perimeter' }; // 수비 대형이 생기기 전에 저장된 경기
   if (!m.atkOrder || (m.atkOrder.our && !PLAYS[m.atkOrder.our])) m.atkOrder = { our: null }; // 공격 지시가 생기기 전에 저장된 경기
   if (m.swapped == null) m.swapped = courtOfSet(m.setNo); // 코트를 세트마다 바꾸던 때 저장된 경기
@@ -146,6 +148,7 @@ function techTimeout() {
   match.tech = n;
   for (const t of ['our', 'opp']) restCourt(t);
   match.sysWindow = match.flow.length; // 쉬는 동안 공격 시스템도 바꿀 수 있어요
+  match.defWindow = match.flow.length; // 수비 대형도
   const p = MATCH_RULES.TECH_TO[n - 1];
   news('both', `⏸ 테크니컬 타임아웃 (${p}점) · 두 팀 경기장 선수 체력 +${SQUAD_RULES.TIMEOUT_REST}`);
   return p;
@@ -285,7 +288,7 @@ function buildOppServe(o) {
   return { oppServe: true, tl, serveId: prof.id, mode: prof.mode, timing: auto.timing, outcome, effects, info: o, serve: base }; // serve = 서브 공 길 (js/core/replay.js 가 되살릴 때 써요)
 }
 
-// 상대 서브 차례: 먼저 우리 감독이 리시브 후 공격 · 수비 대형을 고르고 "서브 받기"를 눌러야 서브해요 (oppWait)
+// 상대 서브 차례: 먼저 우리 감독이 리시브 후 공격(작전타임 뒤에는 수비 대형도)을 고르고 "서브 받기"를 눌러야 서브해요 (oppWait)
 //  자동 진행 중이면 기다리지 않아요. "다음 랠리 자동 진행"이 켜져 있으면 AUTO_NEXT 초 뒤 저절로 넘어가요 (js/core/game.js update)
 function startOppServe() {
   game.pending = pickOppServe();
@@ -294,8 +297,9 @@ function startOppServe() {
   game.oppWait = !game.autoPlay;
   if (game.oppWait) {
     ui.button('서브 받기 ▶', false);
-    ui.hint(game.autoNext ? `리시브 후 공격 · 수비 대형을 고르세요 (${MATCH_RULES.AUTO_NEXT}초 뒤 저절로 서브해요)`
-      : '리시브 후 공격 · 수비 대형을 고르고 "서브 받기"를 누르세요');
+    const what = defWindowOpen() ? '리시브 후 공격 · 수비 대형을' : '리시브 후 공격을';
+    ui.hint(game.autoNext ? `${what} 고르세요 (${MATCH_RULES.AUTO_NEXT}초 뒤 저절로 서브해요)`
+      : `${what} 고르고 "서브 받기"를 누르세요`);
   } else oppAnnounce();
   ui.coach();
   ui.servePick();

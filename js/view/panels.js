@@ -377,7 +377,8 @@ function renderTree() {
 const coachPanelEl = document.getElementById('coachPanel');
 
 // 경기 지시 창 두 개 (index.html #serveOverlay · #recvOverlay): 아래 중계 글(#hint) 옆에 보여요
-//  - 우리 서브: 서브 지시 창 / 상대 서브 전: 리시브 후 공격 · 수비 대형 창
+//  - 우리 서브: 서브 지시 창 / 상대 서브 전: 리시브 후 공격 창
+//  - 수비 대형 줄은 바꿀 수 있을 때(작전타임 뒤, js/core/lineup.js defWindowOpen)만 나와요
 const serveOvEl = document.getElementById('serveOverlay');
 const recvOvEl = document.getElementById('recvOverlay');
 
@@ -404,9 +405,9 @@ function renderCoach() {
   document.getElementById('servePick').hidden = !showPick;
   document.getElementById('powerPick').hidden = !showPick;
   document.getElementById('serveInfo').hidden = !showPick;
-  // 서브 지시 창 첫 단계(선수 모드는 늘)에서도 수비 대형을 바꿀 수 있어요 (서브 다음에 우리가 수비하니까)
+  // 작전타임 뒤에는 서브 지시 창 첫 단계(선수 모드는 늘)에서도 수비 대형을 바꿀 수 있어요 (서브 다음에 우리가 수비하니까)
   const defEl = document.getElementById('serveDef');
-  defEl.hidden = !(game.phase === 'aim' && !ap && (!coach || !o.how));
+  defEl.hidden = !(game.phase === 'aim' && !ap && (!coach || !o.how) && defWindowOpen());
   if (!defEl.hidden) defEl.innerHTML = defRow(false);
   // 상대 서브 전 창
   renderAtkOrder(waiting);
@@ -447,7 +448,8 @@ function renderAtkOrder(show) {
       : sel && sel.why ? `⚠ ${escapeHtml(sel.why)} → 이번엔 선수 자율로 해요`
       : '리시브가 나쁘면 오픈으로 바꿔요 · 수비 후 반격은 선수 자율'}</p>`;
   }
-  atkPanelEl.innerHTML = html + defRow(true);
+  atkPanelEl.innerHTML = html + (defWindowOpen() ? defRow(true)
+    : `<p class="note">🛡 수비 대형: ${DEF_SYSTEMS[match.defSys.our].label} (세트 전·작전타임에 바꿔요)</p>`);
 }
 atkPanelEl.addEventListener('click', (ev) => {
   const de = ev.target.closest('[data-def]');

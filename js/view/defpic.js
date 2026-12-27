@@ -79,7 +79,7 @@ function showDefTip(btnEl) {
   let left = r.left + r.width / 2 - tw / 2;
   left = Math.max(6, Math.min(left, vw - tw - 6));
   let top = r.top - th - 8;
-  if (top < 6) top = r.bottom + 8;
+  if (top < 6) top = Math.max(6, Math.min(r.bottom + 8, document.documentElement.clientHeight - th - 6));
   defTipEl.style.left = left + window.scrollX + 'px';
   defTipEl.style.top = top + window.scrollY + 'px';
 }
@@ -100,6 +100,7 @@ document.addEventListener('pointerdown', (ev) => {
   if (ev.pointerType === 'mouse') return;
   const b = ev.target.closest && ev.target.closest('[data-def]');
   if (b) { const sys = b.dataset.def; setTimeout(() => { // 고른 뒤 창이 다시 그려지면 새 버튼 옆에
-    const nb = document.querySelector(`.court-ov:not([hidden]) [data-def="${sys}"]`) || b; showDefTip(nb); }, 0); }
+    const nb = b.isConnected ? b : [...document.querySelectorAll(`[data-def="${sys}"]`)].find((x) => x.offsetParent);
+    if (nb) showDefTip(nb); }, 0); }
   else if (!ev.target.closest('#defTip')) hideDefTip();
 }, true);
