@@ -255,6 +255,9 @@ const PLAY_RULES = {
   },
 };
 
+// 공격이 오는 쪽: 그 팀의 왼쪽(L) / 가운데(M) / 오른쪽(R). x = 토스가 가는 곳 (팀 기준). 수비 자리 표와 같은 기준 (js/core/formation.js DEF_RULES)
+const attackZone = (x) => (x > DEF_RULES.SIDE_L ? 'L' : x < DEF_RULES.SIDE_R ? 'R' : 'M');
+
 // 서브 받는 팀에서, 상대 서버가 서브 동작을 시작하면 미리 뛰는 선수들: slot 순서로 { to 가는 곳(팀 기준), speed } 또는 null
 //  토스할 세터 → 토스 자리, 앞줄 미들 → 속공 자리, 앞줄 아포짓 → 라이트 오픈 자리 (언제부터 움직여도 되는지는 js/core/formation.js)
 //  runner = 토스할 세터 slot, front = 앞줄 slot들. 역할을 모르면(경기장에 세터가 없음) 아무도 안 뛰어요
@@ -272,4 +275,4 @@ function earlySkip(early, runner, land) {
   return (early || []).map((run, i) => (run && (i === runner || !short) ? i : -1)).filter((i) => i >= 0);
 }
 
-if (typeof module !== 'undefined') module.exports = { ATTACKS, ATTACK_ORDER, ATTACK_RULES, PLAYS, DIRECT_PLAY, PUSH_PLAY, DUMP_PLAY, SOFT_ATTACKS, PLAY_ORDER, PLAY_RULES };
+if (typeof module !== 'undefined') module.exports = { ATTACKS, ATTACK_ORDER, ATTACK_RULES, PLAYS, DIRECT_PLAY, PUSH_PLAY, DUMP_PLAY, SOFT_ATTACKS, PLAY_ORDER, PLAY_RULES, attackZone };

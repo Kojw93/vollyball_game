@@ -77,6 +77,8 @@ function newMatch(prev) {
     atkOrder: { our: cont && prev.atkOrder ? prev.atkOrder.our : null },
     // 수비 대형 (js/core/formation.js DEF_SYSTEMS). 상대는 퍼리미터
     defSys: { our: cont && prev.defSys ? prev.defSys.our : 'perimeter', opp: 'perimeter' },
+    // 이번 랠리의 상대 공격 예측 { play 공격 유형, at } (js/core/lineup.js setGuess). at = 고른 때까지 난 점수 수, 점수가 나면 저절로 풀려요
+    guess: null,
     sysWindow: -1,       // 작전타임·교체를 한 쉬는 시간(그때까지 난 점수 수)이면 시스템을 바꿀 수 있어요
     defWindow: -1,       // 작전타임(상대·테크니컬 포함)을 한 쉬는 시간이면 수비 대형을 바꿀 수 있어요
     prevStarters: cont && prev.subs ? { our: prev.subs.our.starters, opp: prev.subs.opp.starters } : null,
@@ -270,7 +272,7 @@ function buildOppServe(o) {
   } else {
     const teams = {
       opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp },
-      our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, order: match.atkOrder && match.atkOrder.our, defSys: match.defSys.our },
+      our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, order: match.atkOrder && match.atkOrder.our, defSys: match.defSys.our, guess: guessNow() },
     };
     // 우리 리시버들의 서브 전 예측 범위 (우리 팀 기준 좌표)
     const early = game.form.our.early;
@@ -297,7 +299,7 @@ function startOppServe() {
   game.oppWait = !game.autoPlay;
   if (game.oppWait) {
     ui.button('서브 받기 ▶', false);
-    const what = defWindowOpen() ? '리시브 후 공격 · 수비 대형을' : '리시브 후 공격을';
+    const what = defWindowOpen() ? '리시브 후 공격 · 상대 공격 예측 · 수비 대형을' : '리시브 후 공격과 상대 공격 예측을';
     ui.hint(game.autoNext ? `${what} 고르세요 (${MATCH_RULES.AUTO_NEXT}초 뒤 저절로 서브해요)`
       : `${what} 고르고 "서브 받기"를 누르세요`);
   } else oppAnnounce();

@@ -88,6 +88,8 @@
         <!-- 경기 지시 창: 중계 글(#hint) 옆에 보여요. 가로 화면 = 글 오른쪽(화면 오른쪽 아래), 세로 화면 = 글 바로 아래
              우리 서브 = 서브 지시, 상대 서브 전 = 리시브 후 공격 (작전타임 뒤에는 수비 대형도) (js/view/panels.js renderCoach) -->
         <div id="serveOverlay" class="court-ov" hidden>
+          <button class="link ov-fold"></button>
+          <p class="ov-sum"></p>
           <div id="coachPanel" hidden></div>
           <div id="servePick" class="pick-row"></div>
           <div id="powerPick" class="pick-row"></div>
@@ -95,6 +97,8 @@
           <div id="serveDef"></div>
         </div>
         <div id="recvOverlay" class="court-ov" hidden>
+          <button class="link ov-fold"></button>
+          <p class="ov-sum"></p>
           <p id="recvHead" class="ov-head"></p>
           <div id="atkPanel"></div>
         </div>

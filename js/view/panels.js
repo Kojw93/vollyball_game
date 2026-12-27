@@ -390,6 +390,48 @@ function defRow(full) {
     (full ? `<p class="note">${escapeHtml(DEF_SYSTEMS[ds].desc)}</p>` : '');
 }
 
+// 공격 유형 버튼 8개 (공격 지시와 공격 예측이 같이 써요). attr = 버튼에 붙일 data 이름, players = 때리는 팀 선수들
+const playGrid = (attr, list, cur, players) => `<div class="pick-grid four">${list.map((c) =>
+  `<button class="pick${cur === c.id ? ' on' : ''}" data-${attr}="${c.id}" ${c.why ? `disabled title="${escapeHtml(c.why)}"` : ''}>${
+    c.why ? `${c.name} ✕` : `<small>${players[c.i].num} ${escapeHtml(players[c.i].name)}</small>${c.name}`}</button>`).join('')}</div>`;
+
+// 상대 공격 예측: 랠리마다 새로 골라요 (js/core/lineup.js setGuess)
+//  "예측하기"를 누르면 공격 유형 버튼이 펼쳐지고, "안 함"을 누를 때까지 다음 랠리에도 펼쳐져 있어요
+let guessGridOpen = false;
+function guessRow() {
+  const cur = guessNow();
+  const b = (val, text, on) => `<button class="pick${on ? ' on' : ''}" data-guess="${val}">${text}</button>`;
+  return `<div class="ov-row guess-row"><span class="ov-lab">🔮 상대<br>공격 예측</span>${b('off', '안 함', !cur)}${b('open', cur ? PLAYS[cur].name : '예측하기', !!cur)}</div>` +
+    (guessGridOpen ? playGrid('guess', playChoices('opp'), cur, game.opp) + `<p class="note">${cur ? '맞으면 블록이 빨라지고, 틀리면 늦거나 먼저 떠요 (빠른 공격일수록 크게)' : '상대가 할 것 같은 공격을 고르세요. 이번 랠리에만 써요'}</p>` : '');
+}
+document.querySelectorAll('.court-ov').forEach((el) => el.addEventListener('click', (ev) => {
+  const g = ev.target.closest('[data-guess]');
+  if (!g) return;
+  const v = g.dataset.guess;
+  if (v === 'open') { guessGridOpen = !guessGridOpen; renderCoach(); return; }
+  if (v === 'off') guessGridOpen = false;
+  setGuess(v === 'off' ? null : v);
+}));
+
+// 지시 창 접기: 코트 선수를 안 가리게 한 줄로 줄여요 (무엇을 골랐는지만 보여요). 다음 랠리에도 그대로예요
+let ordersFolded = load('vb_ovfold_v1', false);
+function renderFold() {
+  const a = match.atkOrder.our, g = guessNow();
+  const sum = `🔮 예측: ${g ? PLAYS[g].name : '안 함'}`;
+  for (const el of [serveOvEl, recvOvEl]) {
+    el.classList.toggle('folded', ordersFolded);
+    el.querySelector('.ov-fold').textContent = ordersFolded ? '펼치기 ▴' : '접기 ▾';
+    el.querySelector('.ov-sum').textContent = el === recvOvEl ? `🏐 ${a ? PLAYS[a].name : '선수 자율'} · ${sum}` : sum;
+  }
+}
+document.querySelectorAll('.ov-fold').forEach((b) => b.addEventListener('click', () => {
+  ordersFolded = !ordersFolded;
+  save('vb_ovfold_v1', ordersFolded);
+  b.blur();
+  hideDefTip();
+  renderCoach();
+}));
+
 // 작전타임 버튼 (중계 글 위): 우리 서브 전이나 결과 화면에서, 이번 세트에 남아 있을 때만
 const timeoutBtnEl = document.getElementById('timeoutBtn');
 function renderTimeoutBtn() {
@@ -416,10 +458,11 @@ function renderCoach() {
   document.getElementById('servePick').hidden = !showPick;
   document.getElementById('powerPick').hidden = !showPick;
   document.getElementById('serveInfo').hidden = !showPick;
-  // 작전타임 뒤에는 서브 지시 창에서도 수비 대형을 바꿀 수 있어요 (서브 다음에 우리가 수비하니까)
+  // 상대 공격 예측은 서브할 때도 골라요 (서브 다음에 우리가 수비하니까). 작전타임 뒤에는 수비 대형도 바꿀 수 있어요
   const defEl = document.getElementById('serveDef');
-  defEl.hidden = !(game.phase === 'aim' && !ap && defWindowOpen());
-  if (!defEl.hidden) defEl.innerHTML = defRow(false);
+  defEl.hidden = !(game.phase === 'aim' && !ap);
+  if (!defEl.hidden) defEl.innerHTML = guessRow() + (defWindowOpen() ? defRow(false) : '');
+  renderFold();
   // 상대 서브 전 창
   renderAtkOrder(waiting);
   btn.hidden = ap || coach && !(ordering && o.how === 'spot') && game.phase !== 'result' && game.phase !== 'lineup' && game.phase !== 'swap' && !waiting;
@@ -437,7 +480,7 @@ function renderCoach() {
   }
 }
 
-// ---------- 상대 서브 전: 리시브 후 공격 지시 (js/core/attacks.js PLAYS) · 수비 대형 ----------
+// ---------- 상대 서브 전: 리시브 후 공격 지시 (js/core/attacks.js PLAYS) · 상대 공격 예측 · 수비 대형 ----------
 const atkPanelEl = document.getElementById('atkPanel');
 let atkCoachOpen = false; // '감독 지시'를 눌러서 유형 버튼을 펼친 상태 (화면에서만)
 function renderAtkOrder(show) {
@@ -448,18 +491,19 @@ function renderAtkOrder(show) {
     ? `🔴 다음 상대 서브 · ${escapeHtml(pd.who)} · ${escapeHtml(pd.what)}` : '🔴 다음 상대 서브';
   const cur = match.atkOrder.our;
   const coachOn = !!cur || atkCoachOpen;
-  const b = (val, text, on, small = '', why = '') =>
-    `<button class="pick${on ? ' on' : ''}" data-atk="${val}" ${why ? `disabled title="${escapeHtml(why)}"` : ''}>${small ? `<small>${escapeHtml(small)}</small>` : ''}${text}</button>`;
-  let html = `<div class="ov-row"><span class="ov-lab">🏐 리시브 후 공격</span>${b('auto', '선수 자율', !coachOn)}${b('coach', '감독 지시', coachOn)}</div>`;
-  if (coachOn) {
+  const b = (val, text, on) => `<button class="pick${on ? ' on' : ''}" data-atk="${val}">${text}</button>`;
+  // 예측 버튼이 펼쳐져 있으면 공격 유형 버튼은 접어요 (폰에서 창이 너무 길어지지 않게). "감독 지시"를 누르면 다시 펼쳐져요
+  const fold = guessGridOpen;
+  let html = `<div class="ov-row"><span class="ov-lab">🏐 리시브 후 공격</span>${b('auto', '선수 자율', !coachOn)}${b('coach', fold && cur ? `감독 지시 · ${PLAYS[cur].name}` : '감독 지시', coachOn)}</div>`;
+  if (coachOn && !fold) {
     const list = atkOrderChoices();
-    html += `<div class="pick-grid four">${list.map((c) => b(c.id, c.why ? `${c.name} ✕` : c.name, cur === c.id, c.why ? '' : `${game.our[c.i].num} ${game.our[c.i].name}`, c.why)).join('')}</div>`;
+    html += playGrid('atk', list, cur, game.our);
     const sel = list.find((c) => c.id === cur);
     html += `<p class="note">${!cur ? '공격 유형을 골라 주세요. 바꿀 때까지 계속 써요.'
       : sel && sel.why ? `⚠ ${escapeHtml(sel.why)} → 이번엔 선수 자율로 해요`
       : `🏐 <b class="atk-who">${game.our[sel.i].num}번 ${escapeHtml(game.our[sel.i].name)}</b> 선수가 때려요. 리시브가 나쁘면 오픈으로 바꿔요 · 수비 후 반격은 선수 자율`}</p>`;
   }
-  atkPanelEl.innerHTML = html + (defWindowOpen() ? defRow(true)
+  atkPanelEl.innerHTML = html + guessRow() + (defWindowOpen() ? defRow(true)
     : `<p class="note">🛡 수비 대형: ${DEF_SYSTEMS[match.defSys.our].label} (세트 전·작전타임에 바꿔요)</p>`);
 }
 atkPanelEl.addEventListener('click', (ev) => {
@@ -469,7 +513,7 @@ atkPanelEl.addEventListener('click', (ev) => {
   if (!el) return;
   const v = el.dataset.atk;
   if (v === 'auto') { atkCoachOpen = false; setAtkOrder(null); }
-  else if (v === 'coach') { atkCoachOpen = true; renderCoach(); }
+  else if (v === 'coach') { atkCoachOpen = true; guessGridOpen = false; renderCoach(); }
   else setAtkOrder(v);
 });
 document.getElementById('serveDef').addEventListener('click', (ev) => {

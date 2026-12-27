@@ -498,12 +498,21 @@ body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50
 .court-ov .note { margin: 0 0 5px; font-size: 11px; line-height: 1.35; }
 .court-ov #serveInfo { margin: 0 0 4px; }
 .court-ov > :last-child, .court-ov #atkPanel > :last-child, .court-ov #serveDef > :last-child { margin-bottom: 0; }
+.court-ov { position: relative; }
+/* 접기 버튼 (js/view/panels.js renderFold): 창 오른쪽 위. 접으면 고른 것 한 줄만 (서브할 때는 지정 · 자율 버튼까지) */
+.court-ov .ov-fold { position: absolute; top: 1px; right: 4px; z-index: 1; padding: 6px; font-size: 12px; white-space: nowrap; }
+.court-ov .ov-head, .court-ov .coach-path { padding-right: 58px; text-align: left; }
+#serveOverlay:not(.folded):has(#coachPanel[hidden]) { padding-top: 26px !important; } /* 선수 모드: 접기 버튼 자리 */
+.ov-sum { display: none; margin: 0; padding: 3px 66px 3px 0; font-size: 12px; text-align: left; }
+.court-ov.folded .ov-sum { display: block; }
+#recvOverlay.folded > :not(.ov-fold, .ov-sum), #serveOverlay.folded > :not(.ov-fold, .ov-sum, #coachPanel) { display: none; }
 .ov-head { margin: 0 0 6px; font-size: 12px; color: #ffc6c6; }
 .ov-row { display: flex; gap: 5px; align-items: stretch; margin-bottom: 5px; }
 .ov-row .pick { padding: 6px 3px; }
 .ov-lab { flex: 0 0 auto; width: 5.6em; display: flex; align-items: center; justify-content: flex-start; text-align: left; font-size: 11px; line-height: 1.25; color: var(--accent); }
 #serveDef .ov-row { margin: 2px 0 0; }
 #serveDef .pick { padding: 4px 3px; font-size: 12px; }
+#serveDef .guess-row { margin-bottom: 5px; }
 
 /* 수비 대형 그림 (js/view/defpic.js): 🛡 버튼에 마우스를 올리면 (폰은 누르면) */
 #defTip {
@@ -511,7 +520,7 @@ body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50
   background: rgba(10,18,32,0.97); border: 1px solid #9fb0c8; border-radius: 10px;
   padding: 7px 8px; box-shadow: 0 6px 18px rgba(0,0,0,0.5); text-align: left;
 }
-#atkPanel .pick small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#atkPanel .pick small, #serveDef .pick small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .atk-who { color: var(--accent); }
 .dp-atk { display: flex; gap: 10px; align-items: center; }
 .dp-atk svg { flex: none; }
@@ -610,6 +619,7 @@ body.land #hint:empty { visibility: hidden; }
 /* 지시 창: 자막 오른쪽, 화면 오른쪽 아래. 코트를 덜 가리게 낮고 넓게 */
 body.land .court-ov { flex: 0 1 450px; min-width: 300px; margin: 0 0 0 auto; padding: 4px 8px; max-height: calc(100vh - 90px); }
 body.land #hintCol:has(~ .court-ov:not([hidden])) { flex-shrink: 8; min-width: 170px; } /* 글이 두 줄이 되더라도 창을 넓게 */
+body.land .court-ov.folded { flex: 0 0 auto; min-width: 250px; }
 body.land .court-ov:not([hidden]) ~ #actionBtn { margin-left: 0; min-width: 0; }
 body.land .court-ov .coach-path, body.land .court-ov .ov-head { margin-bottom: 3px; }
 body.land .court-ov .note { margin-bottom: 3px; }
