@@ -257,9 +257,9 @@ const PLAY_RULES = {
     if (!first && !second) return { choice: null, how: '지시한 공격을 지금 못 해서 선수 자율' };
     const r = rand(), F = this.ORDER.FIRST, S = F + this.ORDER.SECOND;
     if (r >= S && others.length) return { choice: this.pick(others, rand), how: '지시와 다른 공격을 섞음' };
-    if (!first) return { choice: second, how: '감독 지시 2순위 (1순위는 지금 못 해서)' };
-    if (second && r >= F && r < S) return { choice: second, how: '감독 지시 2순위 (가끔 섞기)' };
-    return { choice: first, how: '감독 지시 1순위' };
+    if (!first) return { choice: second, how: '감독 지시 2순위 (1순위는 지금 못 해서)', by: true };
+    if (second && r >= F && r < S) return { choice: second, how: '감독 지시 2순위 (가끔 섞기)', by: true };
+    return { choice: first, how: '감독 지시 1순위', by: true };
   },
 
   // 이 로테이션에서 감독이 고를 수 있는지 (화면용). 안 되면 이유

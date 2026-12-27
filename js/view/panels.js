@@ -403,6 +403,8 @@ let guessGridOpen = false;
 let atkPickOpen = null; // 지금 고르는 순위 'first' | 'second' | null
 const ATK_RANKS = [['first', '1순위'], ['second', '2순위']];
 const atkPickName = (sel) => (sel ? PLAYS[sel].name : '선수 자율');
+const hotIcon = (hot) => (hot.n >= ATK_READ.HOT ? '🚨' : '👀');
+const josaEul = (w) => ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '을' : '를');
 function atkRows() {
   const o = match.atkPlan, plays = atkOrderChoices();
   // 고른 것이 이번 로테이션에서 안 되면 ✕ (그동안은 다음 순위로)
@@ -410,6 +412,8 @@ function atkRows() {
   const top = ATK_RANKS.map(([k, label]) => `<button class="pick${o[k] ? ' on' : ''}${atkPickOpen === k ? ' open' : ''}" data-rank="${k}" ${k === 'second' && !o.first ? 'disabled' : ''}><small>${label} ${atkPickOpen === k ? '▴' : '▾'}</small>${
     k === 'second' && !o.second ? '없음' : escapeHtml(atkPickName(o[k]))}${off(o[k]) ? ' ✕' : ''}</button>`).join('');
   let html = `<div class="ov-row"><span class="ov-lab">🏐 우리<br>공격 지시</span>${top}</div>`;
+  const hot = atkHot(); // 상대가 눈치챈 공격 (이번 랠리에 정말 노리는지는 안 알려줘요)
+  if (hot) html += `<p class="note atk-hot">${hotIcon(hot)} 상대가 <b>${PLAYS[hot.play].name}</b>${josaEul(PLAYS[hot.play].name)} ${hot.n >= ATK_READ.HOT ? '노리고 있어요' : '눈치채기 시작했어요'}</p>`;
   if (o.first && !atkPickOpen) html += `<div class="ov-row"><span class="ov-lab">🔁 득점<br>못 하면</span>${[['keep', '계속 유지'], ['free', '선수 자율']].map(([v, t]) =>
     `<button class="pick${o.onFail === v ? ' on' : ''}" data-onfail="${v}">${t}</button>`).join('')}</div>`;
   if (!atkPickOpen) return html;
@@ -447,8 +451,8 @@ document.querySelectorAll('.court-ov').forEach((el) => el.addEventListener('clic
 // 지시 창 접기: 코트 선수를 안 가리게 한 줄로 줄여요 (무엇을 골랐는지만 보여요). 다음 랠리에도 그대로예요
 let ordersFolded = load('vb_ovfold_v1', false);
 function renderFold() {
-  const o = match.atkPlan, g = guessNow();
-  const sum = `🏐 ${atkPickName(o.first)}${o.second ? ` › ${atkPickName(o.second)}` : ''} · 🔮 ${g ? PLAYS[g].name : '예측 안 함'}`;
+  const o = match.atkPlan, g = guessNow(), hot = atkHot();
+  const sum = `🏐 ${atkPickName(o.first)}${o.second ? ` › ${atkPickName(o.second)}` : ''}${hot ? ' ' + hotIcon(hot) : ''} · 🔮 ${g ? PLAYS[g].name : '예측 안 함'}`;
   for (const el of [serveOvEl, recvOvEl]) {
     el.classList.toggle('folded', ordersFolded);
     el.querySelector('.ov-fold').textContent = ordersFolded ? '펼치기 ▴' : '접기 ▾';

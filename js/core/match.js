@@ -75,6 +75,8 @@ function newMatch(prev) {
     system: { our: cont && prev.system ? prev.system.our : '5-1', opp: '5-1' },
     // 우리 팀 공격 지시 (js/core/lineup.js setAtkPick). first·second = js/core/attacks.js PLAYS 의 id 또는 null(선수 자율). 바꿀 때까지 유지
     atkPlan: cont && prev.atkPlan ? { ...prev.atkPlan } : { first: null, second: null, onFail: 'keep' },
+    // 상대가 기억하는 우리 최근 공격 (js/core/lineup.js atkSeen). 감독 지시대로 한 공격은 유형 id, 선수가 고른 공격은 ''. 다음 세트에도 기억해요
+    atkLog: cont && prev.atkLog ? prev.atkLog.slice() : [],
     // 수비 대형 (js/core/formation.js DEF_SYSTEMS). 상대는 퍼리미터
     defSys: { our: cont && prev.defSys ? prev.defSys.our : 'perimeter', opp: 'perimeter' },
     // 이번 랠리의 상대 공격 예측 { play 공격 유형, at } (js/core/lineup.js setGuess). at = 고른 때까지 난 점수 수, 점수가 나면 저절로 풀려요
@@ -107,6 +109,7 @@ function loadMatch() {
     m.atkPlan = { first: PLAYS[old] ? old : null, second: null, onFail: 'keep' };
     delete m.atkOrder;
   }
+  m.atkLog ||= []; // 상대가 공격을 읽기 전에 저장된 경기
   if (m.swapped == null) m.swapped = courtOfSet(m.setNo); // 코트를 세트마다 바꾸던 때 저장된 경기
   if (m.lineupDone == null) m.lineupDone = true; // 선발 고르기가 생기기 전에 저장된 경기는 그대로 이어서
   return m;
@@ -274,7 +277,7 @@ function buildOppServe(o) {
     tl.end = flight + 0.5 + RALLY_RULES.END_SHOW;
   } else {
     const teams = {
-      opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp },
+      opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp, guess: oppGuess() },
       our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: match.atkPlan.first ? match.atkPlan : null, defSys: match.defSys.our, guess: guessNow() },
     };
     // 우리 리시버들의 서브 전 예측 범위 (우리 팀 기준 좌표)
