@@ -12,6 +12,8 @@ const TOUCH = {
   STEP: 0.45,  // 스파이크: 손이 공에 오도록 선수를 뒤로 옮겨 보여주는 시간 (초, 앞뒤로 부드럽게)
   HIT_H: 2.6,  // 스파이크 공은 적어도 이 높이(m)에서 맞아요 (네트 2.24m 를 넘어가게)
   NET_H: 2.42, // 네트를 넘어가는 공은 적어도 이 높이(m)로 넘어가요 (네트 2.24m + 공 반지름)
+  OWN: 0.35,   // 넘어온 공은 받는 팀 코트 안으로 적어도 이만큼(m) 들어와서 팔에 닿아요 (네트 바로 앞에서 받을 때)
+  BACK: 0.9,   // 그때 받는 선수를 네트에서 뒤로 옮겨 보여주는 거리는 많아야 이만큼 (m)
   FAR: 2.2,    // 공이 선수에게서 이만큼(m)보다 멀면 안 맞춰요
 };
 
@@ -41,6 +43,7 @@ const HANDS = {
 };
 const HAND_ANY = { recv: [0.3, 0.55], set: [0, 1.05], hit: [0.4, 0.95], block: [0.15, 1.08] }; // [앞으로, 높이] 키의 비율
 const HAND_OF = { receive: 'recv', dig: 'recv', over: 'set', overJump: 'set', set: 'set', setJump: 'set', spike: 'hit', tip: 'hit', block: 'block' };
+const RECV_KINDS = ['receive', 'dig', 'over', 'overJump']; // 넘어온 공을 받는 동작 (js/core/rally.js recvPoseOf)
 
 // 닿는 순간 한 번: 선수가 보는 방향과 손 자리(코트 미터). look = 그때 보는 곳
 //  pose = 그 순간 동작, hand = 손 종류 (HAND_ANY)
@@ -111,11 +114,22 @@ function rallyTouches(tl) {
   const view = display.cam + flipped + realBody;
   if (touchMemo.tl === tl && touchMemo.view === view && touchMemo.n === tl.balls.length) return touchMemo;
   const faces = [], add = [], via = [];
-  const touch = (key, kind, t, look, side = 0) => {
+  //  from = 공이 계산에서 닿는 자리
+  const touch = (key, kind, t, look, side = 0, from = null) => {
     const [team, n] = key.split(':'), i = +n;
     const pos = tlPos(tl, key, t), h = touchAt(team, i, kind, pos, look, { kind, q: 0, side });
     const f = { key, kind, t, dir: h.dir, face: h.face };
     faces.push(f);
+    if (RECV_KINDS.includes(kind) && from) {
+      // 네트 바로 앞에서 받으면 앞으로 뻗은 팔이 네트를 넘어가서, 공이 넘어오기도 전에 받는 것처럼 보여요 (12/27 사용자)
+      //  그래서 공은 받는 팀 코트로 넘어오게 두고, 선수를 네트에서 조금 물러난 자리에 보여줘요
+      const own = team === 'our' ? 1 : -1, gap = (y) => (y - RULES.NET_Y) * own; // 네트에서 받는 팀 쪽으로 몇 m
+      const back = Math.min(TOUCH.BACK, Math.max(TOUCH.OWN, gap(from.y)) - gap(h.y));
+      if (gap(h.y) < TOUCH.OWN && back > 0) {
+        f.step = { x: 0, y: back * own };
+        return { ...h, y: h.y + back * own };
+      }
+    }
     if (HAND_OF[kind] !== 'hit') return h;
     // 스파이크: 팔을 앞으로 뻗은 그림이라, 공을 앞으로 옮기면 네트를 넘어가 버려요. 대신 선수가 공 뒤에서 때리게 해요
     f.step = { x: pos.x - h.x, y: pos.y - h.y };
@@ -136,7 +150,7 @@ function rallyTouches(tl) {
         : HAND_OF[q.kind] === 'hit' ? { x: b.to.x, y: netAhead(q.key.split(':')[0], b.to.y) } // 블록에 막혀 되돌아오는 공이어도 네트 쪽을 보고 때려요
         : /^set/.test(q.kind) ? b.to
         : k ? tl.balls[k - 1].from : SERVER_SPOT; // 받을 때는 공이 온 쪽
-      if (dist(pos, from) < TOUCH.FAR) add[k] = minus(touch(q.key, q.kind, b.t0, look, q.side), from);
+      if (dist(pos, from) < TOUCH.FAR) add[k] = minus(touch(q.key, q.kind, b.t0, look, q.side, from), from);
     }
     via[k] = b.via ? touch(b.via, 'block', b.t0, from) : null;
   });
@@ -240,7 +254,7 @@ ballShow.flight = (s, p) => {
   return overNet(bent(u), memo.gap, u);
 };
 
-// 지금 이 선수를 얼마나 옮겨 보여줄지 { x, y } (스파이크 때 공 뒤로), 없으면 null
+// 지금 이 선수를 얼마나 옮겨 보여줄지 { x, y } (스파이크 때 공 뒤로, 네트 바로 앞에서 받을 때 네트에서 뒤로), 없으면 null
 function touchStep(team, i) {
   if (!touchOn() || !inRally()) return null;
   const t = rallyT(), key = team + ':' + i;
