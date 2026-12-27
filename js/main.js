@@ -24,5 +24,8 @@ renderSquad();
 renderAutoPlay();
 renderSpeed();
 // 시작 화면(start.html)에서 고른 종류로 들어가요 (js/view/home.js). 고른 게 없으면 시작 화면으로
-startGamePage();
-loop();
+//  리그 시즌은 큰 저장소에서 불러오느라 잠깐(보통 0.1초 안) 기다려요 (js/core/history.js)
+loadLeague().finally(() => {
+  startGamePage();
+  loop();
+});

@@ -11,17 +11,7 @@ function slotSummary(n) {
   if (!out.used) return out;
   const t = { ...DEFAULT_TEAMS, ...slotLoad(n, 'vb_teams_v1', {}) };
   out.teams = { our: teamInfo(t.our).name, opp: teamInfo(t.opp).name };
-  const s = slotLoad(n, 'vb_season_v1', null);
-  if (s && Array.isArray(s.days)) {
-    try {
-      const row = s.my && standings(s).find((r) => r.id === s.my);
-      out.season = {
-        name: s.name, my: s.my ? teamInfo(s.my).name : null, rank: row && row.played ? row.rank : null, // 아직 안 했으면 순위 없음
-        played: gamesPlayed(s), total: gamesTotal(s), over: !nextGame(s), pending: !!s.pending,
-        post: !!s.post, champion: s.post && s.post.champion ? teamInfo(s.post.champion).name : null,
-      };
-    } catch (e) { out.season = null; } // 망가진 저장은 요약만 빼요
-  }
+  out.season = slotLoad(n, 'vb_seasoninfo_v1', null); // js/core/history.js seasonInfo
   const sc = slotLoad(n, 'vb_scenario_v1', null);
   const info = sc && typeof scenarioInfo === 'function' && scenarioInfo(sc.id);
   if (info) {
