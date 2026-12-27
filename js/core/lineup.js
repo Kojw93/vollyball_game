@@ -66,6 +66,7 @@ function confirmLineup() {
   startSquad({ our, opp: defaultLineup('opp', prevOpp) }, { our: game.draft.libero, opp: defaultLiberoOf('opp') });
   match.system.our = game.draft.system;
   match.sysWindow = -1;
+  match.defWindow = -1;
   placeOpp(); // 시스템에 맞는 리시브 대형으로
   match.lineupDone = true;
   game.draft = null;
@@ -118,8 +119,13 @@ function doLiberoOut() {
 function doTimeout() {
   if (!canSquadAct()) return '공이 죽어 있을 때만 작전타임을 부를 수 있어요';
   const err = callTimeout('our');
-  if (!err) match.sysWindow = match.flow.length; // 작전타임 동안 시스템도 바꿀 수 있어요
-  return afterSquad(err);
+  if (!err) match.sysWindow = match.flow.length; // 작전타임 동안 시스템도 바꿀 수 있어요 (수비 대형은 callTimeout 이 열어요)
+  const out = afterSquad(err);
+  if (!err) {
+    ui.coach(); // 지시 창에 수비 대형 줄이 나오게
+    ui.hint(`${match.news[match.news.length - 1].text} · ${game.phase === 'aim' ? '지금' : '다음 서브 전에'} 수비 대형을 바꿀 수 있어요`);
+  }
+  return out;
 }
 // ---------- 공격 시스템 (5-1 · 6-2 · 4-2, js/core/formation.js) ----------
 //  세트 시작 전 선발 화면, 또는 작전타임·교체를 한 그 쉬는 시간(다음 랠리 점수가 나기 전)에만 바꿀 수 있어요
@@ -145,12 +151,18 @@ function setAtkOrder(id) {
   saveMatch();
   ui.coach();
 }
-// 우리 수비 대형 (js/core/formation.js DEF_SYSTEMS). 언제든 바꿀 수 있고 다음 랠리부터 써요
+// 우리 수비 대형 (js/core/formation.js DEF_SYSTEMS). 12/27 사용자 결정: 세트 시작 전 선발 화면, 또는 작전타임을 한 그 쉬는 시간
+//  (우리·상대·테크니컬 모두, 다음 랠리가 시작되기 전)에만 바꿀 수 있어요. 선수 교체만으로는 안 돼요
+const defWindowOpen = () => game.phase === 'lineup' ||
+  (canSquadAct() || (game.phase === 'oppServe' && game.oppWait)) && match.defWindow === match.flow.length;
 function setDefSys(id) {
   if (!DEF_SYSTEMS[id]) return;
+  if (!defWindowOpen()) { ui.hint('⚠ 수비 대형은 세트 시작 전이나 작전타임에만 바꿀 수 있어요'); return; }
   match.defSys.our = id;
   saveMatch();
   ui.coach();
+  ui.lineup();
+  ui.squad();
 }
 // 화면용: 지금 로테이션에서 고를 수 있는 공격 유형 (why = 못 고르는 이유)
 function atkOrderChoices() {

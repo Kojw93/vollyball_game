@@ -94,7 +94,7 @@ const game = {
   auto: null,           // 감독 모드: 선수가 알아서 친 타이밍 { timing, e }
   announce: null,       // 선수 자율: 선수가 고른 서브 글자
   pending: null,        // 상대 서브: 곧 넣을 서브 (js/core/match.js)
-  oppWait: false,       // 상대 서브 전: 우리 감독이 리시브 후 공격 · 수비 대형을 고르는 중 ("서브 받기"를 기다려요)
+  oppWait: false,       // 상대 서브 전: 우리 감독이 리시브 후 공격(작전타임 뒤에는 수비 대형도)을 고르는 중 ("서브 받기"를 기다려요)
   autoNext: load('vb_autonext_v1', false), // 결과를 잠깐 보여준 뒤 다음 랠리로 자동 진행
   swap: null,           // 코트 체인지 중 (phase 'swap'): 선수마다 걸어가는 길 (아래 startSwap)
   autoPlay: null,       // 자동 진행 중이면 { scope, fast, ... } (아래 "자동 진행")

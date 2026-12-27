@@ -376,25 +376,11 @@ function renderTree() {
 // ---------- 감독 모드: 선택 버튼 ----------
 const coachPanelEl = document.getElementById('coachPanel');
 
-// 코트 위 경기 지시 창 두 개 (index.html #serveOverlay · #recvOverlay)
-//  - 우리 서브: 서브 지시 창을 우리 코트 쪽에 (상대 코트를 보면서 고르게)
-//  - 상대 서브 전: 리시브 후 공격 · 수비 대형 창을 상대 코트 쪽에 (우리 코트를 보면서 고르게)
-//  코트가 바뀌어 있으면(우리 팀이 위) 위·아래도 바꿔요
+// 경기 지시 창 두 개 (index.html #serveOverlay · #recvOverlay): 아래 중계 글(#hint) 옆에 보여요
+//  - 우리 서브: 서브 지시 창 / 상대 서브 전: 리시브 후 공격 창
+//  - 수비 대형 줄은 바꿀 수 있을 때(작전타임 뒤, js/core/lineup.js defWindowOpen)만 나와요
 const serveOvEl = document.getElementById('serveOverlay');
 const recvOvEl = document.getElementById('recvOverlay');
-function placeOverlays() {
-  const up = courtFlipped(); // 우리 팀이 위쪽 (중계 시점 · 가로 탑뷰에서는 오른쪽)
-  // 중계 시점: 코트 반쪽이 왼쪽·오른쪽이라 창도 네트 왼쪽·오른쪽에 붙여요
-  const side = sideView();
-  serveOvEl.classList.toggle('ov-left', side && !up);
-  serveOvEl.classList.toggle('ov-right', side && up);
-  recvOvEl.classList.toggle('ov-left', side && up);
-  recvOvEl.classList.toggle('ov-right', side && !up);
-  serveOvEl.classList.toggle('ov-top', up);
-  serveOvEl.classList.toggle('ov-bottom', !up);
-  recvOvEl.classList.toggle('ov-top', !up);
-  recvOvEl.classList.toggle('ov-bottom', up);
-}
 
 // 수비 대형 버튼 한 줄 (설명은 full 일 때만 글로, 아니면 버튼에 마우스를 올리면)
 function defRow(full) {
@@ -404,15 +390,25 @@ function defRow(full) {
     (full ? `<p class="note">${escapeHtml(DEF_SYSTEMS[ds].desc)}</p>` : '');
 }
 
+// 작전타임 버튼 (중계 글 위): 우리 서브 전이나 결과 화면에서, 이번 세트에 남아 있을 때만
+const timeoutBtnEl = document.getElementById('timeoutBtn');
+function renderTimeoutBtn() {
+  if (replay.on) return;
+  timeoutBtnEl.hidden = !!game.autoPlay || !canSquadAct() || !!timeoutProblem('our');
+  timeoutBtnEl.textContent = `⏸ 작전타임 (${SQUAD_RULES.TIMEOUTS_PER_SET - match.timeouts.our}번)`;
+  timeoutBtnEl.title = "이번 세트에 남은 횟수";
+}
+timeoutBtnEl.addEventListener('click', () => { timeoutBtnEl.blur(); doTimeout(); });
+
 function renderCoach() {
+  renderTimeoutBtn();
   // 랠리 다시 보는 중(코트 체인지 설정을 바꾸면 여기로 와요): 진짜 경기의 버튼·지시 창은 그대로 둬요. 안 그러면 닫은 뒤에 사라져 있어요
-  if (replay.on) { placeOverlays(); return; }
+  if (replay.on) return;
   const coach = isCoach();
   const o = game.order;
   const ap = !!game.autoPlay; // 자동 진행 중에는 지시 창을 숨겨요
   const ordering = coach && game.phase === 'aim' && !ap;
   const waiting = game.phase === 'oppServe' && game.oppWait && !ap; // 상대 서브 전 고르는 중
-  placeOverlays();
   // 우리 서브 지시 창: 서브 고르는 동안만 (감독 모드는 지정·자율부터, 선수 모드는 서브 종류·강도)
   serveOvEl.hidden = !(game.phase === 'aim' && !ap);
   coachPanelEl.hidden = !ordering;
@@ -420,9 +416,9 @@ function renderCoach() {
   document.getElementById('servePick').hidden = !showPick;
   document.getElementById('powerPick').hidden = !showPick;
   document.getElementById('serveInfo').hidden = !showPick;
-  // 서브 지시 창 첫 단계(선수 모드는 늘)에서도 수비 대형을 바꿀 수 있어요 (서브 다음에 우리가 수비하니까)
+  // 작전타임 뒤에는 서브 지시 창에서도 수비 대형을 바꿀 수 있어요 (서브 다음에 우리가 수비하니까)
   const defEl = document.getElementById('serveDef');
-  defEl.hidden = !(game.phase === 'aim' && !ap && (!coach || !o.how));
+  defEl.hidden = !(game.phase === 'aim' && !ap && defWindowOpen());
   if (!defEl.hidden) defEl.innerHTML = defRow(false);
   // 상대 서브 전 창
   renderAtkOrder(waiting);
@@ -463,7 +459,8 @@ function renderAtkOrder(show) {
       : sel && sel.why ? `⚠ ${escapeHtml(sel.why)} → 이번엔 선수 자율로 해요`
       : '리시브가 나쁘면 오픈으로 바꿔요 · 수비 후 반격은 선수 자율'}</p>`;
   }
-  atkPanelEl.innerHTML = html + defRow(true);
+  atkPanelEl.innerHTML = html + (defWindowOpen() ? defRow(true)
+    : `<p class="note">🛡 수비 대형: ${DEF_SYSTEMS[match.defSys.our].label} (세트 전·작전타임에 바꿔요)</p>`);
 }
 atkPanelEl.addEventListener('click', (ev) => {
   const de = ev.target.closest('[data-def]');
@@ -532,6 +529,7 @@ function renderAutoPlay() {
   const label = box.querySelector('.auto-label');
   label.textContent = ap ? `▶ ${AUTO_SCOPE_NAME[ap.scope]} 자동 진행 중 (${ap.fast ? '결과만 보기' : '직접 관전'})` : '자동 진행';
   document.getElementById('actionBtn').hidden = !!ap;
+  renderTimeoutBtn();
 }
 
 // ---------- 일시정지 · 경기 속도 (코트 오른쪽 위) ----------
