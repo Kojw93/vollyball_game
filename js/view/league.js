@@ -188,7 +188,7 @@ function newSeasonForm() {
     우리 팀을 고르면 우리 경기는 경기 메뉴에서 직접 하거나 자동 진행·결과만 보기로 하고, 다른 경기는 CPU가 계산해요.
     경기는 모두 경기 화면과 같은 랠리 시뮬레이션이에요.</p>
     <p><label class="lg-pick">정규리그 <select id="lgRounds">
-      ${LEAGUE_RULES.ROUND_CHOICES.map((r) => `<option value="${r}" ${r === lastRounds ? 'selected' : ''}>${r}라운드 · 팀당 ${r * (n - 1)}경기${r === LEAGUE_RULES.ROUNDS ? ' (실제 V-리그)' : ''}</option>`).join('')}</select></label>
+      ${LEAGUE_RULES.ROUND_CHOICES.map((r) => `<option value="${r}" ${r === lastRounds ? 'selected' : ''}>${r}라운드 · 팀당 ${r * (n - 1)}경기${r === LEAGUE_RULES.ROUNDS ? ' (실제)' : ''}</option>`).join('')}</select></label>
       <span class="note">시즌을 시작하면 그 시즌 동안은 못 바꿔요.</span></p>
     <label class="lg-pick">우리 팀 <select id="lgMy">
       ${TEAM_DATA.map((t) => `<option value="${t.id}" ${t.id === last ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}
