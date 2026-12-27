@@ -377,7 +377,7 @@ function renderTree() {
 const coachPanelEl = document.getElementById('coachPanel');
 
 // 경기 지시 창 두 개 (index.html #serveOverlay · #recvOverlay): 아래 중계 글(#hint) 옆에 보여요
-//  - 우리 서브: 서브 지시 창 / 상대 서브 전: 리시브 후 공격 창
+//  - 우리 서브: 서브 지시 창 / 상대 서브 전: 공격 지시 창 (공격 지시와 예측은 두 창에 다 있어요)
 //  - 수비 대형 줄은 바꿀 수 있을 때(작전타임 뒤, js/core/lineup.js defWindowOpen)만 나와요
 const serveOvEl = document.getElementById('serveOverlay');
 const recvOvEl = document.getElementById('recvOverlay');
@@ -391,24 +391,55 @@ function defRow(full) {
 }
 
 // 공격 유형 버튼 8개 (공격 지시와 공격 예측이 같이 써요). attr = 버튼에 붙일 data 이름, players = 때리는 팀 선수들
-const playGrid = (attr, list, cur, players) => `<div class="pick-grid four">${list.map((c) =>
-  `<button class="pick${cur === c.id ? ' on' : ''}" data-${attr}="${c.id}" ${c.why ? `disabled title="${escapeHtml(c.why)}"` : ''}>${
+//  any = 이번 로테이션에서 못 하는 것도 고를 수 있게 (공격 지시는 다음 랠리에도 계속 쓰니까)
+const playGrid = (attr, list, cur, players, any) => `<div class="pick-grid four">${list.map((c) =>
+  `<button class="pick${cur === c.id ? ' on' : ''}" data-${attr}="${c.id}" ${c.why ? `${any ? 'data-off' : 'disabled'} title="${escapeHtml(c.why)}"` : ''}>${
     c.why ? `${c.name} ✕` : `<small>${players[c.i].num} ${escapeHtml(players[c.i].name)}</small>${c.name}`}</button>`).join('')}</div>`;
 
 // 상대 공격 예측: 랠리마다 새로 골라요 (js/core/lineup.js setGuess)
 //  "예측하기"를 누르면 공격 유형 버튼이 펼쳐지고, "안 함"을 누를 때까지 다음 랠리에도 펼쳐져 있어요
 let guessGridOpen = false;
+// 우리 공격 지시 (js/core/lineup.js setAtkPick): 1순위·2순위 버튼을 누르면 공격 유형 버튼 8개가 펼쳐져요. 우리 서브·상대 서브 창에 똑같이 나와요
+let atkPickOpen = null; // 지금 고르는 순위 'first' | 'second' | null
+const ATK_RANKS = [['first', '1순위'], ['second', '2순위']];
+const atkPickName = (sel) => (sel ? PLAYS[sel].name : '선수 자율');
+function atkRows() {
+  const o = match.atkPlan, plays = atkOrderChoices();
+  // 고른 것이 이번 로테이션에서 안 되면 ✕ (그동안은 다음 순위로)
+  const off = (sel) => !!sel && !!plays.find((c) => c.id === sel).why;
+  const top = ATK_RANKS.map(([k, label]) => `<button class="pick${o[k] ? ' on' : ''}${atkPickOpen === k ? ' open' : ''}" data-rank="${k}" ${k === 'second' && !o.first ? 'disabled' : ''}><small>${label} ${atkPickOpen === k ? '▴' : '▾'}</small>${
+    k === 'second' && !o.second ? '없음' : escapeHtml(atkPickName(o[k]))}${off(o[k]) ? ' ✕' : ''}</button>`).join('');
+  let html = `<div class="ov-row"><span class="ov-lab">🏐 우리<br>공격 지시</span>${top}</div>`;
+  if (o.first && !atkPickOpen) html += `<div class="ov-row"><span class="ov-lab">🔁 득점<br>못 하면</span>${[['keep', '계속 유지'], ['free', '선수 자율']].map(([v, t]) =>
+    `<button class="pick${o.onFail === v ? ' on' : ''}" data-onfail="${v}">${t}</button>`).join('')}</div>`;
+  if (!atkPickOpen) return html;
+  const cur = o[atkPickOpen], K = PLAY_RULES.ORDER, pct = (n) => Math.round(n * 100) + '%';
+  return html + `<p class="note atk-how"><span>1순위 ${pct(K.FIRST)} · 2순위 ${pct(K.SECOND)} · 다른 공격 ${pct(1 - K.FIRST - K.SECOND)}</span><button class="link" data-atk="auto" ${cur ? '' : 'disabled'}>${atkPickOpen === 'first' ? '자율로' : '2순위 빼기'}</button></p>` +
+    playGrid('atk', plays, cur, game.our, true);
+}
 function guessRow() {
   const cur = guessNow();
   const b = (val, text, on) => `<button class="pick${on ? ' on' : ''}" data-guess="${val}">${text}</button>`;
   return `<div class="ov-row guess-row"><span class="ov-lab">🔮 상대<br>공격 예측</span>${b('off', '안 함', !cur)}${b('open', cur ? PLAYS[cur].name : '예측하기', !!cur)}</div>` +
-    (guessGridOpen ? playGrid('guess', playChoices('opp'), cur, game.opp) + `<p class="note">${cur ? '맞으면 블록이 빨라지고, 틀리면 늦거나 먼저 떠요 (빠른 공격일수록 크게)' : '상대가 할 것 같은 공격을 고르세요. 이번 랠리에만 써요'}</p>` : '');
+    (guessGridOpen && !atkPickOpen ? playGrid('guess', playChoices('opp'), cur, game.opp) + `<p class="note">${cur ? '맞으면 블록이 빨라지고, 틀리면 늦거나 먼저 떠요 (빠른 공격일수록 크게)' : '상대가 할 것 같은 공격을 고르세요. 이번 랠리에만 써요'}</p>` : '');
 }
 document.querySelectorAll('.court-ov').forEach((el) => el.addEventListener('click', (ev) => {
+  const a = ev.target.closest('[data-rank], [data-atk], [data-onfail]');
+  if (a) {
+    const d = a.dataset;
+    if (d.rank) { atkPickOpen = atkPickOpen === d.rank ? null : d.rank; renderCoach(); }
+    else if (d.onfail) setAtkOnFail(d.onfail);
+    else {
+      const rank = atkPickOpen;
+      if (d.atk === 'auto') atkPickOpen = null;
+      setAtkPick(rank, d.atk === 'auto' ? null : d.atk);
+    }
+    return;
+  }
   const g = ev.target.closest('[data-guess]');
   if (!g) return;
   const v = g.dataset.guess;
-  if (v === 'open') { guessGridOpen = !guessGridOpen; renderCoach(); return; }
+  if (v === 'open') { guessGridOpen = !guessGridOpen || !!atkPickOpen; atkPickOpen = null; renderCoach(); return; }
   if (v === 'off') guessGridOpen = false;
   setGuess(v === 'off' ? null : v);
 }));
@@ -416,12 +447,12 @@ document.querySelectorAll('.court-ov').forEach((el) => el.addEventListener('clic
 // 지시 창 접기: 코트 선수를 안 가리게 한 줄로 줄여요 (무엇을 골랐는지만 보여요). 다음 랠리에도 그대로예요
 let ordersFolded = load('vb_ovfold_v1', false);
 function renderFold() {
-  const a = match.atkOrder.our, g = guessNow();
-  const sum = `🔮 예측: ${g ? PLAYS[g].name : '안 함'}`;
+  const o = match.atkPlan, g = guessNow();
+  const sum = `🏐 ${atkPickName(o.first)}${o.second ? ` › ${atkPickName(o.second)}` : ''} · 🔮 ${g ? PLAYS[g].name : '예측 안 함'}`;
   for (const el of [serveOvEl, recvOvEl]) {
     el.classList.toggle('folded', ordersFolded);
     el.querySelector('.ov-fold').textContent = ordersFolded ? '펼치기 ▴' : '접기 ▾';
-    el.querySelector('.ov-sum').textContent = el === recvOvEl ? `🏐 ${a ? PLAYS[a].name : '선수 자율'} · ${sum}` : sum;
+    el.querySelector('.ov-sum').textContent = sum;
   }
 }
 document.querySelectorAll('.ov-fold').forEach((b) => b.addEventListener('click', () => {
@@ -451,6 +482,7 @@ function renderCoach() {
   const ap = !!game.autoPlay; // 자동 진행 중에는 지시 창을 숨겨요
   const ordering = coach && game.phase === 'aim' && !ap;
   const waiting = game.phase === 'oppServe' && game.oppWait && !ap; // 상대 서브 전 고르는 중
+  if (!waiting && game.phase !== 'aim') atkPickOpen = null; // 랠리가 시작되면 펼친 버튼은 접어요
   // 우리 서브 지시 창: 서브 고르는 동안만 (감독 모드는 지정·자율부터, 선수 모드는 서브 종류·강도)
   serveOvEl.hidden = !(game.phase === 'aim' && !ap);
   coachPanelEl.hidden = !ordering;
@@ -461,7 +493,7 @@ function renderCoach() {
   // 상대 공격 예측은 서브할 때도 골라요 (서브 다음에 우리가 수비하니까). 작전타임 뒤에는 수비 대형도 바꿀 수 있어요
   const defEl = document.getElementById('serveDef');
   defEl.hidden = !(game.phase === 'aim' && !ap);
-  if (!defEl.hidden) defEl.innerHTML = guessRow() + (defWindowOpen() ? defRow(false) : '');
+  if (!defEl.hidden) defEl.innerHTML = atkRows() + guessRow() + (defWindowOpen() ? defRow(false) : '');
   renderFold();
   // 상대 서브 전 창
   renderAtkOrder(waiting);
@@ -480,41 +512,21 @@ function renderCoach() {
   }
 }
 
-// ---------- 상대 서브 전: 리시브 후 공격 지시 (js/core/attacks.js PLAYS) · 상대 공격 예측 · 수비 대형 ----------
+// ---------- 상대 서브 전: 공격 지시 (atkRows) · 상대 공격 예측 · 수비 대형 ----------
 const atkPanelEl = document.getElementById('atkPanel');
-let atkCoachOpen = false; // '감독 지시'를 눌러서 유형 버튼을 펼친 상태 (화면에서만)
 function renderAtkOrder(show) {
   recvOvEl.hidden = !show;
   if (!show) return;
   const pd = game.pending;
   document.getElementById('recvHead').innerHTML = pd
     ? `🔴 다음 상대 서브 · ${escapeHtml(pd.who)} · ${escapeHtml(pd.what)}` : '🔴 다음 상대 서브';
-  const cur = match.atkOrder.our;
-  const coachOn = !!cur || atkCoachOpen;
-  const b = (val, text, on) => `<button class="pick${on ? ' on' : ''}" data-atk="${val}">${text}</button>`;
-  // 예측 버튼이 펼쳐져 있으면 공격 유형 버튼은 접어요 (폰에서 창이 너무 길어지지 않게). "감독 지시"를 누르면 다시 펼쳐져요
-  const fold = guessGridOpen;
-  let html = `<div class="ov-row"><span class="ov-lab">🏐 리시브 후 공격</span>${b('auto', '선수 자율', !coachOn)}${b('coach', fold && cur ? `감독 지시 · ${PLAYS[cur].name}` : '감독 지시', coachOn)}</div>`;
-  if (coachOn && !fold) {
-    const list = atkOrderChoices();
-    html += playGrid('atk', list, cur, game.our);
-    const sel = list.find((c) => c.id === cur);
-    html += `<p class="note">${!cur ? '공격 유형을 골라 주세요. 바꿀 때까지 계속 써요.'
-      : sel && sel.why ? `⚠ ${escapeHtml(sel.why)} → 이번엔 선수 자율로 해요`
-      : `🏐 <b class="atk-who">${game.our[sel.i].num}번 ${escapeHtml(game.our[sel.i].name)}</b> 선수가 때려요. 리시브가 나쁘면 오픈으로 바꿔요 · 수비 후 반격은 선수 자율`}</p>`;
-  }
-  atkPanelEl.innerHTML = html + guessRow() + (defWindowOpen() ? defRow(true)
+  atkPanelEl.innerHTML = atkRows() + guessRow() + (defWindowOpen() ? defRow(true)
+    : guessGridOpen || atkPickOpen ? '' // 버튼이 펼쳐져 있으면 창이 길어서 이 줄은 빼요
     : `<p class="note">🛡 수비 대형: ${DEF_SYSTEMS[match.defSys.our].label} (세트 전·작전타임에 바꿔요)</p>`);
 }
 atkPanelEl.addEventListener('click', (ev) => {
   const de = ev.target.closest('[data-def]');
-  if (de) { setDefSys(de.dataset.def); return; }
-  const el = ev.target.closest('[data-atk]');
-  if (!el) return;
-  const v = el.dataset.atk;
-  if (v === 'auto') { atkCoachOpen = false; setAtkOrder(null); }
-  else if (v === 'coach') { atkCoachOpen = true; guessGridOpen = false; renderCoach(); }
-  else setAtkOrder(v);
+  if (de) setDefSys(de.dataset.def);
 });
 document.getElementById('serveDef').addEventListener('click', (ev) => {
   const de = ev.target.closest('[data-def]');

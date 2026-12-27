@@ -144,10 +144,21 @@ function changeSystem(sys) {
   news('our', `📋 공격 시스템을 ${sys}(으)로 바꿨어요`);
   return afterSquad('');
 }
-// 서브 리시브 후 공격 지시 (감독). id = js/core/attacks.js PLAYS 의 id, null = 선수 자율. 바꿀 때까지 유지
-function setAtkOrder(id) {
-  if (id && !PLAYS[id]) return;
-  match.atkOrder.our = id || null;
+// 우리 공격 지시 (감독, 12/27 사용자 결정): 1순위·2순위 공격 유형. 효과는 js/core/attacks.js PLAY_RULES.byPlan
+//  서브 전마다 바꿀 수 있고 안 바꾸면 계속 써요. rank = 'first' | 'second', id = PLAYS 의 id 또는 null(자율)
+function setAtkPick(rank, id) {
+  const o = match.atkPlan;
+  if (!guessOpen() || !['first', 'second'].includes(rank) || (id && !PLAYS[id])) return;
+  o[rank] = id;
+  if (!o.first) { o.first = o.second; o.second = null; } // 1순위가 비면 2순위가 올라와요
+  if (o.second === o.first) o.second = null; // 같은 공격을 두 번 고르면 1순위만
+  saveMatch();
+  ui.coach();
+}
+// 득점 못 하고 랠리가 이어지면: 'keep' 계속 유지 / 'free' 이번 랠리 끝까지 선수 자율 (12/27 사용자 결정)
+function setAtkOnFail(v) {
+  if (!guessOpen() || !['keep', 'free'].includes(v)) return;
+  match.atkPlan.onFail = v;
   saveMatch();
   ui.coach();
 }

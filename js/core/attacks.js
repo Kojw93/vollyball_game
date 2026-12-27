@@ -247,6 +247,21 @@ const PLAY_RULES = {
     return list[0];
   },
 
+  // 감독의 공격 지시 (12/27 사용자 결정): 1순위·2순위를 정하고, 웬만하면 1순위, 가끔 2순위, 아주 가끔 다른 공격
+  //  1순위를 못 하는 상황(리시브가 나쁨, 로테이션, 공격수가 못 감)이면 2순위. 서브 리시브 다음 공격도, 랠리가 이어진 다음 공격도 같아요
+  ORDER: { FIRST: 0.7, SECOND: 0.2 }, // 나머지 10% = 1·2순위가 아닌 다른 공격
+  //  list = available 결과, plan = { first, second } (js/core/lineup.js setAtkPick). PLAYS 의 id 또는 null
+  byPlan(list, plan, rand = Math.random) {
+    const first = list.find((o) => o.id === plan.first), second = list.find((o) => o.id === plan.second);
+    const others = list.filter((o) => o !== first && o !== second);
+    if (!first && !second) return { choice: null, how: '지시한 공격을 지금 못 해서 선수 자율' };
+    const r = rand(), F = this.ORDER.FIRST, S = F + this.ORDER.SECOND;
+    if (r >= S && others.length) return { choice: this.pick(others, rand), how: '지시와 다른 공격을 섞음' };
+    if (!first) return { choice: second, how: '감독 지시 2순위 (1순위는 지금 못 해서)' };
+    if (second && r >= F && r < S) return { choice: second, how: '감독 지시 2순위 (가끔 섞기)' };
+    return { choice: first, how: '감독 지시 1순위' };
+  },
+
   // 이 로테이션에서 감독이 고를 수 있는지 (화면용). 안 되면 이유
   rotationProblem(id, t) {
     const pl = PLAYS[id];
