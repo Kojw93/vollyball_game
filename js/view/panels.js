@@ -390,6 +390,20 @@ function defRow(full) {
     (full ? `<p class="note">${escapeHtml(DEF_SYSTEMS[ds].desc)}</p>` : '');
 }
 
+// 상대 공격 예측 버튼 한 줄: 랠리마다 새로 골라요 (js/core/lineup.js setGuess)
+function guessRow() {
+  const cur = guessNow(), list = guessChoices(), sel = list.find((c) => c.id === cur);
+  const b = (id, text, small) => `<button class="pick${(cur || '') === id ? ' on' : ''}" data-guess="${id}">${small ? `<small>${escapeHtml(small)}</small>` : ''}${text}</button>`;
+  const who = (hs) => (hs.length ? hs[0].p.name + (hs.length > 1 ? ` 외 ${hs.length - 1}` : '') : '');
+  return `<div class="ov-row guess-row"><span class="ov-lab">🔮 상대<br>공격 예측</span>${b('', '안 함', '')}${list.map((c) =>
+    b(c.id, c.name, who(c.hitters))).join('')}</div>` +
+    (sel ? `<p class="note">${sel.hitters.map((h) => `<b class="atk-who">${h.p.num}번 ${escapeHtml(h.p.name)}</b> ${h.plays.join('·')}`).join(' / ')}<br>맞으면 블록 빨라짐, 틀리면 늦어짐 (빠른 공격일수록 크게)</p>` : '');
+}
+document.querySelectorAll('.court-ov').forEach((el) => el.addEventListener('click', (ev) => {
+  const g = ev.target.closest('[data-guess]');
+  if (g) setGuess(g.dataset.guess || null);
+}));
+
 // 작전타임 버튼 (중계 글 위): 우리 서브 전이나 결과 화면에서, 이번 세트에 남아 있을 때만
 const timeoutBtnEl = document.getElementById('timeoutBtn');
 function renderTimeoutBtn() {
@@ -416,10 +430,10 @@ function renderCoach() {
   document.getElementById('servePick').hidden = !showPick;
   document.getElementById('powerPick').hidden = !showPick;
   document.getElementById('serveInfo').hidden = !showPick;
-  // 작전타임 뒤에는 서브 지시 창에서도 수비 대형을 바꿀 수 있어요 (서브 다음에 우리가 수비하니까)
+  // 상대 공격 예측은 서브할 때도 골라요 (서브 다음에 우리가 수비하니까). 작전타임 뒤에는 수비 대형도 바꿀 수 있어요
   const defEl = document.getElementById('serveDef');
-  defEl.hidden = !(game.phase === 'aim' && !ap && defWindowOpen());
-  if (!defEl.hidden) defEl.innerHTML = defRow(false);
+  defEl.hidden = !(game.phase === 'aim' && !ap);
+  if (!defEl.hidden) defEl.innerHTML = guessRow() + (defWindowOpen() ? defRow(false) : '');
   // 상대 서브 전 창
   renderAtkOrder(waiting);
   btn.hidden = ap || coach && !(ordering && o.how === 'spot') && game.phase !== 'result' && game.phase !== 'lineup' && game.phase !== 'swap' && !waiting;
@@ -437,7 +451,7 @@ function renderCoach() {
   }
 }
 
-// ---------- 상대 서브 전: 리시브 후 공격 지시 (js/core/attacks.js PLAYS) · 수비 대형 ----------
+// ---------- 상대 서브 전: 리시브 후 공격 지시 (js/core/attacks.js PLAYS) · 상대 공격 예측 · 수비 대형 ----------
 const atkPanelEl = document.getElementById('atkPanel');
 let atkCoachOpen = false; // '감독 지시'를 눌러서 유형 버튼을 펼친 상태 (화면에서만)
 function renderAtkOrder(show) {
@@ -459,7 +473,7 @@ function renderAtkOrder(show) {
       : sel && sel.why ? `⚠ ${escapeHtml(sel.why)} → 이번엔 선수 자율로 해요`
       : `🏐 <b class="atk-who">${game.our[sel.i].num}번 ${escapeHtml(game.our[sel.i].name)}</b> 선수가 때려요. 리시브가 나쁘면 오픈으로 바꿔요 · 수비 후 반격은 선수 자율`}</p>`;
   }
-  atkPanelEl.innerHTML = html + (defWindowOpen() ? defRow(true)
+  atkPanelEl.innerHTML = html + guessRow() + (defWindowOpen() ? defRow(true)
     : `<p class="note">🛡 수비 대형: ${DEF_SYSTEMS[match.defSys.our].label} (세트 전·작전타임에 바꿔요)</p>`);
 }
 atkPanelEl.addEventListener('click', (ev) => {

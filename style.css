@@ -504,6 +504,7 @@ body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50
 .ov-lab { flex: 0 0 auto; width: 5.6em; display: flex; align-items: center; justify-content: flex-start; text-align: left; font-size: 11px; line-height: 1.25; color: var(--accent); }
 #serveDef .ov-row { margin: 2px 0 0; }
 #serveDef .pick { padding: 4px 3px; font-size: 12px; }
+#serveDef .guess-row { margin-bottom: 5px; }
 
 /* 수비 대형 그림 (js/view/defpic.js): 🛡 버튼에 마우스를 올리면 (폰은 누르면) */
 #defTip {
@@ -511,7 +512,7 @@ body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50
   background: rgba(10,18,32,0.97); border: 1px solid #9fb0c8; border-radius: 10px;
   padding: 7px 8px; box-shadow: 0 6px 18px rgba(0,0,0,0.5); text-align: left;
 }
-#atkPanel .pick small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#atkPanel .pick small, .guess-row .pick small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .atk-who { color: var(--accent); }
 .dp-atk { display: flex; gap: 10px; align-items: center; }
 .dp-atk svg { flex: none; }

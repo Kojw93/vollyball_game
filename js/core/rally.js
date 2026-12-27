@@ -47,6 +47,17 @@ const RALLY_RULES = {
   HIGH_THIRD: 0.5,           // 높은 공(2단 연결)이면 반대쪽 블로커도 이 확률로 따라와서 3인 블록
   BLOCK_DELAY: 0.5,          // 블록 뛴 선수가 내려와서 수비하러 움직이기까지 추가로 걸리는 시간(초)
 
+  // ---------- 상대 공격 예측 (감독 지시, js/core/lineup.js setGuess) ----------
+  //  맞으면 상대 세터가 토스하기 전부터 움직이고, 틀리면 토스를 보고도 늦게 움직여요 (블로커와 뒤 수비 자리 모두)
+  GUESS: {
+    LEAD: 0.3, LATE: 0.3,    // 맞으면 이만큼(초) 먼저, 틀리면 이만큼 늦게 출발
+    HIT: 0.12, MISS: 0.12,   // 블록에 맞을 확률: 맞으면 +12%, 틀리면 -12%
+    //  위 숫자는 가장 빠른 공격(속공)일 때예요. 높고 느린 공은 보고 따라갈 시간이 있어서 차이가 작아요 (12/27 사용자 결정)
+    FAST: 0.45, SLOW: 1.3,   // 토스가 나는 시간(초): 속공 0.45 → 효과 전부, 오픈 1.3 이상 → SLOW_K 만큼만, 그 사이는 고르게
+    SLOW_K: 0.15,
+    weight(flight) { return Math.max(this.SLOW_K, Math.min(1, 1 - (1 - this.SLOW_K) * (flight - this.FAST) / (this.SLOW - this.FAST))); },
+  },
+
   // ---------- 다이렉트 킬: 네트를 넘어온 공을 앞줄 선수가 바로 때리기 ----------
   DIRECT_H: 3.0,             // 넘어온 공이 이 높이(m)까지 내려왔을 때 때려요
   DIRECT_DEPTH: 3.0,         // 네트에서 이 거리(m)보다 멀리 떨어지는 공은 안 때리고 받아요
@@ -261,6 +272,7 @@ function settleMoves(tl) {
 
 // ---------- 랠리 계산 ----------
 //  teams = { our: { players, front: [앞줄 번호 3개], def: [수비 자리(화면 좌표)] }, opp: {...} }
+//    guess = 이 팀이 예측한 상대 공격 쪽 (js/core/attacks.js ZONES, 없으면 예측 안 함)
 //  tl 에는 시작 위치(tracks)가 이미 들어 있어야 해요.
 function rallyBuilder(teams, tl, rand = Math.random) {
   const R = RALLY_RULES;
@@ -733,14 +745,19 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     tlLerp(tl, ak, Math.min(tSet + lateBy(A, ai, tSet), tHit), tHit, hitR);
 
     // 블록: 앞줄 3명 중 토스 쪽 선수 + 가운데 선수가 공격수 앞으로 (반대쪽 선수는 그대로)
-    const blk = moveBlockers(D, hitR, tSet, tHit, play && play.fake, high && rand() < R.HIGH_THIRD, a.none ? null : netCross(hitR, flip(A, a.land)));
+    //  예측(guess): 양수 맞음 / 음수 틀림 / 0 예측 안 함. 크기(0~1)는 토스가 빠를수록 커요. tGo = 수비하는 팀이 움직이기 시작하는 때
+    const zone = attackZone(st.target.x), called = teams[D].guess;
+    const guess = !called ? 0 : R.GUESS.weight(st.flight) * (called === zone ? 1 : -1);
+    const tGo = tSet - guess * (guess > 0 ? R.GUESS.LEAD : R.GUESS.LATE);
+    if (guess) log(D, `상대 공격 예측: ${ZONES[called]} → ${guess > 0 ? '맞음! 먼저 움직임' : `틀림 (${ZONES[zone]}로 옴), 늦게 움직임`}${st.flight >= R.GUESS.SLOW ? ' · 높은 공이라 차이는 작음' : ''}`);
+    const blk = moveBlockers(D, hitR, tSet, tHit, play && play.fake, high && rand() < R.HIGH_THIRD, a.none ? null : netCross(hitR, flip(A, a.land)), guess, tGo);
     // 수비 대형: 블록에 안 뜨는 선수들이 공격이 오는 쪽을 보고 수비 자리로 (js/core/formation.js DEF_TABLE)
     if (blk.useTable) {
       const hx = flip(D, hitR).x;
       teams[D].players.forEach((r, i) => {
         if (blk.moved.includes(i)) return;
         const sp = defSpotFor(teams[D].defSys, teams[D].roles, teams[D].front, i, hx);
-        if (sp) run(D, i, tSet, flip(D, sp), DEF_RULES.speed(r));
+        if (sp) run(D, i, tGo, flip(D, sp), DEF_RULES.speed(r));
       });
     }
 
@@ -842,7 +859,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   const nearestBlocker = (D, list, hitR, t) => list.slice().sort((i, j) => Math.abs(pos(D, i, t).x - hitR.x) - Math.abs(pos(D, j, t).x - hitR.x))[0];
 
   // A 팀 ai 선수가 공을 때린 순간부터: 네트에 걸림 / 블록 / 상대 수비
-  //  a = 공격 계획 (js/core/attacks.js plan), o = { play 공격 유형, tHit, set 토스 기록, blk { inBlock, support },
+  //  a = 공격 계획 (js/core/attacks.js plan), o = { play 공격 유형, tHit, set 토스 기록, blk { inBlock, support, guess 예측(양수 맞음, 음수 틀림) },
   //    c 공을 때린 곳 { x, y, h } (없으면 공격수 자리에서 HIT_H 높이), delays 수비가 늦게 움직이는 시간, skip 못 받는 선수들,
   //    word 중계 멘트 뒷말, blockAdd 블록에 맞을 확률에 더하는 값 (블로커가 미리 읽고 기다릴 때) }
   function strike(A, ai, a, { play, tHit, set, blk, c, delays = {}, skip, word, blockAdd = 0 }) {
@@ -884,7 +901,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     let chance = 0;
     if (n && (kind === 'spike' || blockAdd) && a.result !== 'out') {
       const avg = blk.inBlock.reduce((s, i) => s + (DP[i].block || 5), 0) / n;
-      chance = blockAdd + n * R.BLOCK_PER + (avg - 5) * R.BLOCK_STAT - ((P[ai].spike || 5) - 5) * R.SPIKE_STAT;
+      chance = blockAdd + n * R.BLOCK_PER + (avg - 5) * R.BLOCK_STAT - ((P[ai].spike || 5) - 5) * R.SPIKE_STAT
+        + (blk.guess || 0) * (blk.guess > 0 ? R.GUESS.HIT : R.GUESS.MISS);
       chance = Math.max(0, Math.min(R.BLOCK_MAX, chance));
     }
     log(D, `블록 ${n}인${blk.support} ${n ? (chance ? `· 블록에 맞을 확률 ${Math.round(chance * 100)}%` : kind !== 'spike' ? `· ${ATTACKS[a.id].name}${kind === 'tip' ? '이' : ''}라 블록 위로 넘어감` : '· 아웃 코스라 손을 뺌') : ''}`);
@@ -950,7 +968,9 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   //  fake = 시간차: 가운데 블로커가 속공인 줄 알고 먼저 떠서 블록에 못 들어가요
   //  third = 높은 공이라 반대쪽 블로커도 따라옴 (3인 블록)
   //  crossX = 때린 공이 네트를 넘는 가로 위치 (안 때리면 null)
-  function moveBlockers(D, hitR, tSet, tHit, fake, third = false, crossX = null) {
+  //  guess = 상대 공격 예측이 맞았는지(양수) 틀렸는지(음수), tGo = 블로커가 움직이기 시작하는 때. 가운데 공격을 맞히면 시간차에도 안 속아요
+  function moveBlockers(D, hitR, tSet, tHit, fake, third = false, crossX = null, guess = 0, tGo = tSet) {
+    if (guess > 0) fake = false;
     const front = teams[D].front.slice().sort((i, j) => pos(D, i, tSet).x - pos(D, j, tSet).x);
     const netY = D === 'opp' ? RULES.NET_Y - R.NET_GAP : RULES.NET_Y + R.NET_GAP;
     const leftSide = hitR.x < RULES.COURT_W / 2;
@@ -961,14 +981,14 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const out = leftSide ? -1 : 1; // 사이드라인 쪽
     const DP = teams[D].players;
     const speed = (i) => R.BLOCK_SPEED_BASE + (DP[i].step || 5) * R.BLOCK_SPEED_PER;
-    tlMove(tl, key(D, sideI), tSet, { x: clampX(hitR.x + out * R.SUPPORT_SIDE), y: netY }, speed(sideI));
+    tlMove(tl, key(D, sideI), tGo, { x: clampX(hitR.x + out * R.SUPPORT_SIDE), y: netY }, speed(sideI));
     const midX = clampX(hitR.x - out * R.SUPPORT_SIDE);
-    tlMove(tl, key(D, midI), tSet, { x: midX, y: netY }, speed(midI));
+    tlMove(tl, key(D, midI), tGo, { x: midX, y: netY }, speed(midI));
     // 반대쪽 선수: 수비 대형이 있으면 3m 라인 쪽으로 내려오고(아래 attackPhase), 없으면 그 자리 네트 앞
     const useTable = !!(teams[D].roles && teams[D].defSys);
     const fp = pos(D, farI, tSet);
-    if (third) tlMove(tl, key(D, farI), tSet, { x: clampX(hitR.x - out * (R.SUPPORT_SIDE + 0.55)), y: netY }, speed(farI));
-    else if (!useTable) tlMove(tl, key(D, farI), tSet, { x: fp.x, y: netY }, speed(farI));
+    if (third) tlMove(tl, key(D, farI), tGo, { x: clampX(hitR.x - out * (R.SUPPORT_SIDE + 0.55)), y: netY }, speed(farI));
+    else if (!useTable) tlMove(tl, key(D, farI), tGo, { x: fp.x, y: netY }, speed(farI));
     if (fake) pose(D, midI, 'block', tSet + 0.3); // 속공인 줄 알고 먼저 뜀
     // 사이드라인 밖에서 때리면 블로커는 코트 안쪽까지만 갈 수 있으니, 공이 네트를 넘는 자리 앞에 와 있어도 떠요
     const spots = crossX != null && (hitR.x < 0 || hitR.x > RULES.COURT_W) ? [hitR.x, crossX] : [hitR.x];
@@ -980,7 +1000,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const midIn = inBlock.includes(midI);
     const support = fake ? ` (가운데 ${who(D, midI)} 시간차에 속아서 먼저 뜀)` : ` (가운데 ${who(D, midI)} ${midIn ? '지원 도착' : Math.abs(pos(D, midI, tHit).x - midX) < 0.05 ? '도착했지만 공이 너무 옆이라 못 뜸' : '지원 늦음'})`;
     if (fake) mark({ type: 'tag', key: key(D, midI), t0: tSet + 0.1, t1: tHit + 0.5, text: '😵 속음' });
-    return { inBlock, support, useTable, moved: third ? [sideI, midI, farI] : [sideI, midI] };
+    if (guess) mark({ type: 'tag', key: key(D, fake ? sideI : midI), t0: tSet - 0.2, t1: tHit - 0.12, text: guess > 0 ? '⚡ 예측 적중' : '💦 예측 빗나감' });
+    return { inBlock, support, useTable, guess, moved: third ? [sideI, midI, farI] : [sideI, midI] };
   }
 
   return { incoming, attackPhase, overPass };
