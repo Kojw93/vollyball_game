@@ -186,6 +186,13 @@ const PLAY_RULES = {
     const t = this.HOME_PLAY[front ? 'front' : 'back'];
     return t[role.replace(/\d$/, '')] || null;
   },
+  // 미들 자리에 들어간 아포짓 선수가 뒷줄에 있는지: 리베로 대신 남아서 백어택을 때릴 수 있어요 (12/27 사용자 결정)
+  midOpp: (p, role, front) => !front && p.pos === 'OP' && (role || '').startsWith('MB'),
+  // 팀 전체의 기본 공격 (slot 순서). 진짜 아포짓 자리 선수도 뒷줄이면 백어택은 그 선수가 맡고, 미들 자리 아포짓은 준비하지 않아요
+  homePlays(players, roles, front) {
+    const oppBack = roles.some((r, i) => r === 'OPP' && !front.includes(i));
+    return roles.map((r, i) => this.homePlay(r, front.includes(i)) || (!oppBack && this.midOpp(players[i], r, front.includes(i)) ? 'backR' : null));
+  },
 
   // 서브를 받을 때 미리 자기 공격 자리로 뛰는 역할 (앞줄만). 아웃사이드는 리시브를 맡아서 빼요 (12/24 사용자 결정)
   EARLY: ['MB1', 'MB2', 'OPP'],
@@ -196,7 +203,8 @@ const PLAY_RULES = {
     const pl = PLAYS[id];
     const ok = (i) => i !== t.tosser && !isLibero(t.players[i]) && (pl.row === 'front') === t.front.includes(i);
     const idx = t.players.map((_, i) => i).filter(ok);
-    if (t.roles) return idx.find((i) => (t.roles[i] || '').startsWith(pl.role)) ?? null;
+    if (t.roles) return idx.find((i) => (t.roles[i] || '').startsWith(pl.role))
+      ?? (id === 'backR' ? idx.find((i) => this.midOpp(t.players[i], t.roles[i], false)) : null) ?? null;
     // 세터가 없어서 역할을 모르면: 오픈만, 그 줄에서 토스 자리에 가장 가까운 선수
     if (pl.type !== 'open' || !idx.length) return null;
     return t.pos ? idx.slice().sort((a, b) => dist(t.pos(a), pl.spot) - dist(t.pos(b), pl.spot))[0] : idx[0];
