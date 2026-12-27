@@ -91,7 +91,7 @@ function defenseHtml(p, L) {
   h += statBar('반사신경', p.reflex);
   h += statBar('민첩성', p.agility);
   h += statBar('궤적 예측', p.predict);
-  h += statBar('커뮤니케이션', p.comm);
+  h += statBar('팀워크', p.teamwork);
   h += statBar('블로킹', p.block);
   h += textRow('블로킹 타점', `${reach.standJump}cm <small>(키 ${p.height})</small>`);
   if (L) {

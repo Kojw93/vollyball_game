@@ -202,13 +202,36 @@ const RULES = {
   OVER_MIN_H: 1.2, // 공이 이 높이(m)보다 낮으면 오버핸드 대신 보통 리시브
 
   // ---------- 미스커뮤니케이션 ----------
-  //  공이 여러 선수의 수비 인지 범위가 겹친 곳에 떨어지면 범실 확률이 생김
-  //  커뮤니케이션 평균이 낮을수록 ↑, 선수들 커뮤니케이션 숫자가 딱 같으면 ↑
-  miscommChance(list) {
-    const avg = list.reduce((a, r) => a + r.comm, 0) / list.length;
-    let p = 0.05 + (10 - avg) * 0.03;           // 평균 1 → 32%, 10 → 5%
-    if (list.every((r) => r.comm === list[0].comm)) p += 0.15;
-    return Math.min(0.6, p);
+  //  두 선수의 수비 인지 범위가 겹친 곳 가운데의 좁은 띠(두 선수에게서 거의 똑같이 먼 곳)에 공이 떨어지면 범실 확률이 생김
+  //  띠의 너비와 확률은 그 선수들의 팀워크 평균(내림값)이 높을수록 줄어듦 (12/27 사용자 결정)
+  MISCOMM: {
+    WIDTH: 1.2,        // 띠의 너비(m): 팀워크 LV1
+    WIDTH_PER_LV: 0.1, //   레벨 1마다 이만큼 좁아짐 (LV10 → 0.3m)
+    WIDTH_MAX: 0.5,    // 아무리 넓어도 겹친 곳 너비의 절반까지만
+    CHANCE: 0.32,      // 띠에 떨어졌을 때 확률: 팀워크 LV1
+    CHANCE_PER_LV: 0.03, // 레벨 1마다 이만큼 낮아짐 (LV10 → 5%)
+  },
+  // 선수들의 팀워크 = 평균의 내림값 (6과 7이면 6)
+  teamworkOf(list) { return Math.floor(list.reduce((a, r) => a + r.teamwork, 0) / list.length); },
+  miscommWidth(lv) { return this.MISCOMM.WIDTH - (lv - 1) * this.MISCOMM.WIDTH_PER_LV; },
+  miscommChance(lv) { return this.MISCOMM.CHANCE - (lv - 1) * this.MISCOMM.CHANCE_PER_LV; },
+  // 공(p)이 두 선수 사이의 띠에 떨어지는지. a, b = { x, y, aware(수비 인지 범위), teamwork }
+  //  가운데 선 = 두 선수에게서 거리가 똑같은 점들. 거기서 띠 너비의 절반 안이면 true
+  inMiscommBand(a, b, p) {
+    const gap = dist(a, b), da = dist(a, p), db = dist(b, p);
+    if (da > a.aware || db > b.aware) return false;
+    if (gap < 1e-6) return true; // 같은 자리에 서 있으면 누구 공인지 늘 애매함
+    const overlap = Math.min(a.aware + b.aware - gap, 2 * a.aware, 2 * b.aware); // 겹친 곳의 너비
+    const width = Math.min(this.miscommWidth(this.teamworkOf([a, b])), overlap * this.MISCOMM.WIDTH_MAX);
+    return Math.abs(da * da - db * db) / (2 * gap) <= width / 2;
+  },
+  // 서로 미룰 수 있는 선수들: 공에 가장 가까운 선수와, 그 선수와의 띠에 공이 떨어진 선수들. 없으면 빈 목록
+  //  list = [{ i, x, y, aware, teamwork }]
+  miscommGroup(list, p) {
+    if (list.length < 2) return [];
+    const near = list.reduce((m, r) => (dist(r, p) < dist(m, p) ? r : m));
+    const others = list.filter((r) => r !== near && this.inMiscommBand(near, r, p));
+    return others.length ? [near, ...others] : [];
   },
   MISCOMM_TYPES: { collide: 0.15, barely: 0.15 }, // 충돌, 간신히 받기 (드물게). 나머지는 "서로 미루다 실패"
   COLLIDE_PENALTY: 30,
@@ -478,12 +501,14 @@ const RULES = {
 
     let best = this.bestZone(main, landing, opts.ballAt, T, opts.descent, opts.ballSpeed);
 
-    // 미스커뮤니케이션: 공이 두 명 이상의 수비 인지 범위가 겹친 곳에 떨어졌을 때
+    // 미스커뮤니케이션: 공이 두 선수의 수비 인지 범위가 겹친 곳 가운데 띠에 떨어졌을 때 (위 MISCOMM)
     //  같이 받으려는 선수끼리만 생겨요. 블록에 뜬 선수(delay > 0)는 이미 블록을 했으니 서로 미룰 일이 없어서 빼요
-    const talkers = involved.filter((i) => !(receivers[i].delay > 0));
-    if (talkers.length >= 2 && best.zone) {
+    const talkers = this.miscommGroup(involved.filter((i) => !(receivers[i].delay > 0))
+      .map((i) => ({ i, x: receivers[i].x, y: receivers[i].y, aware: this.receiveRanges(receivers[i]).aware, teamwork: receivers[i].teamwork })), landing)
+      .map((r) => r.i).sort((a, b) => a - b);
+    if (talkers.length && best.zone) {
       const list = talkers.map((i) => receivers[i]);
-      const chance = this.miscommChance(list);
+      const lv = this.teamworkOf(list), chance = this.miscommChance(lv);
       if (rand() < chance) {
         const names = list.map((r) => r.name).join('·');
         const canBarely = list.some((r) => r.reflex >= this.BARELY_REFLEX);
@@ -491,14 +516,14 @@ const RULES = {
         let type = 'push';
         if (roll < this.MISCOMM_TYPES.collide) type = 'collide';
         else if (roll < this.MISCOMM_TYPES.collide + this.MISCOMM_TYPES.barely && canBarely) type = 'barely';
-        plan.miscomm = { type, chance, names, who: talkers };
+        plan.miscomm = { type, chance, lv, names, who: talkers };
         if (type === 'push') {
-          plan.notes.push(`미스커뮤니케이션! ${names} 서로 미루다 리시브 실패`);
+          plan.notes.push(`미스커뮤니케이션! ${names} 서로 미루다 리시브 실패 (팀워크 LV${lv})`);
           plan.grade = '=';
           return plan;
         }
         if (type === 'collide') {
-          plan.notes.push(`미스커뮤니케이션! ${names} 동시에 달려들다 충돌 (부상 위험)`);
+          plan.notes.push(`미스커뮤니케이션! ${names} 동시에 달려들다 충돌 (부상 위험, 팀워크 LV${lv})`);
         } else {
           // 서로 미루다 수비 스텝이 좋은 선수가 늦게 간신히 받음 → 한 단계 나쁜 방법으로 처리
           const taker = movers.filter((m) => talkers.includes(m.i) && !(m.wf && m.wf.fell)).sort((a, b) => b.r.step - a.r.step)[0];
@@ -509,7 +534,7 @@ const RULES = {
             if (k >= 0) best.zone = this.ZONE_ORDER[Math.min(2, k + 1)];
             else if (best.zone === 'over') best.zone = 'overJump';
           }
-          plan.notes.push(`미스커뮤니케이션! 서로 미루다 ${main.r.name} 선수가 간신히 받음`);
+          plan.notes.push(`미스커뮤니케이션! 서로 미루다 ${main.r.name} 선수가 간신히 받음 (팀워크 LV${lv})`);
         }
       }
     }

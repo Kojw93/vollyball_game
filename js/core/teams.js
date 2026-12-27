@@ -137,7 +137,13 @@ function loadRoster(team, id) {
   const saved = load(ROSTER_KEY[team], null);
   if (!Array.isArray(saved) || !saved.length) return fresh.roster;
   fillRealHeights(saved, fresh.roster);
+  saved.forEach(commToTeamwork);
   return saved;
+}
+// 예전 저장에는 팀워크 대신 커뮤니케이션(comm)이 있어요. 그 숫자를 팀워크로 이어받아요 (12/27)
+function commToTeamwork(p) {
+  if (p.teamwork == null) p.teamwork = p.comm != null ? p.comm : 5;
+  delete p.comm;
 }
 // 실제 키를 넣기 전에 저장된 명단은 키가 포지션별 임시값이에요.
 //  같은 번호·이름 선수의 키·윙스팬이 아직 임시값 그대로면 실제 키로 바꿔요 (직접 고친 값은 그대로 둬요)
