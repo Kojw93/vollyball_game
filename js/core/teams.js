@@ -10,7 +10,7 @@
 
 // 포지션 줄은 "번호 이름 키" 를 쉼표로 이어 써요. 이름 뒤 표시: (C) 주장, (VC) 부주장, (부상) 부상 중
 //  키(cm)는 빼도 돼요 (그럼 포지션별 임시 키). 예) '11 김수지(C) 188'
-//  각 포지션에서 앞에 쓴 선수가 기본 선발이에요 (임시: 외국인·아시아쿼터 → 주장 → 등번호 순, 부상 선수는 빼요)
+//  기본 선발은 각 포지션에서 능력치가 좋은 순이에요 (starterScore, 부상 선수는 빼요). 점수가 같으면 앞에 쓴 선수부터
 const TEAM_DATA = [
   { id: 'hk', color: { home: '#e5267b', libero: '#1fa39a' },
      name: '흥국생명', full: '인천 흥국생명 핑크스파이더스', coach: '요시하라 토모코',
@@ -83,6 +83,15 @@ function parsePlayer(txt) {
     height: m[4] ? Number(m[4]) : null };
 }
 
+// 기본 선발을 고를 때 쓰는 점수: 포지션마다 중요한 능력치를 더 크게 봐요 (12/27 사용자 결정: 능력치 좋은 순. 비율은 임시)
+const starterScore = (p) => ({
+  S: p.toss * 3 + p.block,
+  OH: p.spike * 1.5 + p.skill + p.block * 0.5,
+  OP: p.spike * 2 + p.block,
+  MB: p.spike + p.block * 1.2,
+  L: p.skill * 2 + p.step + p.reflex,
+}[p.pos]);
+
 // 팀 하나의 명단과 기본 선발 만들기
 //  roster = 선수 전체 (포지션 순서: 세터 → 아웃사이드 히터 → 아포짓 → 미들 블로커 → 리베로)
 //  lineup = 경기장 6자리(slot)에 들어갈 명단 순서 번호, libero = 리베로 명단 순서 번호
@@ -104,7 +113,9 @@ function buildTeam(id) {
       byPos[pos].push(i);
     }
   }
-  // 기본 선발: 포지션마다 앞에 쓴 선수부터 (부상 선수는 빼요. 다 부상이면 그래도 넣어요)
+  // 기본 선발: 포지션마다 능력치 좋은 순 (부상 선수는 빼요. 다 부상이면 그래도 넣어요)
+  //  능력치가 다 같은 시나리오 팀은 앞에 쓴 선수부터예요
+  for (const pos of TEAM_POS_ORDER) byPos[pos].sort((a, b) => starterScore(roster[b]) - starterScore(roster[a]));
   const fit = (pos) => byPos[pos].filter((i) => !roster[i].injured);
   const pick = (pos, n) => { const a = fit(pos); return a.length >= n ? a.slice(0, n) : a.concat(byPos[pos]).slice(0, n); };
   const [s] = pick('S', 1), [op] = pick('OP', 1), [oh1, oh2] = pick('OH', 2), [mb1, mb2] = pick('MB', 2);
