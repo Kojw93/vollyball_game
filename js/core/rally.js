@@ -301,7 +301,7 @@ function settleMoves(tl) {
 function rallyBuilder(teams, tl, rand = Math.random) {
   const R = RALLY_RULES;
   const key = (team, i) => `${team}:${i}`;
-  const tries = { our: 0, opp: 0 }; // 이번 랠리에서 팀마다 공격한 횟수 (PLAY_RULES.byPlan 의 turn)
+  const tries = { our: 0, opp: 0 }; // 이번 랠리에서 팀마다 공격한 횟수
   const pos = (team, i, t) => tlPos(tl, key(team, i), t);
   const who = (team, i) => { const p = teams[team].players[i]; return `${p.num}번 ${p.name}`; };
   const log = (team, text) => tl.log.push({ team, text });
@@ -685,7 +685,9 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const ctx = { players: P, roles: teams[A].roles || null, front: teams[A].front, tosser: set.index, late: (i) => lateBy(A, i, t), pos: (i) => flip(A, pos(A, i, t)) };
     const bySetter = set.index === si;
     const avail = PLAY_RULES.available(ctx, grade, bySetter, passT + 0.2);
-    const plan = teams[A].plan || null; // 감독 지시 1순위·2순위
+    // 감독 지시 1순위·2순위. onFail 이 'free' 면 첫 공격에만 쓰고, 득점 못 해서 랠리가 이어지면 선수 자율
+    const orders = teams[A].plan, plan = orders && !(orders.onFail === 'free' && tries[A] > 0) ? orders : null;
+    tries[A]++;
     // 2단 연결: 리시브·디그가 나쁘거나 세터가 토스를 못 하면, 높고 느리게 올려요
     const high = grade === '-' || !bySetter;
     if (!plan && bySetter && canDump(A, si, set, grade) && rand() < TOSS_RULES.dumpTry(P[si])) {
@@ -694,7 +696,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       return;
     }
     let choice = null, how = '선수 자율';
-    if (plan) ({ choice, how } = PLAY_RULES.byPlan(avail, plan, tries[A]++, rand));
+    if (plan) ({ choice, how } = PLAY_RULES.byPlan(avail, plan, rand));
     if (!choice && avail.length) choice = PLAY_RULES.pick(avail, rand);
     if (!choice) { choice = PLAY_RULES.emergency(ctx); if (choice) how = '급하게 높은 공'; }
     const play = choice ? PLAYS[choice.id] : null;

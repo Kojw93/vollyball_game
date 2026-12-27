@@ -410,7 +410,7 @@ function atkRows() {
   const top = ATK_RANKS.map(([k, label]) => `<button class="pick${o[k] ? ' on' : ''}${atkPickOpen === k ? ' open' : ''}" data-rank="${k}" ${k === 'second' && !o.first ? 'disabled' : ''}><small>${label} ${atkPickOpen === k ? '▴' : '▾'}</small>${
     k === 'second' && !o.second ? '없음' : escapeHtml(atkPickName(o[k]))}${off(o[k]) ? ' ✕' : ''}</button>`).join('');
   let html = `<div class="ov-row"><span class="ov-lab">🏐 우리<br>공격 지시</span>${top}</div>`;
-  if (o.first && !atkPickOpen) html += `<div class="ov-row"><span class="ov-lab">🔁 득점<br>못 하면</span>${[['keep', '계속 유지'], ['switch', o.second ? '순위 바꾸기' : '다른 공격']].map(([v, t]) =>
+  if (o.first && !atkPickOpen) html += `<div class="ov-row"><span class="ov-lab">🔁 득점<br>못 하면</span>${[['keep', '계속 유지'], ['free', '선수 자율']].map(([v, t]) =>
     `<button class="pick${o.onFail === v ? ' on' : ''}" data-onfail="${v}">${t}</button>`).join('')}</div>`;
   if (!atkPickOpen) return html;
   const cur = o[atkPickOpen], K = PLAY_RULES.ORDER, pct = (n) => Math.round(n * 100) + '%';

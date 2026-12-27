@@ -155,9 +155,9 @@ function setAtkPick(rank, id) {
   saveMatch();
   ui.coach();
 }
-// 득점 못 하고 랠리가 이어지면: 'keep' 계속 유지 / 'switch' 순위 바꾸기
+// 득점 못 하고 랠리가 이어지면: 'keep' 계속 유지 / 'free' 이번 랠리 끝까지 선수 자율 (12/27 사용자 결정)
 function setAtkOnFail(v) {
-  if (!guessOpen() || !['keep', 'switch'].includes(v)) return;
+  if (!guessOpen() || !['keep', 'free'].includes(v)) return;
   match.atkPlan.onFail = v;
   saveMatch();
   ui.coach();
