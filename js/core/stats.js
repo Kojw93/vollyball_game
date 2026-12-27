@@ -178,3 +178,27 @@ function unpackBox(pk) {
   };
   return { teams: { ...pk.teams }, p: { our: side(pk.p.our, pk.teams.our), opp: side(pk.p.opp, pk.teams.opp) } };
 }
+// 시즌 합계 짧게 저장하기 (지난 시즌 보관용). 선수 명단이 나중에 바뀌어도 그대로 보이게 이름·포지션도 같이 넣어요
+//  선수 한 줄 = [등번호, 이름, 포지션, 뛴 경기, 뛴 세트, 숫자들..., 공격 종류별 시도·성공...]
+function packStats(ss) {
+  const out = {};
+  for (const [id, x] of Object.entries(ss)) {
+    out[id] = { games: x.games, p: Object.values(x.p).map((L) => [L.num, L.name, L.pos, L.g, L.sets, ...PACK_KEYS.map((k) => L[k]),
+      ...ATK_TYPES.flatMap(([k]) => [L.t[k].a, L.t[k].k])]) };
+  }
+  return out;
+}
+function unpackStats(pk) {
+  const out = {};
+  for (const [id, x] of Object.entries(pk)) {
+    const p = {};
+    for (const [num, name, pos, g, sets, ...n] of x.p) {
+      const L = { ...emptyLine({ num, name, pos }), g, sets };
+      PACK_KEYS.forEach((k, j) => { L[k] = n[j]; });
+      ATK_TYPES.forEach(([k], j) => { L.t[k] = { a: n[PACK_KEYS.length + j * 2], k: n[PACK_KEYS.length + j * 2 + 1] }; });
+      p[num] = L;
+    }
+    out[id] = { games: x.games, p };
+  }
+  return out;
+}

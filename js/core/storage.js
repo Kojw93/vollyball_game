@@ -28,6 +28,7 @@ const SLOT_KEYS = [
   'vb_opp_v2',       // 상대 팀 선수단
   'vb_match_v1',     // 경기 메뉴의 경기 (점수 · 세트 · 로테이션 · 교체)
   'vb_season_v1',    // 리그 시즌 (일정 · 결과 · 경기별 기록)
+  'vb_history_v1',   // 지난 시즌들 (js/core/history.js)
   'vb_scenario_v1',  // 시나리오 진행 (몇 번째 경기까지 했는지 · 결과)
   'vb_lastbox_v1',   // 지난 경기 기록
   'vb_stats_v1',     // 서브 기록

@@ -13,7 +13,8 @@
 //    우리 경기는 그날 마지막 경기로 두고, 다른 두 경기를 먼저 계산한 뒤 우리 경기 차례에서 멈춰요.
 //    경기가 끝나면(match.matchOver) 결과와 선수별 기록이 리그에 들어가요 (leagueMatchDone).
 //    우리 팀을 안 고르면(my = null) CPU끼리 리그예요.
-//  - 시즌은 이 브라우저에 저장돼요 (vb_season_v1). 세이브 슬롯은 다음 작업에서.
+//  - 시즌은 이 브라우저에 세이브 슬롯마다 저장돼요 (vb_season_v1).
+//  - 항목별 선수 랭킹은 ranking.js, 시상식은 awards.js, 지난 시즌 보관은 history.js
 // =====================================================================
 
 const LEAGUE_RULES = {
@@ -72,18 +73,22 @@ function makeSchedule(teamIds, rounds = LEAGUE_RULES.ROUNDS, rand = Math.random)
   return days;
 }
 
+// 시즌이 시작하는 해 (2026 = 2026-27 시즌). 예전 저장에는 year 가 없어요
+const FIRST_SEASON = 2026;
+const seasonYear = (s) => s.year || FIRST_SEASON;
+const seasonName = (year) => `${year}-${String((year + 1) % 100).padStart(2, '0')} 시즌`;
 // 새 시즌. my = 우리 팀 id (null 이면 CPU끼리)
-function newSeason(my = null, rand = Math.random) {
+function newSeason(my = null, rand = Math.random, year = FIRST_SEASON) {
   const teams = TEAM_DATA.map((t) => t.id);
   const days = makeSchedule(teams, LEAGUE_RULES.ROUNDS, rand);
   // 우리 경기는 그날 마지막에 (다른 경기를 먼저 계산하고 우리 차례에서 멈추게)
   if (my) for (const d of days) d.games.sort((a, b) => isMine(a, my) - isMine(b, my));
-  return { name: '2026-27 시즌', teams, my, rounds: LEAGUE_RULES.ROUNDS, days, pending: null };
+  return { name: seasonName(year), year, teams, my, rounds: LEAGUE_RULES.ROUNDS, days, pending: null };
 }
 const isMine = (g, my) => (g.home === my || g.away === my ? 1 : 0);
 let season = load('vb_season_v1', null);
 const saveSeason = () => save('vb_season_v1', season);
-function startSeason(my = null) { season = newSeason(my); saveSeason(); return season; }
+function startSeason(my = null) { season = newSeason(my, Math.random, nextSeasonYear()); saveSeason(); return season; }
 // 다음 경기가 우리 경기인지 (우리가 직접 해야 하는 경기)
 const isOurGame = (n, s = season) => !!(n && s && s.my && isMine(n.game, s.my));
 // 지금 경기 메뉴에서 하고 있는 리그 경기 { day, gi } (없으면 null)
@@ -210,6 +215,7 @@ function advancePost(s) {
     return;
   }
   s.post.champion = postWinner(s, 'final');
+  if (typeof ensureAwards === 'function') ensureAwards(s); // 시상식 (js/core/awards.js, 시작 화면에는 없어요)
 }
 // 경기일 이름 (정규리그: "1라운드 2번째 경기일", 봄배구: "플레이오프 2차전")
 function dayName(s, d) {
@@ -248,19 +254,25 @@ function standings(s = season) {
   return list;
 }
 
-// 시즌 선수별 기록: { 팀 id: { games: 경기 수, p: { 등번호: 기록 줄 } } } (끝난 경기를 모두 더해요)
+// 시즌 선수별 기록: { 팀 id: { games: 경기 수, p: { 등번호: 기록 줄 } } } (정규리그에서 끝난 경기를 모두 더해요)
+//  기록 줄에는 뛴 경기 수(g)도 들어가요. 지난 시즌은 미리 더해 둔 합계(stats)를 써요 (js/core/history.js)
 function seasonStats(s = season) {
+  if (s && s.stats) return unpackStats(s.stats);
+  return statsOfDays(s, (d) => !d.post); // 봄배구 기록은 따로 (정규리그만 더해요)
+}
+// 고른 경기일만 더하기 (pick(경기일) 이 true 인 날)
+function statsOfDays(s, pick) {
   const out = {};
   if (!s) return out;
   for (const d of s.days) {
-    if (d.post) continue; // 봄배구 기록은 따로 (정규리그만 더해요)
+    if (!pick(d)) continue;
     for (const g of d.games) {
       if (!g.res) continue;
       const box = unpackBox(g.res.box);
       for (const side of ['our', 'opp']) {
         const team = (out[box.teams[side]] ||= { games: 0, p: {} });
         team.games++;
-        for (const [num, L] of Object.entries(box.p[side])) team.p[num] = addLine(team.p[num] || {}, L);
+        for (const [num, L] of Object.entries(box.p[side])) team.p[num] = addLine(team.p[num] || {}, { ...L, g: 1 });
       }
     }
   }

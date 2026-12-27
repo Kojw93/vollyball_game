@@ -68,7 +68,7 @@ function renderGate() {
         <div class="gate-btns"><button class="small go" data-gate="play">🏐 경기 시작</button>
         <button class="small" data-gate="quick">결과만 보기</button>${toLeague}</div>`;
     } else if (!n) {
-      body = `<p>시즌이 끝났어요.</p><p class="note">리그 메뉴에서 순위표와 기록을 보거나 새 시즌을 시작하세요.</p>${toLeague}`;
+      body = `<p>시즌이 끝났어요.</p><p class="note">리그 메뉴에서 시상식과 선수 랭킹을 보거나 다음 시즌을 시작하세요.</p>${toLeague}`;
     } else if (!season.my) {
       body = `<p>CPU끼리 리그라서 우리가 직접 할 경기가 없어요.</p><p class="note">리그 메뉴에서 경기를 진행하세요.</p>${toLeague}`;
     } else {
