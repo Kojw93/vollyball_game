@@ -144,12 +144,30 @@ function changeSystem(sys) {
   news('our', `📋 공격 시스템을 ${sys}(으)로 바꿨어요`);
   return afterSquad('');
 }
-// 서브 리시브 후 공격 지시 (감독). id = js/core/attacks.js PLAYS 의 id, null = 선수 자율. 바꿀 때까지 유지
-function setAtkOrder(id) {
-  if (id && !PLAYS[id]) return;
-  match.atkOrder.our = id || null;
+// 우리 공격 지시 (감독, 12/27 사용자 결정): 1순위·2순위를 공격 유형이나 선수로 골라요. 효과는 js/core/attacks.js PLAY_RULES.byPlan
+//  서브 전마다 바꿀 수 있고 안 바꾸면 계속 써요. 선수는 자리가 아니라 명단 번호로 기억해서 로테이션이 돌아도 그 선수예요
+//  rank = 'first' | 'second', sel = { play } 또는 { slot 코트 자리 } 또는 null(자율)
+function setAtkPick(rank, sel) {
+  const o = match.atkPlan;
+  if (!guessOpen() || !['first', 'second'].includes(rank) || (sel && sel.play && !PLAYS[sel.play])) return;
+  o[rank] = !sel ? null : sel.play ? { play: sel.play } : { ri: match.lineup.our[sel.slot] };
+  if (!o.first) { o.first = o.second; o.second = null; } // 1순위가 비면 2순위가 올라와요
   saveMatch();
   ui.coach();
+}
+// 득점 못 하고 랠리가 이어지면: 'keep' 계속 유지 / 'switch' 순위 바꾸기
+function setAtkOnFail(v) {
+  if (!guessOpen() || !['keep', 'switch'].includes(v)) return;
+  match.atkPlan.onFail = v;
+  saveMatch();
+  ui.coach();
+}
+// 랠리 계산에 넘기는 모양: 선수를 지금 코트 slot 으로 (교체로 나가 있으면 -1 = 못 함). 지시가 없으면 null
+function atkPlanNow() {
+  const o = match.atkPlan;
+  if (!o || !o.first) return null;
+  const at = (s) => (s && s.ri != null ? { i: match.lineup.our.indexOf(s.ri) } : s);
+  return { first: at(o.first), second: at(o.second), onFail: o.onFail };
 }
 // 상대 공격 예측 (12/27 사용자 요청): 서브 전에 상대가 할 공격 유형 하나를 골라 두면, 이번 랠리의 모든 상대 공격에 써요 (효과는 js/core/rally.js GUESS)
 //  id = js/core/attacks.js PLAYS 의 id, null = 예측 안 함. 랠리마다 새로 골라요
@@ -160,30 +178,6 @@ function setGuess(id) {
   match.guess = id ? { play: id, at: match.flow.length } : null;
   saveMatch();
   ui.coach();
-}
-// 공 줄 선수 지시 (12/27 사용자 요청): 공격 유형이 아니라 "누구에게" 줄지 골라요. 효과는 js/core/rally.js attackPhase
-//  bad = 서브 리시브가 나쁠 때 (PLAY_RULES.badPass), rally = 랠리가 이어져서 수비 다음에 하는 모든 공격
-//  랠리마다 서브 전에 바꿀 수 있고, 안 바꾸면 계속 써요. 자리(slot)가 아니라 선수를 기억해서 로테이션이 돌아도 그 선수예요
-const feedOpen = (kind) => guessOpen() && (kind === 'rally' || game.phase === 'oppServe');
-function setFeed(kind, slot) {
-  if (!(kind in match.feed) || !feedOpen(kind)) return;
-  match.feed[kind] = slot == null ? null : match.lineup.our[slot];
-  saveMatch();
-  ui.coach();
-}
-// 지시한 선수가 지금 코트 어느 slot 에 있는지 (없거나 교체돼서 나가 있으면 null)
-function feedSlots() {
-  const at = (ri) => { const i = ri == null ? -1 : match.lineup.our.indexOf(ri); return i < 0 ? null : i; };
-  return { bad: at(match.feed.bad), rally: at(match.feed.rally) };
-}
-// 화면용: 지금 로테이션에서 공을 줄 수 있는 선수들 [{ i slot, play 대표 공격 유형 }]. 리시브가 나쁠 때는 빠른 공격을 못 해서 미들은 빠져요
-function feedChoices(kind) {
-  const out = [];
-  for (const c of playChoices('our')) {
-    if (c.why || (kind === 'bad' && !PLAY_RULES.PASS_OK['!'].includes(c.id)) || out.some((o) => o.i === c.i)) continue;
-    out.push({ i: c.i, play: c.id });
-  }
-  return out;
 }
 // 우리 수비 대형 (js/core/formation.js DEF_SYSTEMS). 12/27 사용자 결정: 세트 시작 전 선발 화면, 또는 작전타임을 한 그 쉬는 시간
 //  (우리·상대·테크니컬 모두, 다음 랠리가 시작되기 전)에만 바꿀 수 있어요. 선수 교체만으로는 안 돼요

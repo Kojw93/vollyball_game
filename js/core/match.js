@@ -73,10 +73,8 @@ function newMatch(prev) {
     lineupDone: false,   // 이번 세트 선발을 정했는지 (js/core/squad.js)
     // 공격 시스템 5-1·6-2·4-2 (js/core/formation.js). 다음 세트에도 이어서 써요. 상대(CPU)는 5-1
     system: { our: cont && prev.system ? prev.system.our : '5-1', opp: '5-1' },
-    // 서브 리시브 후 공격 지시 (js/core/attacks.js PLAYS 의 id, null = 선수 자율). 바꿀 때까지 유지
-    atkOrder: { our: cont && prev.atkOrder ? prev.atkOrder.our : null },
-    // 공 줄 선수 지시 (js/core/lineup.js setFeed): bad 리시브가 나쁠 때, rally 랠리가 이어질 때. 명단(roster) 번호, null = 선수 자율. 바꿀 때까지 유지
-    feed: cont && prev.feed ? { ...prev.feed } : { bad: null, rally: null },
+    // 우리 팀 공격 지시 (js/core/lineup.js setAtkPick). first·second = { play 공격 유형 } 또는 { ri 명단 번호 } 또는 null(선수 자율). 바꿀 때까지 유지
+    atkPlan: cont && prev.atkPlan ? { ...prev.atkPlan } : { first: null, second: null, onFail: 'keep' },
     // 수비 대형 (js/core/formation.js DEF_SYSTEMS). 상대는 퍼리미터
     defSys: { our: cont && prev.defSys ? prev.defSys.our : 'perimeter', opp: 'perimeter' },
     // 이번 랠리의 상대 공격 예측 { play 공격 유형, at } (js/core/lineup.js setGuess). at = 고른 때까지 난 점수 수, 점수가 나면 저절로 풀려요
@@ -104,8 +102,11 @@ function loadMatch() {
   if (m.sysWindow == null) m.sysWindow = -1;
   if (m.defWindow == null) m.defWindow = -1;
   if (!m.defSys || !DEF_SYSTEMS[m.defSys.our]) m.defSys = { our: 'perimeter', opp: 'perimeter' }; // 수비 대형이 생기기 전에 저장된 경기
-  if (!m.atkOrder || (m.atkOrder.our && !PLAYS[m.atkOrder.our])) m.atkOrder = { our: null }; // 공격 지시가 생기기 전에 저장된 경기
-  m.feed ||= { bad: null, rally: null }; // 공 줄 선수 지시가 생기기 전에 저장된 경기
+  if (!m.atkPlan) { // 1순위·2순위가 생기기 전에 저장된 경기: 고른 공격 유형 하나를 1순위로
+    const old = m.atkOrder && m.atkOrder.our;
+    m.atkPlan = { first: PLAYS[old] ? { play: old } : null, second: null, onFail: 'keep' };
+    delete m.atkOrder;
+  }
   if (m.swapped == null) m.swapped = courtOfSet(m.setNo); // 코트를 세트마다 바꾸던 때 저장된 경기
   if (m.lineupDone == null) m.lineupDone = true; // 선발 고르기가 생기기 전에 저장된 경기는 그대로 이어서
   return m;
@@ -274,7 +275,7 @@ function buildOppServe(o) {
   } else {
     const teams = {
       opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp },
-      our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, order: match.atkOrder && match.atkOrder.our, defSys: match.defSys.our, guess: guessNow(), feed: feedSlots() },
+      our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: atkPlanNow(), defSys: match.defSys.our, guess: guessNow() },
     };
     // 우리 리시버들의 서브 전 예측 범위 (우리 팀 기준 좌표)
     const early = game.form.our.early;
@@ -292,7 +293,7 @@ function buildOppServe(o) {
   return { oppServe: true, tl, serveId: prof.id, mode: prof.mode, timing: auto.timing, outcome, effects, info: o, serve: base }; // serve = 서브 공 길 (js/core/replay.js 가 되살릴 때 써요)
 }
 
-// 상대 서브 차례: 먼저 우리 감독이 리시브 후 공격(작전타임 뒤에는 수비 대형도)을 고르고 "서브 받기"를 눌러야 서브해요 (oppWait)
+// 상대 서브 차례: 먼저 우리 감독이 공격 지시(작전타임 뒤에는 수비 대형도)을 고르고 "서브 받기"를 눌러야 서브해요 (oppWait)
 //  자동 진행 중이면 기다리지 않아요. "다음 랠리 자동 진행"이 켜져 있으면 AUTO_NEXT 초 뒤 저절로 넘어가요 (js/core/game.js update)
 function startOppServe() {
   game.pending = pickOppServe();

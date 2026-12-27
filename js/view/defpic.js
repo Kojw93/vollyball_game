@@ -105,8 +105,8 @@ function atkPicHtml(id) {
 }
 
 // ---------- 그림 창 띄우기 ----------
-// 그림이 있는 버튼: 수비 대형(data-def) · 공격 유형(data-atk, 자율·감독 지시 버튼은 빼고)
-const TIP_BTN = '[data-def], [data-atk]:not([data-atk="auto"]):not([data-atk="coach"])';
+// 그림이 있는 버튼: 수비 대형(data-def) · 공격 유형(data-atk, 자율 버튼은 빼고)
+const TIP_BTN = '[data-def], [data-atk]:not([data-atk="auto"])';
 const tipHtml = (b) => (b.dataset.atk ? atkPicHtml(b.dataset.atk) : DEF_SYSTEMS[b.dataset.def] ? defPicHtml(b.dataset.def) : '');
 const defTipEl = document.createElement('div');
 defTipEl.id = 'defTip';

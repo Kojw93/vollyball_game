@@ -176,8 +176,6 @@ const PLAY_RULES = {
     '-': ['openL', 'openR'],
   },
   OPEN_ONLY: ['openL', 'openR'], // 세터가 아닌 선수가 토스할 때
-  // 리시브가 나쁜 상황인지: 빠른 공격을 못 하는 등급이거나 세터가 토스를 못 할 때 (감독의 "리시브 나쁠 때" 지시, js/core/lineup.js)
-  badPass: (grade, bySetter) => !bySetter || !['#', '+'].includes(grade),
   BACK_LINE: 6.0,                // 3m 라인 (팀 기준 y)
   APPROACH_SPEED: 5,             // 도움닫기 자리로 가는 속도(m/초)
 
@@ -247,6 +245,30 @@ const PLAY_RULES = {
     let r = rand() * total;
     for (const o of list) { r -= PLAYS[o.id].weight; if (r < 0) return o; }
     return list[0];
+  },
+
+  // 감독의 공격 지시 (12/27 사용자 결정): 1순위·2순위를 정하고, 웬만하면 1순위, 가끔 2순위, 아주 가끔 다른 공격
+  //  1순위를 못 하는 상황(리시브가 나쁨, 로테이션, 선수가 못 감)이면 2순위. 서브 리시브 다음 공격도, 랠리가 이어진 다음 공격도 같아요
+  ORDER: { FIRST: 0.7, SECOND: 0.2 }, // 나머지 10% = 1·2순위가 아닌 다른 공격
+  //  list = available 결과, turn = 이번 랠리에서 이 팀이 이미 공격한 횟수 (0부터)
+  //  plan = { first, second, onFail } (js/core/lineup.js atkPlanNow). first·second = { play 공격 유형 } 또는 { i 선수 slot } 또는 null
+  //   선수로 고르면 그 선수가 지금 할 수 있는 공격 중에서 비율대로
+  //   onFail: 'keep' 계속 유지 / 'switch' 득점 못 하고 랠리가 이어질 때마다 1순위 ↔ 2순위 (2순위가 없으면 다른 공격)
+  byPlan(list, plan, turn, rand = Math.random) {
+    const of = (sel) => (!sel ? [] : list.filter((o) => (sel.play ? o.id === sel.play : o.i === sel.i)));
+    const swap = plan.onFail === 'switch' && turn % 2 === 1;
+    const can = { first: of(plan.first), second: of(plan.second) };
+    const others = list.filter((o) => !can.first.includes(o) && !can.second.includes(o));
+    if (swap && !plan.second && others.length) return { choice: this.pick(others, rand), how: '감독 지시: 막혀서 다른 공격으로' };
+    if (!can.first.length && !can.second.length) return { choice: null, how: '지시한 공격을 지금 못 해서 선수 자율' };
+    const r = rand();
+    if (r >= this.ORDER.FIRST + this.ORDER.SECOND && others.length) return { choice: this.pick(others, rand), how: '지시와 다른 공격을 섞음' };
+    const lead = swap ? 'second' : 'first', next = swap ? 'first' : 'second';
+    const mix = r >= this.ORDER.FIRST && r < this.ORDER.FIRST + this.ORDER.SECOND && can[next].length > 0;
+    const rank = mix || !can[lead].length ? next : lead;
+    const name = { first: '1순위', second: '2순위' };
+    const why = mix ? ' (가끔 섞기)' : rank !== lead ? ` (${name[lead]}는 지금 못 해서)` : swap ? ' (앞 공격이 막혀서)' : '';
+    return { choice: this.pick(can[rank], rand), how: `감독 지시 ${name[rank]}${why}` };
   },
 
   // 이 로테이션에서 감독이 고를 수 있는지 (화면용). 안 되면 이유

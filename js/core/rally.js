@@ -301,6 +301,7 @@ function settleMoves(tl) {
 function rallyBuilder(teams, tl, rand = Math.random) {
   const R = RALLY_RULES;
   const key = (team, i) => `${team}:${i}`;
+  const tries = { our: 0, opp: 0 }; // 이번 랠리에서 팀마다 공격한 횟수 (PLAY_RULES.byPlan 의 turn)
   const pos = (team, i, t) => tlPos(tl, key(team, i), t);
   const who = (team, i) => { const p = teams[team].players[i]; return `${p.num}번 ${p.name}`; };
   const log = (team, text) => tl.log.push({ team, text });
@@ -491,7 +492,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       return;
     }
     if (g === '/') { overPass(D, plan.idx, cp, tC); return; }
-    attackPhase(D, plan.idx, cp, tC, g, serve);
+    attackPhase(D, plan.idx, cp, tC, g);
   }
 
   // 리시브·디그가 바로 상대 코트로 넘어가는 공 ('/' 등급). D = 받은 팀, ri = 받은 선수, cp = 받은 곳(화면 좌표), t = 받은 시각
@@ -624,9 +625,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
   // 공을 받은 팀(A): 세터 토스 → 공격 / 상대(D): 블록
   //  ri = 받은 선수, cp = 받은 곳(화면 좌표, 높이 h), t = 받은 시각, grade = 받은 등급
-  //  fromServe = 서브 리시브 다음 공격 (감독의 공격 유형 지시는 이때만 써요. 공 줄 선수 지시는 그다음 공격에도)
   //  ri = 공을 받은 선수. 몸을 던졌거나 넘어진 선수는 일어난 다음에야 토스·공격하러 가요
-  function attackPhase(A, ri, cp, t, grade, fromServe) {
+  function attackPhase(A, ri, cp, t, grade) {
     const D = otherTeam(A);
     const P = teams[A].players;
     if (++tl.attacks > R.MAX_ATTACKS) { log(A, '랠리가 너무 길어서 여기서 멈춰요'); end(null, '랠리 중단', t); return; }
@@ -681,41 +681,22 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       return;
     }
     // 공격 유형 고르기 (js/core/attacks.js PLAYS)
-    //  감독 지시가 있으면 그것, 리시브가 나빠서 못 하면 오픈으로. 지시가 없으면 세터가 할 수 있는 것 중에서 고름 (선수 자율)
+    //  감독 지시가 있으면 1순위·2순위대로 (PLAY_RULES.byPlan), 없으면 세터가 할 수 있는 것 중에서 고름 (선수 자율)
     const ctx = { players: P, roles: teams[A].roles || null, front: teams[A].front, tosser: set.index, late: (i) => lateBy(A, i, t), pos: (i) => flip(A, pos(A, i, t)) };
     const bySetter = set.index === si;
     const avail = PLAY_RULES.available(ctx, grade, bySetter, passT + 0.2);
-    const order = fromServe ? teams[A].order : null;
-    // 감독이 정한 공 줄 선수 (js/core/lineup.js setFeed): 서브 리시브가 나쁠 때는 feed.bad, 랠리가 이어진 다음 공격은 feed.rally
-    //  리시브가 나쁠 때는 공격 지시(order)보다 먼저예요. 그 선수가 지금 할 수 있는 공격이 없으면 원래대로 골라요
-    const feed = teams[A].feed || {};
-    const feedTo = !fromServe ? feed.rally : PLAY_RULES.badPass(grade, bySetter) ? feed.bad : null;
-    const feedPlays = feedTo == null ? [] : avail.filter((o) => o.i === feedTo);
+    const plan = teams[A].plan || null; // 감독 지시 1순위·2순위
     // 2단 연결: 리시브·디그가 나쁘거나 세터가 토스를 못 하면, 높고 느리게 올려요
     const high = grade === '-' || !bySetter;
-    if (!order && !feedPlays.length && bySetter && canDump(A, si, set, grade) && rand() < TOSS_RULES.dumpTry(P[si])) {
+    if (!plan && bySetter && canDump(A, si, set, grade) && rand() < TOSS_RULES.dumpTry(P[si])) {
       toApproach(A, t, [si]); // 공격수들은 진짜 토스가 오는 줄 알고 뛰어요
       dump(A, si, { ...destR, h: TOSS_RULES.CONTACT_H }, tSet);
       return;
     }
     let choice = null, how = '선수 자율';
-    if (feedPlays.length) {
-      choice = PLAY_RULES.pick(feedPlays, rand);
-      how = `감독 지시: ${fromServe ? '리시브가 나쁠 때' : '랠리가 이어질 때'} ${who(A, feedTo)}에게`;
-    } else if (order && PLAY_RULES.attacker(order, { ...ctx, tosser: si }) == null) {
-      how = `감독 지시(${PLAYS[order].name})는 이번 로테이션에서 못 해서 선수 자율`;
-    } else if (order) {
-      choice = avail.find((o) => o.id === order);
-      how = '감독 지시';
-      if (!choice) {
-        const opens = avail.filter((o) => PLAY_RULES.OPEN_ONLY.includes(o.id));
-        choice = opens.length ? PLAY_RULES.pick(opens, rand) : null;
-        how = `감독 지시(${PLAYS[order].name})였지만 ${bySetter ? '리시브가 안 좋아서' : '세터가 토스를 못 해서'} 오픈으로`;
-      }
-    }
+    if (plan) ({ choice, how } = PLAY_RULES.byPlan(avail, plan, tries[A]++, rand));
     if (!choice && avail.length) choice = PLAY_RULES.pick(avail, rand);
     if (!choice) { choice = PLAY_RULES.emergency(ctx); if (choice) how = '급하게 높은 공'; }
-    if (feedTo != null && !feedPlays.length) how = `${who(A, feedTo)}에게 주라는 지시였지만 ${feedTo === set.index ? '그 선수가 토스해서' : '지금은 때릴 수 없어서'} ${how}`;
     const play = choice ? PLAYS[choice.id] : null;
     const aimed = TOSS_RULES.aim(set, P[set.index], play
       ? [{ key: choice.id, spot: play.spot, label: play.name, flight: high ? TOSS_RULES.HIGH.FLIGHT : play.flight,

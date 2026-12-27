@@ -521,13 +521,14 @@ body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50
   padding: 7px 8px; box-shadow: 0 6px 18px rgba(0,0,0,0.5); text-align: left;
 }
 #atkPanel .pick small, #serveDef .pick small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 공 줄 선수 고르기 (js/view/panels.js feedRow): 이름이 길면 … 으로 */
-.feed-row { gap: 3px; }
-.feed-row .pick { flex: 1 1 0; min-width: 0; padding: 3px 2px !important; font-size: 12px; line-height: 1.25; }
-.feed-row .pick[data-feed$=auto] { flex-grow: 0.7; }
-.feed-row .pick small { font-size: 10px; margin: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.feed-row .pick .nm { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.feed-row .pick.off { opacity: 0.6; border-style: dashed; }
+.ov-row .pick { min-width: 0; }
+.ov-row .pick.open { box-shadow: 0 0 0 2px var(--accent); }
+.pick[data-off] { opacity: 0.55; }
+.pick.on.who small { color: var(--accent); font-weight: 700; } /* 선수로 골랐을 때: 그 선수가 하는 공격 칸들 */
+.court-ov .pick { touch-action: manipulation; } /* 두 번 눌러도 화면이 확대되지 않게 */
+.court-ov .atk-how { display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; }
+.atk-how .link { flex: none; font-size: 11px; }
+.atk-how .link:disabled { visibility: hidden; }
 .atk-who { color: var(--accent); }
 .dp-atk { display: flex; gap: 10px; align-items: center; }
 .dp-atk svg { flex: none; }
