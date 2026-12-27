@@ -107,7 +107,4 @@ function ensureAwards(s) {
   s.awards = makeAwards(s);
   return true;
 }
-// 시상식이 생기기 전에 끝난 시즌도 게임을 열 때 상을 정해요
-if (season && Array.isArray(season.days) && ensureAwards(season)) saveSeason();
-
 if (typeof module !== 'undefined') module.exports = { AWARD_RULES, makeAwards };

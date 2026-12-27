@@ -59,10 +59,12 @@ const dayKey = (d) => d.post || d.round; // "이번 라운드 끝까지"의 단�
 const setsText = (hist) => hist.map(([h, a]) => `${h}:${a}`).join(', ');
 const fmtRate = (v) => (v === Infinity ? 'MAX' : v.toFixed(3));
 
-let awardShown = !!(season && season.awards); // 이번 시즌 시상식을 이미 보여줬는지
+let awardShown = null; // 이번 시즌 시상식을 이미 보여줬는지 (null = 게임을 막 열었어요)
 function renderLeague() {
   const el = document.getElementById('leagueBody');
   if (!el) return;
+  if (bigError) { el.innerHTML = `<p class="note bad">⚠ ${bigError}</p>`; return; }
+  if (awardShown === null) awardShown = !!(season && season.awards);
   if (season && season.awards && !awardShown) { awardShown = true; leaguePast = null; leagueTab = 'award'; rankSel = null; } // 우승 팀이 나오면 시상식으로
   const S = viewSeason();
   const past = S !== season;
@@ -110,6 +112,7 @@ function leagueCtrl() {
     if (season.my) ctrl += '<p class="note">우리 경기 차례가 오면 멈춰요. 같은 날 다른 두 경기는 먼저 계산해요.</p>';
   }
   if (ours) ctrl += ourGameBox(n, where(n.day));
+  if (leagueSaveFail) ctrl += '<p class="note bad">⚠ 저장 공간이 모자라서 리그가 저장되지 않고 있어요. 기기의 저장 공간을 비우거나 안 쓰는 세이브 슬롯을 지워 주세요.</p>';
   if (leagueRun.error) ctrl += `<p class="note bad">⚠ ${escapeHtml(leagueRun.error)}</p>`;
   return ctrl;
 }
@@ -131,10 +134,11 @@ function leagueTable(S) {
   const sg = leagueSel && S.days[leagueSel.day] && S.days[leagueSel.day].games[leagueSel.gi];
   if (sg && sg.res) {
     const r = sg.res;
+    const bx = r.box || pastBox(S, leagueSel.day, leagueSel.gi); // 지난 시즌 정규리그 기록표는 그때 불러와요
     box = `<div class="lg-box"><h3>${where(leagueSel.day)} · ${tname(sg.home)} ${r.sets.h} : ${r.sets.a} ${tname(sg.away)}
       <button class="link" data-lg="close">닫기</button></h3>
-      ${r.box ? recMatch(unpackBox(r.box), `세트 ${setsText(r.hist)}`, { our: '🏠 홈', opp: '✈️ 원정' })
-    : `<p class="note">세트 ${setsText(r.hist)}<br>지난 시즌 정규리그는 경기별 선수 기록표를 남기지 않아요 (저장 공간 때문). 시즌 합계는 기록 메뉴의 "시즌"에 있어요.</p>`}</div>`;
+      ${bx ? recMatch(unpackBox(bx), `세트 ${setsText(r.hist)}`, { our: '🏠 홈', opp: '✈️ 원정' })
+    : `<p class="note">세트 ${setsText(r.hist)}<br>${bx === undefined ? '⏳ 선수별 기록을 불러오는 중…' : '선수별 기록을 찾을 수 없어요.'}</p>`}</div>`;
   }
 
   // 일정 (라운드 하나씩)
@@ -212,7 +216,7 @@ function startOurGame() {
 }
 
 // 버튼
-document.getElementById('league').addEventListener('click', (e) => {
+document.getElementById('league').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-lg], [data-lg-round], [data-lg-game]');
   if (!b) return;
   if (b.dataset.lgRound) { leagueRound = +b.dataset.lgRound; renderLeague(); return; }
@@ -226,7 +230,8 @@ document.getElementById('league').addEventListener('click', (e) => {
   if (act === 'new') {
     if (leagueRun.on) return;
     if (season.post && season.post.champion) { // 끝난 시즌은 보관하고 다음 시즌으로
-      if (!archiveSeason()) { alert('저장 공간이 모자라서 이번 시즌을 보관하지 못했어요. 시즌은 그대로 있어요. 안 쓰는 세이브 슬롯을 지우고 다시 눌러 주세요.'); return; }
+      b.disabled = true; // 보관하는 동안 두 번 누르지 않게
+      if (!await archiveSeason()) { alert('이번 시즌을 보관하지 못했어요. 시즌은 그대로 있어요. 기기의 저장 공간을 비우고 다시 눌러 주세요.'); renderLeague(); return; }
     } else {
       if (!confirm('시즌을 처음부터 다시 시작할까요? 아직 안 끝난 이번 시즌 결과는 지워지고, 역대 시즌에도 안 남아요.')) return;
       season = null; saveSeason();

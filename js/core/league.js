@@ -13,8 +13,7 @@
 //    우리 경기는 그날 마지막 경기로 두고, 다른 두 경기를 먼저 계산한 뒤 우리 경기 차례에서 멈춰요.
 //    경기가 끝나면(match.matchOver) 결과와 선수별 기록이 리그에 들어가요 (leagueMatchDone).
 //    우리 팀을 안 고르면(my = null) CPU끼리 리그예요.
-//  - 시즌은 이 브라우저에 세이브 슬롯마다 저장돼요 (vb_season_v1).
-//  - 항목별 선수 랭킹은 ranking.js, 시상식은 awards.js, 지난 시즌 보관은 history.js
+//  - 항목별 선수 랭킹은 ranking.js, 시상식은 awards.js, 시즌 저장과 지난 시즌 보관은 history.js
 // =====================================================================
 
 const LEAGUE_RULES = {
@@ -86,8 +85,7 @@ function newSeason(my = null, rand = Math.random, year = FIRST_SEASON) {
   return { name: seasonName(year), year, teams, my, rounds: LEAGUE_RULES.ROUNDS, days, pending: null };
 }
 const isMine = (g, my) => (g.home === my || g.away === my ? 1 : 0);
-let season = load('vb_season_v1', null);
-const saveSeason = () => save('vb_season_v1', season);
+let season = null; // 지금 시즌. 게임을 열 때 js/core/history.js loadLeague 가 불러와요 (저장은 saveSeason)
 function startSeason(my = null) { season = newSeason(my, Math.random, nextSeasonYear()); saveSeason(); return season; }
 // 다음 경기가 우리 경기인지 (우리가 직접 해야 하는 경기)
 const isOurGame = (n, s = season) => !!(n && s && s.my && isMine(n.game, s.my));
@@ -301,8 +299,5 @@ function simMatchNow(home, away) {
     box: packBox(match.box),
   };
 }
-
-// 봄배구가 생기기 전에 정규리그를 끝낸 시즌이면 대진을 바로 만들어요
-if (season && Array.isArray(season.days) && regularDone(season) && !season.post) { advancePost(season); saveSeason(); }
 
 if (typeof module !== 'undefined') module.exports = { LEAGUE_RULES, makeSchedule, standings, matchPoints };

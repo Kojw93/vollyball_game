@@ -27,6 +27,16 @@ function leagueTabs() {
   return `<div class="rec-pick wrap lg-tabs">${LG_TABS.map(([id, n]) =>
     `<button class="small ${id === leagueTab ? 'on' : ''}" data-lg-tab="${id}">${n}</button>`).join('')}${seasonPick()}</div>`;
 }
+// 지난 시즌 경기 하나의 선수별 기록표. 아직 안 읽었으면 undefined 를 주고, 읽은 뒤 화면을 다시 그려요. 없으면 null
+let pastBoxes = { s: null, data: null }; // 마지막으로 본 시즌 것만 기억해요
+function pastBox(s, day, gi) {
+  if (pastBoxes.s !== s) {
+    pastBoxes = { s, data: undefined };
+    loadSeasonBoxes(s).then((data) => { if (pastBoxes.s === s) { pastBoxes.data = data; renderLeague(); } });
+  }
+  const { data } = pastBoxes;
+  return data ? (data[day] && data[day][gi]) || null : data;
+}
 const teamDot = (id) => `<i class="lg-dot" style="background:${teamInfo(id).color.home}"></i>`;
 const whoText = (w) => `<b>${escapeHtml(w.name)}</b> <span class="note">${teamDot(w.team)}${tname(w.team)}${w.pos ? ' · ' + (POS_LABEL[w.pos] || w.pos) : ''}</span>`;
 
@@ -112,7 +122,7 @@ function renderPast() {
       <td class="nm">${w(s.awards.mvp)}</td><td class="nm">${w(s.awards.finalMvp)}</td><td class="nm">${w(s.awards.young)}</td>
       <td class="nm">${my ? `${tname(s.my)} ${my.rank}위 (${my.w}승 ${my.l}패)` : '-'}</td></tr>`;
   }).join('');
-  return `<p class="note">시즌 이름을 누르면 그 시즌의 순위·일정·선수 랭킹·시상식을 볼 수 있어요. 팀별 선수 기록은 기록 메뉴의 "시즌"에 있어요.</p>
+  return `<p class="note">시즌 이름을 누르면 그 시즌의 순위·일정·경기 기록·선수 랭킹·시상식을 볼 수 있어요. 팀별 선수 기록은 기록 메뉴의 "시즌"에 있어요.</p>
     <div class="scroll"><table class="rec-table lg-table lg-past"><tr><th>시즌</th><th>우승</th><th>준우승</th><th>정규 1위</th><th>MVP</th><th>챔프전 MVP</th><th>영플레이어</th><th>우리 팀</th></tr>${body}</table></div>`;
 }
 
