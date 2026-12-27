@@ -164,11 +164,11 @@ function setDefSys(id) {
   ui.lineup();
   ui.squad();
 }
-// 화면용: 지금 로테이션에서 고를 수 있는 공격 유형 (why = 못 고르는 이유)
+// 화면용: 지금 로테이션에서 고를 수 있는 공격 유형 (why = 못 고르는 이유, i = 때리는 선수 slot 또는 null)
 function atkOrderChoices() {
   const f = game.form && game.form.our;
   const ctx = { players: game.our, roles: f ? f.roles : null, front: frontRow(match.rot.our), tosser: f ? f.runner : null };
-  return PLAY_ORDER.map((id) => ({ id, name: PLAYS[id].name, why: PLAY_RULES.rotationProblem(id, ctx) }));
+  return PLAY_ORDER.map((id) => ({ id, name: PLAYS[id].name, i: PLAY_RULES.attacker(id, ctx), why: PLAY_RULES.rotationProblem(id, ctx) }));
 }
 function setSquadOpt(k, on) {
   game.squadOpt[k] = on;
