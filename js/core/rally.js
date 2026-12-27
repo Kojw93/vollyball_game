@@ -732,7 +732,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     tlLerp(tl, ak, Math.min(tSet + lateBy(A, ai, tSet), tHit), tHit, hitR);
 
     // 블록: 앞줄 3명 중 토스 쪽 선수 + 가운데 선수가 공격수 앞으로 (반대쪽 선수는 그대로)
-    const blk = moveBlockers(D, hitR, tSet, tHit, play && play.fake, high && rand() < R.HIGH_THIRD);
+    const blk = moveBlockers(D, hitR, tSet, tHit, play && play.fake, high && rand() < R.HIGH_THIRD, a.none ? null : netCross(hitR, flip(A, a.land)));
     // 수비 대형: 블록에 안 뜨는 선수들이 공격이 오는 쪽을 보고 수비 자리로 (js/core/formation.js DEF_TABLE)
     if (blk.useTable) {
       const hx = flip(D, hitR).x;
@@ -942,10 +942,14 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     incoming(D, { t0: tHit, from: hitR, land: flip(A, a.land), dur: a.flight, arc: a.arc, power, kind, delays, skip });
   }
 
+  // 공이 from 에서 to 로 곧게 갈 때 네트를 넘는 가로 위치
+  const netCross = (from, to) => from.x + (to.x - from.x) * (RULES.NET_Y - from.y) / (to.y - from.y);
+
   // 블로커 움직이기. 돌려주는 값: inBlock = 공격 순간 공격수 앞에 있는 선수 번호들
   //  fake = 시간차: 가운데 블로커가 속공인 줄 알고 먼저 떠서 블록에 못 들어가요
   //  third = 높은 공이라 반대쪽 블로커도 따라옴 (3인 블록)
-  function moveBlockers(D, hitR, tSet, tHit, fake, third = false) {
+  //  crossX = 때린 공이 네트를 넘는 가로 위치 (안 때리면 null)
+  function moveBlockers(D, hitR, tSet, tHit, fake, third = false, crossX = null) {
     const front = teams[D].front.slice().sort((i, j) => pos(D, i, tSet).x - pos(D, j, tSet).x);
     const netY = D === 'opp' ? RULES.NET_Y - R.NET_GAP : RULES.NET_Y + R.NET_GAP;
     const leftSide = hitR.x < RULES.COURT_W / 2;
@@ -957,20 +961,23 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const DP = teams[D].players;
     const speed = (i) => R.BLOCK_SPEED_BASE + (DP[i].step || 5) * R.BLOCK_SPEED_PER;
     tlMove(tl, key(D, sideI), tSet, { x: clampX(hitR.x + out * R.SUPPORT_SIDE), y: netY }, speed(sideI));
-    tlMove(tl, key(D, midI), tSet, { x: clampX(hitR.x - out * R.SUPPORT_SIDE), y: netY }, speed(midI));
+    const midX = clampX(hitR.x - out * R.SUPPORT_SIDE);
+    tlMove(tl, key(D, midI), tSet, { x: midX, y: netY }, speed(midI));
     // 반대쪽 선수: 수비 대형이 있으면 3m 라인 쪽으로 내려오고(아래 attackPhase), 없으면 그 자리 네트 앞
     const useTable = !!(teams[D].roles && teams[D].defSys);
     const fp = pos(D, farI, tSet);
     if (third) tlMove(tl, key(D, farI), tSet, { x: clampX(hitR.x - out * (R.SUPPORT_SIDE + 0.55)), y: netY }, speed(farI));
     else if (!useTable) tlMove(tl, key(D, farI), tSet, { x: fp.x, y: netY }, speed(farI));
     if (fake) pose(D, midI, 'block', tSet + 0.3); // 속공인 줄 알고 먼저 뜀
+    // 사이드라인 밖에서 때리면 블로커는 코트 안쪽까지만 갈 수 있으니, 공이 네트를 넘는 자리 앞에 와 있어도 떠요
+    const spots = crossX != null && (hitR.x < 0 || hitR.x > RULES.COURT_W) ? [hitR.x, crossX] : [hitR.x];
     const inBlock = [sideI, midI, farI].filter((i) => {
       if (fake && i === midI) return false;
       const p = pos(D, i, tHit);
-      return Math.abs(p.x - hitR.x) <= R.BLOCK_REACH + 0.05 && Math.abs(p.y - RULES.NET_Y) <= 1.2;
+      return spots.some((x) => Math.abs(p.x - x) <= R.BLOCK_REACH + 0.05) && Math.abs(p.y - RULES.NET_Y) <= 1.2;
     });
     const midIn = inBlock.includes(midI);
-    const support = fake ? ` (가운데 ${who(D, midI)} 시간차에 속아서 먼저 뜀)` : ` (가운데 ${who(D, midI)} ${midIn ? '지원 도착' : '지원 늦음'})`;
+    const support = fake ? ` (가운데 ${who(D, midI)} 시간차에 속아서 먼저 뜀)` : ` (가운데 ${who(D, midI)} ${midIn ? '지원 도착' : Math.abs(pos(D, midI, tHit).x - midX) < 0.05 ? '도착했지만 공이 너무 옆이라 못 뜸' : '지원 늦음'})`;
     if (fake) mark({ type: 'tag', key: key(D, midI), t0: tSet + 0.1, t1: tHit + 0.5, text: '😵 속음' });
     return { inBlock, support, useTable, moved: third ? [sideI, midI, farI] : [sideI, midI] };
   }
