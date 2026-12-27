@@ -4,8 +4,8 @@
 //    출처: 나무위키 각 구단 "선수단" 틀 (2026-12-17에 확인). 시즌 중에 바뀔 수 있어요.
 //  - 키(cm)는 실제 값이에요. 출처: 나무위키 각 구단 "2026-27 시즌" 문서의 선수 등록 현황 표 (2026-12-19에 확인).
 //    윙스팬은 실제 값을 몰라서 "키 + 포지션별 차이(4~6cm)"로 정해요 (js/core/players.js benchPlayer).
-//  - 다른 능력치는 아직 정하지 않아서 전부 포지션별 같은 임시값이에요.
-//    그래서 지금은 같은 포지션이면 키·윙스팬 말고는 실력이 똑같아요.
+//  - 서브·리시브·토스·공격·블로킹 능력치는 실제 기록으로 정한 표(js/core/ratings.js)에서 가져와요.
+//    팀워크·점프력·체력은 아직 포지션별 같은 임시값이에요.
 // =====================================================================
 
 // 포지션 줄은 "번호 이름 키" 를 쉼표로 이어 써요. 이름 뒤 표시: (C) 주장, (VC) 부주장, (부상) 부상 중
@@ -97,6 +97,7 @@ function buildTeam(id) {
       const i = roster.length;
       roster.push(benchPlayer(p.num, p.name, pos, 0, {
         ...(p.height ? bodyOf(pos, p.height) : {}),
+        ...ratingOf(id, p.name), rated: true,
         ...(p.captain ? { captain: p.captain } : {}),
         ...(p.injured ? { injured: true } : {}),
       }));
@@ -137,6 +138,7 @@ function loadRoster(team, id) {
   const saved = load(ROSTER_KEY[team], null);
   if (!Array.isArray(saved) || !saved.length) return fresh.roster;
   fillRealHeights(saved, fresh.roster);
+  fillRatings(saved, fresh.roster);
   saved.forEach(commToTeamwork);
   return saved;
 }
@@ -154,6 +156,18 @@ function fillRealHeights(saved, fresh) {
     if (!b || !f || p.height !== b.height || p.wingspan !== b.wingspan) continue;
     p.height = f.height;
     p.wingspan = f.wingspan;
+  }
+}
+// 실제 기록으로 정한 능력치(ratings.js)를 넣기 전에 저장된 명단은 능력치가 포지션별 임시값이에요.
+//  임시값 그대로인 것만 새 능력치로 바꿔요 (직접 고친 값은 그대로). rated = 이미 바꾼 선수
+function fillRatings(saved, fresh) {
+  for (const p of saved) {
+    if (p.rated) continue;
+    p.rated = true;
+    const f = fresh.find((q) => q.num === p.num && q.name === p.name && q.pos === p.pos);
+    if (!f) continue;
+    const old = benchPlayer(p.num, p.name, p.pos);
+    for (const k of RATING_KEYS) if (p[k] === old[k]) p[k] = f[k];
   }
 }
 
