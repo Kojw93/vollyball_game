@@ -100,6 +100,7 @@ js/core/            ── 계산 (화면을 몰라요) ──
   formation.js      공격 시스템(5-1·6-2·4-2)과 로테이션별 리시브 대형, 수비 대형, 서브 때 자리 규칙
   cast.js           중계 멘트
   players.js        포지션별 임시 능력치로 선수 만들기 (benchPlayer)
+  preview.js        시즌 전 팀 전력 예측 (감독상도 이 예상과 비교해요)
   ratings.js        실제 V-리그 기록으로 정한 선수 능력치 표 (tools/make-ratings.js 가 만들어요)
   looks.js          선수 외형 번호 (피부색·머리)
   teams.js          V-리그 여자부 7개 팀 실제 선수 명단 (2026-27), 팀 고르기

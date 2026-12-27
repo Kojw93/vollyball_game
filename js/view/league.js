@@ -156,7 +156,7 @@ function leagueTable(S) {
   const sched = `<h3>일정 · 결과 <small class="note">(결과를 누르면 그 경기 선수별 기록)</small></h3>
     <div class="rec-pick">${rounds}</div>${days}`;
 
-  return postBracket(S) + table + box + sched;
+  return postBracket(S) + table + previewBox(S) + box + sched;
 }
 
 // 봄배구 대진 (정규리그가 끝나면 보여요)
@@ -188,7 +188,8 @@ function newSeasonForm() {
     <label class="lg-pick">우리 팀 <select id="lgMy">
       ${TEAM_DATA.map((t) => `<option value="${t.id}" ${t.id === last ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}
       <option value="" ${last ? '' : 'selected'}>없음 (CPU끼리 리그)</option></select></label>
-    <button class="small" data-lg="start">새 시즌 시작</button>`;
+    <button class="small" data-lg="start">새 시즌 시작</button>
+    ${previewBox(null)}`;
 }
 // 우리 경기 차례
 function ourGameBox(n, where) {

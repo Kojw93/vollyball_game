@@ -70,6 +70,28 @@ function rankFull(s, players, mine) {
     : '<p class="note">기준을 채운 선수가 없어요.</p>'}`;
 }
 
+// ---------- 시즌 전 전력 예측 ----------
+//  경기를 시작하기 전에는 펼쳐 두고, 시작하면 접어 둬요 (누르면 열려요). s = 시즌 (새 시즌을 고르는 화면이면 null)
+let previewOpen = null; // 사용자가 직접 펼치거나 접었으면 그 상태
+function previewBox(s) {
+  const list = s ? s.preview : makePreview(TEAM_DATA.map((t) => t.id));
+  if (!list) return ''; // 예측이 생기기 전에 시작한 시즌
+  const now = s && gamesPlayed(s) ? Object.fromEntries(standings(s).map((r) => [r.id, r.rank])) : null;
+  const move = (r) => { const d = r.rank - now[r.id]; return d > 0 ? ` <span class="up">▲${d}</span>` : d < 0 ? ` <span class="down">▼${-d}</span>` : ''; };
+  const parts = Object.entries(PREVIEW_RULES.PARTS);
+  const best = Object.fromEntries(parts.map(([k]) => [k, Math.max(...list.map((r) => r.parts[k]))])); // 부문 1위는 굵게
+  const open = previewOpen == null ? !now : previewOpen;
+  return `<details class="lg-preview" ${open ? 'open' : ''}><summary>🔮 시즌 전 전력 예측</summary>
+    <div class="scroll"><table class="rec-table lg-table"><tr><th>예상</th><th>팀</th><th>전력</th>${now ? '<th>지금 순위</th>' : ''}${parts.map(([, [n]]) => `<th>${n}</th>`).join('')}</tr>
+      ${list.map((r) => `<tr class="${s && r.id === s.my ? 'mine' : ''}"><td>${r.rank}위</td><td class="nm">${teamDot(r.id)}${tname(r.id)}</td><td><b>${r.score.toFixed(1)}</b></td>
+        ${now ? `<td>${now[r.id]}위${move(r)}</td>` : ''}${parts.map(([k]) => `<td>${r.parts[k] === best[k] ? `<b>${Math.round(r.parts[k])}</b>` : Math.round(r.parts[k])}</td>`).join('')}</tr>`).join('')}</table></div>
+    <p class="note">선발과 후보 선수의 능력치로 계산했어요 (100점 만점, 굵은 숫자는 부문 1위). 예상보다 순위를 많이 올린 감독이 감독상에 유리해요.</p></details>`;
+}
+document.getElementById('league').addEventListener('click', (e) => {
+  const sum = e.target.closest('.lg-preview > summary');
+  if (sum) previewOpen = !sum.parentElement.open; // 다시 그려도 그대로 있게
+});
+
 // ---------- 시상식 ----------
 function renderAwards(s) {
   if (!s) return '<p class="note">아직 시즌이 없어요.</p>';
@@ -89,6 +111,7 @@ function renderAwards(s) {
     const L = w && ss[w.team] && ss[w.team].p[w.num];
     return L ? `${L.g}경기 ${L.kill + L.blk + L.ace}득점 · 블로킹 ${L.blk} · 서브 ${L.ace}${L.pos === 'S' ? ` · 세트 ${L.set}` : ''}${L.pos === 'L' || L.pos === 'OH' ? ` · 디그 ${L.dig}` : ''}` : '';
   };
+  const coachLine = (w) => (w && w.pred ? `시즌 전 예상 ${w.pred}위 → 정규리그 ${w.rank}위` : '');
   const best = A.best7.map((w) => `<li class="${mine(w)}"><span class="ps">${POS_LABEL[w.pos]}</span>${teamDot(w.team)}<b>${escapeHtml(w.name)}</b> <small>${tname(w.team)}</small>
     <span class="pt" title="기록 ${w.rec}점 + 투표 ${w.total - w.rec}점">${w.total}점</span></li>`).join('');
   const players = rankPlayers(ss);
@@ -101,7 +124,7 @@ function renderAwards(s) {
       ${card('👑', '정규리그 MVP', A.mvp, seasonLine(A.mvp[0]))}
       ${card('🏆', '챔피언결정전 MVP', A.finalMvp)}
       ${card('🌱', '영플레이어상', A.young, seasonLine(A.young[0]))}
-      ${card('📋', '감독상', A.coach)}
+      ${card('📋', '감독상', A.coach, coachLine(A.coach[0]))}
     </div>
     <h3>베스트7 <small class="note">(기록 60점 + 기자단 투표 40점)</small></h3><ul class="lg-list">${best}</ul>
     <h3>부문별 1위</h3><ul class="lg-list">${tops}</ul>`;
