@@ -183,6 +183,13 @@ function segAt(s, q) {
   };
 }
 const segEnd = (s) => s.t0 + s.dur * s.qEnd;
+// 아무도 안 건드린 공: 공 구간 s 를 같은 포물선 그대로 바닥(높이 0)까지 늘려요 (중간에 꺾이거나 뚝 떨어지지 않게)
+function flyOn(s) {
+  const a = s.arc, k = s.to.h - s.from.h + 4 * a;
+  const q = (k + Math.sqrt(k * k + 16 * a * s.from.h)) / (8 * a); // 높이 식(segAt)이 0 이 되는 진행도 (1보다 커요)
+  return { ...s, dur: s.dur * q, qEnd: 1, arc: a * q * q,
+    to: { x: s.from.x + (s.to.x - s.from.x) * q, y: s.from.y + (s.to.y - s.from.y) * q, h: 0 } };
+}
 
 // 리시브·디그 방법(js/core/rules.js ZONE) → 화면 동작 이름
 //  몸쪽·리시브 범위 = 언더핸드 리시브, 다이빙 범위 = 몸 던지기, 머리 위 = 오버핸드, 머리 위 높이 = 점프 오버핸드
@@ -281,6 +288,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   let pendEff = null; // 원터치를 한 블로커 (자기 팀이 받아 올리면 유효블로킹)
   const mark = (m) => tl.marks.push(m);
   const ball = (s) => { tl.balls.push(s); tl.lastBall = s; return s; };
+  // 방금 날아온 공을 아무도 못 건드림 → 그 공 구간을 빼고, 바닥까지 늘린 구간을 돌려줌
+  const missed = () => flyOn(tl.balls.pop());
   // 아슬아슬한 공의 주심 판정을 적어 둬요 (js/core/referee.js). call 이 null 이면 아무것도 안 해요
   const judged = (call, t) => {
     if (!call) return;
@@ -329,9 +338,11 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   // 공이 team 코트로 들어옴 → 수비(디그) / 리시브
   //  b = { t0, from:{x,y,h}, land:{x,y}, dur, arc, power, kind('serve'|'spike'|'tip'|'roll'|'free'|'soft'|'over'|'joust'), delays }
   //  서브일 때만: path(공 모양), early(미리 뛰는 선수, attacks.js earlyRuns), pres(서브 전 예측 범위), descent, recv(타이밍·회전·볼 변화 등 리시브 판정 값)
+  //  tOver = 넘어온 토스일 때만: 공이 넘어온 게 분명해진 때 (공 구간은 토스한 순간 t0 부터라서 따로 줘요)
   function incoming(D, b) {
     const A = otherTeam(D);
-    backToBase(A, b.t0 + R.BACK_DELAY);
+    const tOver = b.tOver ?? b.t0;
+    backToBase(A, tOver + R.BACK_DELAY);
     const P = teams[D].players;
     const seg = { t0: b.t0, dur: b.dur, qEnd: 1, from: b.from, to: { x: b.land.x, y: b.land.y, h: 0 }, arc: b.arc, path: b.path, via: b.via };
     const recv = P.map((r, i) => ({ ...r, ...flip(D, pos(D, i, b.t0)), 
@@ -363,7 +374,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
         pose(D, plan.idx, kind, tC, { side, miss: !plan.touched, to: { x: cp.x, y: cp.y }, ...((plan.zone === 'dive' || !plan.touched) && !fliesIn(kind) ? { lunge: { x: cp.x, y: cp.y } } : {}) });
       }
     }
-    mark({ type: 'range', team: D, t0: b.t0 - 0.8, t1: tC + 0.2, idx: plan.idx });
+    mark({ type: 'range', team: D, t0: tOver - 0.8, t1: tC + 0.2, idx: plan.idx });
 
     const serve = b.kind === 'serve';
     const what = { serve: '리시브', spike: '디그', tip: '팁 수비', roll: '연타 수비', soft: '원터치 공 수비', free: '찬스볼 받기', over: '넘어온 공 받기', joust: '경합 공 살리기', net: '네트에 걸린 공 살리기' }[b.kind] || '수비';
@@ -617,9 +628,9 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const tossFail = (text, word) => {
       mark({ type: 'text', t0: tSet - 0.2, t1: tSet + 99, follow: key(A, set.index), dy: -1.35, text, color: '#ff7a7a' });
       say(tSet, A, set.index, '토스', word, 'bad');
-      ball({ t0: tSet, dur: 0.45, qEnd: 1, from: { ...destR, h: TOSS_RULES.CONTACT_H }, to: { x: destR.x + (rand() - 0.5), y: destR.y + (rand() - 0.5), h: 0 }, arc: 0.2 });
+      const tD = segEnd(ball(missed()));
       ev({ k: 'set', team: A, i: set.index, err: true });
-      end(D, `${TEAM_NAME[A]} 토스 연결 실패`, tSet + 0.45);
+      end(D, `${TEAM_NAME[A]} 토스 연결 실패`, tD);
     };
     if (!set.reached) {
       pose(A, set.index, 'dive', tSet, { side: destR.x - pos(A, set.index, tSet).x, miss: true, to: { x: destR.x, y: destR.y } });
@@ -687,7 +698,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     log(A, `${who(A, st.index)} ${high ? '2단 연결' : '토스'}: ${TOSS_QUAD[st.quad].label}에서 ${TOSSES[st.toss].name}${st.hard ? '(어려운 토스)' : ''} → ${st.label}` +
       (st.liberoBump ? ' (리베로라 3m 라인 앞에서는 언더핸드로)' : '') +
       (play ? ` (${how})` : '') +
-      (st.fail ? ' · 토스 실패!' : ` · 정확도 ${st.acc} · 오차 ${st.err.toFixed(1)}m (${tg.label})`));
+      (st.fail ? ' · 토스 실패!' : ` · 정확도 ${Math.round(st.acc)} · 오차 ${st.err.toFixed(1)}m (${tg.label})`));
 
     // 공격수: 공격 유형이 정한 선수. 공을 받자마자 도움닫기 자리로 가요
     const tHit = tSet + st.flight;
@@ -799,12 +810,11 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   //  두 팀 다 닿으면 경합 / 공격수만 닿으면 밀어 넣기 / 상대만 닿으면 상대의 다이렉트 킬 / 아무도 없으면 상대가 받아요
   function tossOver(A, D, ai, a, si, c, over, tSet, tHit, setEv) {
     if (!inAntenna(c)) { // 안테나 밖으로 네트를 넘어간 공은 토스한 팀 잘못
-      const out = { x: c.x + (c.x < 0 ? -0.6 : 0.6), y: c.y, h: 0 };
       log(A, '토스가 안테나 밖으로 네트를 넘어감');
       say(tHit - 0.1, A, si, '토스', '안테나 밖', 'bad');
-      ball({ t0: tHit, dur: 0.6, qEnd: 1, from: c, to: out, arc: 0.1 });
+      const tD = segEnd(ball(missed()));
       setEv.err = true;
-      end(D, `${TEAM_NAME[A]} 토스가 안테나 밖으로 넘어감`, tHit + 0.6);
+      end(D, `${TEAM_NAME[A]} 토스가 안테나 밖으로 넘어감`, tD);
       return true;
     }
     const mine = !a.none && over <= R.JOUST_OVER && teams[A].front.includes(ai);
@@ -820,9 +830,10 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
     say(tHit - 0.1, A, si, '토스', '네트를 넘어감', 'bad');
     if (rival && rand() < directWill(D, rival, over)) { directKill(D, rival.i, c, tSet + R.DIRECT_REACT, tHit); return true; }
-    const cD = flip(D, c);
-    const land = flip(D, { x: cD.x + (rand() - 0.5), y: cD.y - (0.4 + rand() * 1.2) });
-    incoming(D, { t0: tHit, from: c, land, dur: 0.75, arc: 0.1, power: R.FREE_POWER, kind: 'over' });
+    // 아무도 안 건드렸으니 토스가 그리던 포물선 그대로 떨어져요. 받는 팀은 토스한 순간부터 공을 보고 움직여요
+    const f = missed();
+    incoming(D, { t0: f.t0, from: f.from, land: { x: f.to.x, y: f.to.y }, dur: f.dur, arc: f.arc, descent: (f.from.h + 4 * f.arc) / Math.max(0.5, dist(f.from, f.to)),
+      power: R.FREE_POWER, kind: 'over', tOver: tHit });
     return true;
   }
 
