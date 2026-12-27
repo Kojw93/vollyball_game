@@ -11,16 +11,16 @@
 const L = (lv) => ({ lv, att: 0, suc: 0, perf: 0, ace: 0 });
 // 체력 최대치 (임시값). 동작(서브·리시브·토스·공격·디그·블록 점프) 하나에 1씩 줄어요 (js/core/squad.js)
 const STAMINA_MAX = 150;
-// 능력치 1~10: skill 리시브 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측, comm 커뮤니케이션,
+// 능력치 1~10: skill 리시브 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측, teamwork 팀워크(LV1~10),
 //   toss 토스, spike 공격, block 블로킹. height 키, wingspan 윙스팬, jump 점프력(cm)
-const TEN_KEYS = ['skill', 'step', 'reflex', 'agility', 'predict', 'comm', 'toss', 'spike', 'block'];
+const TEN_KEYS = ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork', 'toss', 'spike', 'block'];
 
 // ---------- 포지션별 임시 능력치 ----------
 //  실제 선수 능력치를 정하기 전까지 모든 선수가 포지션별 기본값을 써요.
 const POS_LABEL = { S: '세터', OH: '아웃사이드 히터', OP: '아포짓', MB: '미들 블로커', L: '리베로' };
 const POS_SHORT = { S: 'S', OH: 'OH', OP: 'OP', MB: 'MB', L: 'L' };
 const POS_BASE = {
-  //     서브 정확도·파워, 키·윙스팬·점프력,  리시브 능력 6개(기술·스텝·반사·민첩·예측·소통), 토스·공격·블로킹
+  //     서브 정확도·파워, 키·윙스팬·점프력,  리시브 능력 6개(기술·스텝·반사·민첩·예측·팀워크), 토스·공격·블로킹
   S:  { acc: 62, pow: 50, height: 178, wingspan: 182, jump: 52, r: [4, 5, 5, 5, 5, 7], toss: 7, spike: 3, block: 3 },
   OH: { acc: 62, pow: 62, height: 183, wingspan: 188, jump: 56, r: [6, 6, 5, 6, 6, 5], toss: 4, spike: 6, block: 4 },
   OP: { acc: 55, pow: 70, height: 186, wingspan: 191, jump: 58, r: [4, 4, 5, 4, 4, 5], toss: 4, spike: 7, block: 5 },
@@ -39,7 +39,7 @@ const handOf = (p) => (p && (p.hand || (LEFT_HANDED.includes(p.name) ? 'L' : 'R'
 function benchPlayer(num, name, pos, d = 0, extra = {}) {
   const b = POS_BASE[pos];
   const t = (v) => Math.max(1, Math.min(10, v + d));
-  const [skill, step, reflex, agility, predict, comm] = b.r.map(t);
+  const [skill, step, reflex, agility, predict, teamwork] = b.r.map(t);
   const serve = pos === 'S' || pos === 'L'
     ? { skills: { under: L(4), float: L(3) }, main: 'float', sub: 'under' }
     : { skills: { under: L(5), float: L(3), jumpFloat: L(2) }, main: 'jumpFloat', sub: 'float' };
@@ -47,7 +47,7 @@ function benchPlayer(num, name, pos, d = 0, extra = {}) {
     num, name, pos, hand: handOf({ name }),
     acc: Math.max(0, Math.min(100, b.acc + d * 5)), pow: Math.max(0, Math.min(100, b.pow + d * 5)),
     height: b.height, wingspan: b.wingspan, jump: b.jump,
-    skill, step, reflex, agility, predict, comm, toss: t(b.toss), spike: t(b.spike), block: t(b.block),
+    skill, step, reflex, agility, predict, teamwork, toss: t(b.toss), spike: t(b.spike), block: t(b.block),
     ...serve, sp: 0, stamina: STAMINA_MAX,
     ...(pos === 'S' ? { setter: true, tosses: { under: 3, front: 3, back: 2, side: 1, jumpFront: 1, jumpBack: 1, oneHand: 1 } } : { tosses: { under: 1 } }),
     ...(pos === 'L' ? { libero: true } : {}),
@@ -60,5 +60,5 @@ const DEFAULT_LINEUP = { our: [0, 1, 2, 3, 4, 5], opp: [0, 1, 2, 3, 4, 5] };
 const DEFAULT_LIBERO = { our: null, opp: null };
 const OPP_STATS = [
   ['skill', '리시브 기술'], ['step', '스텝'], ['reflex', '반사신경'], ['agility', '민첩성'], ['predict', '궤적 예측'],
-  ['comm', '커뮤니케이션'], ['toss', '토스'], ['spike', '공격'], ['block', '블로킹'],
+  ['teamwork', '팀워크'], ['toss', '토스'], ['spike', '공격'], ['block', '블로킹'],
 ];

@@ -71,7 +71,7 @@ function draw() {
     ctx.globalAlpha = 0.35; drawTarget(); ctx.globalAlpha = 1;
   }
 
-  // 수비 인지 범위 겹친 곳, 궤적 예측 원들 (서브 전 예측 범위, 서브 후 낙하 예상 범위)
+  // 서로 미룰 수 있는 띠, 궤적 예측 원들 (서브 전 예측 범위, 서브 후 낙하 예상 범위)
   // (랠리 중에는 서브 리시브 때의 원들은 숨겨요)
   const oppServing = game.phase === 'oppServe';
   if (display.showRecv && !inRally() && !oppServing && !swapping) { if (display.layers.mc) drawOverlap(); drawPredictions(); }

@@ -37,7 +37,8 @@ const SQUAD_RULES = {
 };
 
 // ---------- 체력과 능력치 ----------
-const FATIGUE_KEYS = new Set([...TEN_KEYS, 'acc', 'pow', 'jump']);
+//  팀워크는 팀과 맞춰 본 정도라서 지쳐도 안 떨어져요
+const FATIGUE_KEYS = new Set([...TEN_KEYS.filter((k) => k !== 'teamwork'), 'acc', 'pow', 'jump']);
 const staminaMax = (p) => p.staminaMax || STAMINA_MAX;
 // 체력에 따른 능력치 배율 (절반 이상이면 1, 0이면 MIN_MUL)
 function fatigueMul(p) {

@@ -88,7 +88,7 @@ function drawRanges(pos, r, active) {
   ctx.globalAlpha = 1;
 }
 
-// 수비 인지 범위가 두 명 이상 겹치는 곳 = 미스커뮤니케이션이 생길 수 있는 곳 (초록)
+// 미스커뮤니케이션이 생길 수 있는 가운데 띠 (초록)
 function drawOverlap() {
   const G = OVERLAP_GRID;
   const cells = overlapCells();

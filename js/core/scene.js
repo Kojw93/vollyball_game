@@ -244,22 +244,21 @@ function receiverStatus(i) {
   return t >= RULES.REACTION && t < RULES.REACTION + wf.stop ? '↩ 역동작' : null;
 }
 
-// 수비 인지 범위가 두 명 이상 겹치는 곳 = 미스커뮤니케이션이 생길 수 있는 곳
-//  코트를 OVERLAP_GRID(m) 칸으로 나눠서 겹친 칸의 가운데 점 목록. 선수 자리가 바뀌면 다시 계산해요
-const OVERLAP_GRID = 0.2;
+// 미스커뮤니케이션이 생길 수 있는 띠 (두 선수의 수비 인지 범위가 겹친 곳의 가운데, rules.js miscommGroup)
+//  코트를 OVERLAP_GRID(m) 칸으로 나눠서 띠에 들어가는 칸의 가운데 점 목록. 선수 자리가 바뀌면 다시 계산해요
+const OVERLAP_GRID = 0.1;
 let overlapCache = null;
 function overlapCells() {
   const G = OVERLAP_GRID;
   if (!overlapCache) {
     overlapCache = [];
-    const aw = game.opp.map((r) => RULES.receiveRanges(r).aware);
-    const at = game.opp.map((r, i) => earlyPos('opp', i, 99)); // 미리 뛰는 선수는 다 뛰어간 자리
+    // 자리는 미리 뛰는 선수가 다 뛰어간 자리로
+    const at = game.opp.map((r, i) => ({ i, ...earlyPos('opp', i, 99), aware: RULES.receiveRanges(r).aware, teamwork: r.teamwork }));
     for (let x = G / 2; x < RULES.COURT_W; x += G) {
       for (let y = G / 2; y < RULES.NET_Y; y += G) {
-        let n = 0;
         const skip = game.form ? earlySkip(game.form.opp.early, game.form.opp.runner, { x, y }) : []; // 이곳에 떨어지는 서브를 안 받는 선수
-        at.forEach((q, i) => { if (!skip.includes(i) && Math.hypot(x - q.x, y - q.y) <= aw[i]) n++; });
-        if (n >= 2) overlapCache.push([x, y]);
+        const near = at.filter((q) => !skip.includes(q.i) && dist(q, { x, y }) <= q.aware);
+        if (RULES.miscommGroup(near, { x, y }).length) overlapCache.push([x, y]);
       }
     }
   }
