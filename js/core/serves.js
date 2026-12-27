@@ -35,49 +35,49 @@ const SERVES = {
     name: '언더핸드', short: '언더', cost: 0, prereq: [], levelUp: 'basic',
     canPower: false, usesPlayer: false,
     speed: 15, acc: 45, accPerLv: 8,
-    net: 0.01, minGap: 2.5,
+    net: 0.005, minGap: 2.5,
     desc: '모든 선수가 처음부터 가진 기본 서브. 느리고 부정확하지만 네트에 잘 안 걸려요.',
   },
   side: {
     name: '사이드핸드', short: '사이드', cost: 1, prereq: ['under'], levelUp: 'basic',
     canPower: false, usesPlayer: false,
     speed: 28, acc: 40, accPerLv: 8,
-    net: 0.02, minGap: 3.0,
+    net: 0.01, minGap: 3.0,
     desc: '언더핸드보다 빠르지만 여전히 느리고 부정확해요.',
   },
   float: {
     name: '플로터', short: '플로터', cost: 2, prereq: ['side'], levelUp: 'floater',
     canPower: true, usesPlayer: true, reach: () => 'standing',
     speed: 45, acc: 55, accPerLv: 6, move: 35, movePerLv: 10,
-    net: 0.04, minGap: 2.0,
+    net: 0.02, minGap: 2.0,
     desc: '흔들리는 공(볼 변화)으로 상대 리시브를 흔들어요. 스탠딩 타점이 중요해요.',
   },
   topspin: {
     name: '탑스핀', short: '탑스핀', cost: 2, prereq: ['side'], levelUp: 'floater',
     canPower: true, usesPlayer: true, reach: () => 'standing',
     speed: 55, speedPerLv: 5, acc: 50, accPerLv: 6, spin: 40, spinPerLv: 8,
-    net: 0.05, minGap: 2.8,
+    net: 0.025, minGap: 2.8,
     desc: '강한 회전으로 빠르게 떨어지는 서브. 스탠딩 타점이 중요해요.',
   },
   jumpFloat: {
     name: '점프 플로터', short: '점프플로터', cost: 3, prereq: ['float'], levelUp: 'jump',
     canPower: true, usesPlayer: true, reach: () => 'standJump',
     speed: 58, acc: 55, accPerLv: 6, move: 40, movePerLv: 10,
-    net: 0.04, minGap: 2.0,
+    net: 0.02, minGap: 2.0,
     desc: '플로터와 같은 특징에 더 빨라요. 제자리 점프 타점이 중요해요.',
   },
   jumpSpike: {
     name: '점프 스파이크', short: '스파이크', cost: 3, prereq: ['topspin'], levelUp: 'jump',
     canPower: true, usesPlayer: true, reach: (lv) => (lv >= 4 ? 'running' : 'standJump'),
     speed: 72, speedPerLv: 5, acc: 45, accPerLv: 6, spin: 55, spinPerLv: 8,
-    net: 0.06, minGap: 3.0,
+    net: 0.03, minGap: 3.0,
     desc: '탑스핀보다 빠르고 회전이 강해요. LV1~3은 제자리 점프, LV4~5는 러닝 점프 타점을 써요.',
   },
   hybrid: {
     name: '하이브리드', short: '하이브리드', cost: 5, prereq: ['jumpFloat', 'jumpSpike'], levelUp: 'hybrid',
     canPower: true, usesPlayer: true, reach: () => 'running',
     speed: 68, speedPerLv: 4, acc: 50, accPerLv: 6, move: 50, movePerLv: 8,
-    net: 0.05, minGap: 2.5,
+    net: 0.025, minGap: 2.5,
     recvPenalty: 6,        // 기본적으로 상대 리시브 확률 ↓
     comboPenalty: 8,       // 탑스핀 바로 다음(또는 반대 순서)에 쓰면 ↓
     comboAcePenalty: 16,   // 탑스핀으로 에이스 낸 바로 다음이면 ↓↓
@@ -87,7 +87,7 @@ const SERVES = {
     name: '하이볼', short: '하이볼', cost: 1, prereq: ['under'], levelUp: 'basic',
     canPower: false, usesPlayer: false,
     speed: 10, acc: 15, accPerLv: 6,
-    net: 0.01, minGap: 1.5,
+    net: 0.005, minGap: 1.5,
     extraFlight: 1.4,      // 높이 띄워서 오래 날아감
     surprise: true,
     lostChance: 0.12,      // 적은 확률로 공을 놓침 → 리시브 매우 감소
@@ -98,7 +98,7 @@ const SERVES = {
     name: '바나나', short: '바나나', cost: 1, prereq: ['side'], levelUp: 'basic',
     canPower: false, usesPlayer: false,
     speed: 35, speedPerLv: 4, acc: 35, accPerLv: 8, spin: 40, spinPerLv: 8,
-    net: 0.03, minGap: 2.5,
+    net: 0.015, minGap: 2.5,
     surprise: true,
     desc: '옆으로 휘어 들어가는 서브. 갑자기 쓰면 상대가 당황해요.',
   },
@@ -249,7 +249,7 @@ function serveProfile(p, id, modeKey) {
     reachType = s.reach(lv);
     reach = reachOf(p)[reachType];
     const clear = (reach - NET_HEIGHT) / 100; // m
-    net += Math.max(0, Math.min(0.08, (0.8 - clear) * 0.1));
+    net += Math.max(0, Math.min(0.04, (0.8 - clear) * 0.05));
     minGap -= Math.max(0, Math.min(1, clear)) * 1.0;
   }
   net *= mode.netMul;

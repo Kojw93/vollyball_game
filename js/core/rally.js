@@ -16,6 +16,13 @@
 const RALLY_RULES = {
   // 수비(디그)할 때 공의 세기 (리시브 판정의 "서브 속도" 자리에 들어가는 값. 서브는 15~80 정도)
   SPIKE_POWER_BASE: 50, SPIKE_POWER_PER: 4, // 스파이크 = 50 + 공격 능력 × 4
+  // 스파이크를 받을 때만 더 어렵게 (팁·연타·원터치·찬스볼은 그대로). 12/27 실제 V-리그 기록에 맞춘 값: 공격 성공 39%, 디그 성공 83%
+  //  quick = 토스가 빠른 정도(0~1, 속공 1 · 오픈 0): 빠른 공격일수록 수비가 준비할 시간이 없어요
+  SPIKE_DIG: {
+    CUT: 0.3, CUT_QUICK: 0.8,   // 다이빙으로 닿는 거리가 이만큼(m) 줄어요 + 빠른 공격이면 더. 점프해서 한 손으로 받는 것도 못 해요
+    HARD: 9, HARD_QUICK: 15,    // 받는 점수에서 빼는 값 + 빠른 공격이면 더
+    FAIL: 20,                   // 받는 점수가 이보다 낮으면 공이 튕겨 나가서 못 살려요 (서브 리시브는 -3)
+  },
   TIP_POWER: 15, ROLL_POWER: 25, // 팁 · 연타
   FREE_POWER: 10,     // 찬스볼 (공격 못 하고 넘긴 공, 리시브가 바로 넘어온 공)
   SOFT_POWER: 25,     // 블록에 맞고 느려진 공 (원터치)
@@ -39,11 +46,11 @@ const RALLY_RULES = {
   SUPPORT_SIDE: 0.35,        // 공격수 앞에 설 때 공격수에서 옆으로 떨어지는 거리(m)
   BLOCK_SPEED_BASE: 2.6, BLOCK_SPEED_PER: 0.15, // 블로커 옆걸음 속도 = 2.6 + 스텝 × 0.15 (m/초)
   BLOCK_REACH: 0.9,          // 공격수와 가로로 이 거리(m) 안에 있어야 블록에 참여
-  BLOCK_PER: 0.12,           // 블로커 1명마다 블록에 맞을 확률 +12%
+  BLOCK_PER: 0.23,           // 블로커 1명마다 블록에 맞을 확률 +23% (12/27 실제 V-리그 기록에 맞춤: 공격 100번에 블록 득점 6, 유효 블록 18)
   BLOCK_STAT: 0.03,          // 블로커 블로킹 능력(평균) 5에서 1 오를 때마다 +3%
   SPIKE_STAT: 0.03,          // 공격수 공격 능력 5에서 1 오를 때마다 -3%
-  BLOCK_MAX: 0.6,
-  KILL_CHANCE: 0.45,         // 블록에 맞으면 이 확률로 블록 득점, 아니면 원터치(수비 쪽으로 느리게 넘어감)
+  BLOCK_MAX: 0.75,
+  KILL_CHANCE: 0.22,         // 블록에 맞으면 이 확률로 블록 득점, 아니면 원터치(수비 쪽으로 느리게 넘어감)
   HIGH_THIRD: 0.5,           // 높은 공(2단 연결)이면 반대쪽 블로커도 이 확률로 따라와서 3인 블록
   BLOCK_DELAY: 0.5,          // 블록 뛴 선수가 내려와서 수비하러 움직이기까지 추가로 걸리는 시간(초)
 
@@ -346,6 +353,12 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     tl.end = Math.max(tl.end, t + R.END_SHOW);
   }
 
+  // 스파이크를 받을 때 더 어려워지는 값 (위 SPIKE_DIG)
+  function spikeDig(quick = 0) {
+    const S = R.SPIKE_DIG;
+    return { penalty: S.HARD + S.HARD_QUICK * quick, reachCut: S.CUT + S.CUT_QUICK * quick, failAt: S.FAIL };
+  }
+
   // 공을 넘긴 팀: 앞줄은 네트 앞 블록 자리, 뒷줄은 수비 자리로 돌아감
   function backToBase(team, t) {
     teams[team].players.forEach((r, i) => run(team, i, t, teams[team].def[i], RULES.moveSpeed(r)));
@@ -381,7 +394,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     // 서브 리시브: 세터와 앞줄 미들·아포짓은 받지 않고 자기 자리로 뛰어가요 (b.early, 서브 동작이 시작될 때 이미 출발했어요) (js/core/formation.js)
     const early = b.early || [];
     const plan = RULES.planReceive(recv, flip(D, b.land), b.pres || null, {
-      flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0, ...(b.recv || {}),
+      flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0, ...(b.kind === 'spike' ? spikeDig(b.quick) : {}), ...(b.recv || {}),
       ballSpeed: dist(b.from, b.land) / b.dur,
       ballAt: (q) => flip(D, segAt(seg, q)), descent, skip: [...earlySkip(early, teams[D].setter, flip(D, b.land)), ...(b.skip || [])],
     }, rand);
@@ -974,7 +987,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       return;
     }
     const power = kind === 'tip' ? R.TIP_POWER : kind === 'roll' ? R.ROLL_POWER : R.SPIKE_POWER_BASE + (P[ai].spike || 5) * R.SPIKE_POWER_PER;
-    incoming(D, { t0: tHit, from: hitR, land: flip(A, a.land), dur: a.flight, arc: a.arc, power, kind, delays, skip });
+    incoming(D, { t0: tHit, from: hitR, land: flip(A, a.land), dur: a.flight, arc: a.arc, power, kind, delays, skip,
+      quick: R.GUESS.weight((play && play.flight) || R.GUESS.FAST, 0) }); // 토스 없이 때린 공(다이렉트 킬 등)은 가장 빠른 공격으로 쳐요
   }
 
   // 공이 from 에서 to 로 곧게 갈 때 네트를 넘는 가로 위치

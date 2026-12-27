@@ -34,11 +34,12 @@ const RULES = {
   },
 
   // ---------- 감독 모드: 타이밍은 선수가 알아서 (서브 능력 = 이번 서브의 정확도) ----------
-  //  miss 확률 = 기본 5% + (100 - 정확도) × 0.3%  → 정확도 90 이면 8%, 50 이면 20%, 20 이면 29%
+  //  miss 확률 = 기본 3% + (100 - 정확도) × 0.2%  → 정확도 90 이면 5%, 50 이면 13%, 20 이면 19%
+  //  (서브 범실이 실제 V-리그 여자부처럼 100번에 8번쯤 나오게 맞춘 값이에요. AIM_IN, serves.js 의 net 도 함께)
   //  퍼펙트 확률 = 정확도 × 0.3%                    → 정확도 90 이면 27%, 50 이면 15%
   //  나머지는 굿. e 는 선수 모드와 같은 뜻 (+면 빨리 침, -면 늦게 침)
-  AUTO_MISS_BASE: 0.05,
-  AUTO_MISS_PER_ACC: 0.003,
+  AUTO_MISS_BASE: 0.03,
+  AUTO_MISS_PER_ACC: 0.002,
   AUTO_PERFECT_PER_ACC: 0.003,
   missChance(acc) { return this.AUTO_MISS_BASE + (100 - acc) * this.AUTO_MISS_PER_ACC; },
   autoTiming(acc, rand = Math.random) {
@@ -50,6 +51,14 @@ const RULES = {
     if (roll < miss + perfect) return { timing: 'perfect', e: sign * rand() * this.PERFECT_WINDOW * 0.9 };
     const lo = this.PERFECT_WINDOW + 0.01, hi = this.GOOD_WINDOW - 0.01;
     return { timing: 'good', e: sign * (lo + rand() * (hi - lo)) };
+  },
+
+  // 선수가 알아서 노리는 곳: 떨어뜨릴 수 있는 곳 어디든 랜덤이지만, 아웃이 잘 안 나게 선에서 원 반지름의 AIM_IN 배만큼 안쪽을 노려요
+  AIM_IN: 0.6,
+  autoAim(profile, rand = Math.random) {
+    const depth = this.NET_Y - profile.minGap; // 뒷라인에서 떨어뜨릴 수 있는 가장 네트 가까운 곳까지
+    const m = this.circleRadius(profile.acc) * this.AIM_IN;
+    return { x: m + rand() * (this.COURT_W - 2 * m), y: m + rand() * Math.max(0, depth - m) };
   },
 
   // 공이 떨어지는 지점 정하기
@@ -410,19 +419,20 @@ const RULES = {
   },
 
   // 땅에 떨어지는 공: 몸쪽 / 리시브 범위 / 다이빙 범위 / 팬케이크 중 어디인지. speed = 공 속도(m/초)
-  groundZone(m, landing, speed) {
+  //  cut = 스파이크처럼 강한 공이라 다이빙으로 닿는 거리가 줄어드는 만큼(m) (js/core/rally.js SPIKE_DIG)
+  groundZone(m, landing, speed, cut = 0) {
     const d = dist(m.end, landing);
     if (d <= m.ranges.body) return 'body';
     if (d <= m.ranges.recv) return 'recv';
     const dive = m.ranges.dive + this.slideReach(m, landing);
-    if (d <= dive) return 'dive';
+    if (d <= dive - cut) return 'dive';
     return d <= dive + this.PANCAKE.REACH && this.pancakeChance(m.r, speed) > 0 ? 'pancake' : null;
   },
 
   // 머리 위로 지나가는 공: 키+윙스팬 높이 안이면 오버핸드, 점프해야 닿으면 점프 한 손 오버핸드
   //  ballAt(p) = 비행 진행도 p일 때 공의 바닥 위치 {x, y}
   //  공 높이 = 낙하 지점까지 남은 거리 × descent(떨어지는 기울기). 예: 0.55면 2m 앞에서 1.1m 높이
-  overZone(m, ballAt, T, landing, descent) {
+  overZone(m, ballAt, T, landing, descent, canJump = true) {
     if (!ballAt) return null;
     const reach = this.overReach(m.r);
     let jumpHit = null;
@@ -433,15 +443,15 @@ const RULES = {
       const pos = m.track[Math.min(m.track.length - 1, Math.round((p * T) / m.dt))];
       if (Math.hypot(b.x - pos.x, b.y - pos.y) > m.ranges.recv) continue; // 몸 옆 리시브 범위 안으로 지나가야 함
       if (b.h <= reach.stand) return { zone: 'over', p, point: b, pos };
-      if (b.h <= reach.jump && !jumpHit) jumpHit = { zone: 'overJump', p, point: b, pos };
+      if (canJump && b.h <= reach.jump && !jumpHit) jumpHit = { zone: 'overJump', p, point: b, pos };
     }
     return jumpHit;
   },
 
   // 한 선수가 받을 수 있는 가장 좋은 방법 { zone, contact(오버핸드면 공을 맞힌 곳) }
-  bestZone(m, landing, ballAt, T, descent = 0.55, speed) {
-    const g = this.groundZone(m, landing, speed);
-    const o = this.overZone(m, ballAt, T, landing, descent);
+  bestZone(m, landing, ballAt, T, descent = 0.55, speed, cut = 0) {
+    const g = this.groundZone(m, landing, speed, cut);
+    const o = this.overZone(m, ballAt, T, landing, descent, !cut);
     const pen = (z) => (z ? this.ZONE[z].penalty : 999);
     if (o && pen(o.zone) < pen(g)) return { zone: o.zone, contact: o };
     return { zone: g, contact: null };
@@ -499,7 +509,7 @@ const RULES = {
       return plan;
     }
 
-    let best = this.bestZone(main, landing, opts.ballAt, T, opts.descent, opts.ballSpeed);
+    let best = this.bestZone(main, landing, opts.ballAt, T, opts.descent, opts.ballSpeed, opts.reachCut);
 
     // 미스커뮤니케이션: 공이 두 선수의 수비 인지 범위가 겹친 곳 가운데 띠에 떨어졌을 때 (위 MISCOMM)
     //  같이 받으려는 선수끼리만 생겨요. 블록에 뜬 선수(delay > 0)는 이미 블록을 했으니 서로 미룰 일이 없어서 빼요
@@ -528,7 +538,7 @@ const RULES = {
           // 서로 미루다 수비 스텝이 좋은 선수가 늦게 간신히 받음 → 한 단계 나쁜 방법으로 처리
           const taker = movers.filter((m) => talkers.includes(m.i) && !(m.wf && m.wf.fell)).sort((a, b) => b.r.step - a.r.step)[0];
           if (taker && taker !== main) setMain(taker);
-          best = this.bestZone(main, landing, opts.ballAt, T, opts.descent, opts.ballSpeed);
+          best = this.bestZone(main, landing, opts.ballAt, T, opts.descent, opts.ballSpeed, opts.reachCut);
           if (best.zone) {
             const k = this.ZONE_ORDER.indexOf(best.zone);
             if (k >= 0) best.zone = this.ZONE_ORDER[Math.min(2, k + 1)];
@@ -570,6 +580,9 @@ const RULES = {
     return plan;
   },
 
+  // 서브 리시브는 닿기만 하면 리시브 점수가 이보다 낮을 때만 에이스예요 (다른 공은 -3). 그 위는 바로 넘어가는 공(/)
+  SERVE_FAIL: -12,
+
   // 리시브 판정 (공에 닿았을 때 등급 정하기)
   //  r: 리시버, o: { zone, moveDist, wrongFoot, outsidePre, power, timing, move, spin, floaty, penalty, extra }
   judgeReception(r, o, rand = Math.random) {
@@ -595,9 +608,9 @@ const RULES = {
     if (q >= 50) grade = '#';
     else if (q >= 36) grade = '+';
     else if (q >= 22) grade = '!';
+    else if (q < (o.failAt ?? -3)) grade = '='; // 스파이크는 더 쉽게 튕겨 나가고(js/core/rally.js SPIKE_DIG), 서브는 덜 나가요(SERVE_FAIL)
     else if (q >= 6) grade = '-';
-    else if (q >= -3) grade = '/';
-    else grade = '=';
+    else grade = '/';
     return { grade, quality: q };
   },
 
