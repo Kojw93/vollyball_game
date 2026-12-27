@@ -695,11 +695,12 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       dump(A, si, { ...destR, h: TOSS_RULES.CONTACT_H }, tSet);
       return;
     }
-    let choice = null, how = '선수 자율';
-    if (plan) ({ choice, how } = PLAY_RULES.byPlan(avail, plan, rand));
+    let choice = null, how = '선수 자율', by = false; // by = 감독 지시대로 한 공격 (상대가 읽어요)
+    if (plan) ({ choice, how, by = false } = PLAY_RULES.byPlan(avail, plan, rand));
     if (!choice && avail.length) choice = PLAY_RULES.pick(avail, rand);
     if (!choice) { choice = PLAY_RULES.emergency(ctx); if (choice) how = '급하게 높은 공'; }
     const play = choice ? PLAYS[choice.id] : null;
+    if (choice) (tl.plays ||= []).push({ team: A, id: choice.id, by }); // 상대가 세는 우리 공격 (js/core/lineup.js atkSeen)
     const aimed = TOSS_RULES.aim(set, P[set.index], play
       ? [{ key: choice.id, spot: play.spot, label: play.name, flight: high ? TOSS_RULES.HIGH.FLIGHT : play.flight,
         pen: play.tossPen + (high ? TOSS_RULES.highPen(set.ball, play.spot) : 0) }]

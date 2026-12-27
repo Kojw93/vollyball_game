@@ -473,7 +473,7 @@ function startRally(shot, g, cp) {
   });
 
   const teams = {
-    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp },
+    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp, guess: oppGuess() },
     our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: match.atkPlan.first ? match.atkPlan : null, defSys: match.defSys.our, guess: guessNow() },
   };
   tl.acts = [{ team: 'opp', i: shot.rec.receiverIndex, kind: 'receive' }]; // 선수 동작 기록 (js/core/rally.js act)
@@ -574,6 +574,7 @@ function endPoint() {
   spendStamina(acts);
   match.news = [];
   const winner = rallyWinner(shot);
+  atkSeen(shot); // 상대가 우리 공격을 기억해요 (js/core/lineup.js)
   if (winner) recordRally(shot); // 선수별 기록 (js/core/stats.js). 랠리 중단이면 안 세요
   shot.point = applyPoint(winner);
   pointDone();

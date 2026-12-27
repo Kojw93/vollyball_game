@@ -172,6 +172,36 @@ function setGuess(id) {
   saveMatch();
   ui.coach();
 }
+// ---------- 상대가 우리 공격을 읽기 (12/27 사용자 결정) ----------
+//  상대는 우리 최근 공격 LAST 개를 기억하고, 감독 지시로 같은 공격이 몰리면 그 공격을 노려요.
+//  노린 랠리의 효과는 우리 감독의 "상대 공격 예측"과 똑같아요 (js/core/rally.js GUESS): 맞으면 블록·수비가 먼저, 틀리면 늦게.
+//  선수 자율로 한 공격은 세터가 알아서 섞은 것이라 안 읽혀요 (CPU 팀끼리 하는 리그 경기도 그대로)
+//  숫자는 임시값이에요
+const ATK_READ = {
+  LAST: 10,            // 상대가 기억하는 공격 수
+  FROM: 4,             // 그중 같은 공격이 이만큼이면 눈치채기 시작
+  PER: 0.17, MAX: 0.7, // 노릴 확률: FROM 이면 17%, 하나 늘 때마다 +17%, 최대 70%
+  HOT: 6,              // 화면에 "노리고 있어요"로 바뀌는 수
+};
+// 랠리가 끝나면: 이번 랠리의 우리 공격을 기억에 더해요
+function atkSeen(shot) {
+  const mine = ((shot.tl && shot.tl.plays) || []).filter((p) => p.team === 'our');
+  match.atkLog = [...match.atkLog, ...mine.map((p) => (p.by ? p.id : ''))].slice(-ATK_READ.LAST);
+}
+// 상대가 눈치챈 공격 { play, n 최근에 한 수 } 또는 null. 이번 로테이션에서 못 하는 공격은 안 노려요
+function atkHot() {
+  let best = null;
+  for (const id of new Set(match.atkLog)) {
+    const n = id ? match.atkLog.filter((x) => x === id).length : 0;
+    if (n >= ATK_READ.FROM && (!best || n > best.n) && !playChoices('our').find((c) => c.id === id).why) best = { play: id, n };
+  }
+  return best;
+}
+// 이번 랠리에 상대가 노리는 공격 (공격 유형 id 또는 null)
+function oppGuess(rand = Math.random) {
+  const h = atkHot();
+  return h && rand() < Math.min(ATK_READ.MAX, (h.n - ATK_READ.FROM + 1) * ATK_READ.PER) ? h.play : null;
+}
 // 우리 수비 대형 (js/core/formation.js DEF_SYSTEMS). 12/27 사용자 결정: 세트 시작 전 선발 화면, 또는 작전타임을 한 그 쉬는 시간
 //  (우리·상대·테크니컬 모두, 다음 랠리가 시작되기 전)에만 바꿀 수 있어요. 선수 교체만으로는 안 돼요
 const defWindowOpen = () => game.phase === 'lineup' ||

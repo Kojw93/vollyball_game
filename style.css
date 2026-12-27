@@ -527,6 +527,7 @@ body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50
 .court-ov .atk-how { display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; }
 .atk-how .link { flex: none; font-size: 11px; }
 .atk-how .link:disabled { visibility: hidden; }
+.atk-hot { color: var(--accent); text-align: left; }
 .atk-who { color: var(--accent); }
 .dp-atk { display: flex; gap: 10px; align-items: center; }
 .dp-atk svg { flex: none; }
