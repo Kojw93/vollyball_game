@@ -201,6 +201,7 @@ document.getElementById('squadBox').addEventListener('click', (ev) => {
   const b = ev.target.closest('button');
   if (!b) return;
   if (b.dataset.who) toggleSquadWho(b.dataset.who);
+  else if (b.dataset.sqview) setSquadView(b.dataset.sqview);
   else if (b.dataset.def) setDefSys(b.dataset.def);
   else if (b.dataset.libin != null) doLiberoIn(+b.dataset.libin);
   else if (b.dataset.libout) doLiberoOut();

@@ -684,3 +684,56 @@ body.land .rp-row { flex-wrap: nowrap; }
 body.land .rp-row button { height: 32px; }
 body.land #replayMsg { flex: 1 0 100%; margin: 0; }
 body.land #replayMsg.tip { display: none; }
+
+/* 능력치 표 (js/view/roster.js): 이름 칸은 옆으로 밀어도 붙어 있어요 */
+.ro-table { border-collapse: separate; border-spacing: 1px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ro-table th { padding: 2px 1px; font-size: 10px; line-height: 1.15; font-weight: 600; color: var(--muted); text-align: center; vertical-align: middle; white-space: nowrap; background: rgba(255,255,255,0.07); }
+.ro-table td { padding: 0 1px; height: 26px; min-width: 21px; text-align: center; white-space: nowrap; }
+.ro-table .nm { position: sticky; left: 0; z-index: 1; padding-right: 5px; text-align: left; background: var(--panel); }
+.ro-table th.nm { background: #273650; }
+.ro-table .sq-who { padding: 4px 0; }
+.ro-table .ro-at { display: inline-block; width: 1em; color: var(--muted); }
+.ro-table .h1 { background: rgba(62,207,122,0.14); } .ro-table .h2 { background: rgba(62,207,122,0.32); }
+.ro-table .h3 { background: rgba(62,207,122,0.6); font-weight: 700; } .ro-table .h4 { background: #3ecf7a; color: #062013; font-weight: 700; }
+.ro-table .lo { color: rgba(255,255,255,0.35); }
+.ro-table .ro-st { color: #8fe3a5; } .ro-table .ro-st.mid { color: #ffd23f; } .ro-table .ro-st.low { color: #ff5d5d; }
+.ro-table .ro-sec td { height: auto; padding: 5px 0 1px; text-align: left; font-size: 11px; font-weight: 700; color: var(--accent); }
+.ro-table .ro-sec span { position: sticky; left: 0; }
+.ro-table .sq-info td { height: auto; text-align: left; white-space: normal; }
+.ro-table .ro-no { display: inline-block; min-width: 1.2em; font-size: 10px; color: var(--muted); text-align: right; }
+.ro-table .cap { margin-left: 2px; }
+/* 폰 세로: 옆으로 안 밀어도 거의 다 보이게 좁게 */
+@media (max-width: 520px) {
+  .scroll:has(> .ro-table) { margin: 0 -12px; }
+  .ro-table { font-size: 11px; border-spacing: 1px 1px; }
+  .ro-table th { font-size: 9px; letter-spacing: -0.8px; padding: 2px 0; }
+  .ro-table td { padding: 0; min-width: 16px; }
+  .ro-table .nm { padding-right: 1px; letter-spacing: -0.6px; }
+  .ro-table .pos { min-width: 17px; padding: 0 1px; font-size: 9px; letter-spacing: -0.5px; }
+  .ro-table .ro-at { width: 0.8em; }
+}
+.sq-view { margin: 10px 0 6px; }
+/* 리그 새 시즌: 팀 고르기와 팀 분석 카드 */
+.tp-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.tp-teams button { padding: 7px 8px; text-align: left; font: inherit; font-size: 13px; color: var(--text); background: rgba(255,255,255,0.03); border: 1px solid #2d4262; border-radius: 10px; cursor: pointer; }
+.tp-teams button.on { border-color: var(--accent); background: rgba(255,176,32,0.15); }
+.tp-teams small { display: block; margin-top: 1px; font-size: 11px; color: var(--muted); }
+.tp-card { margin-top: 10px; padding: 10px 12px; border: 1px solid #2d4262; border-left: 5px solid var(--team); border-radius: 10px; }
+.tp-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; font-size: 13px; color: var(--muted); }
+.tp-head > b { font-size: 16px; color: var(--text); }
+.tp-pow { margin-left: auto; }
+.tp-pow b { font-size: 16px; color: var(--accent); }
+.tp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 4px 20px; }
+.tp-card h4 { margin: 8px 0 4px; font-size: 13px; }
+.tp-card ul { list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.6; }
+.tp-card li small { color: var(--muted); font-size: 11px; }
+.tp-card .good li::before { content: '+ '; color: var(--good); font-weight: 700; }
+.tp-card .bad li::before { content: '− '; color: var(--bad); font-weight: 700; }
+.tp-card .stars li { margin-bottom: 4px; line-height: 1.4; }
+.tp-card .stars li > small:last-child { display: block; }
+.tp-card em { font-style: normal; font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 4px; color: #1b1300; background: var(--accent); }
+.tp-bar { display: flex; gap: 6px; align-items: center; font-size: 12px; line-height: 1.7; }
+.tp-bar span { width: 6.2em; flex: none; } .tp-bar i { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.tp-bar u { display: block; height: 100%; background: var(--accent); } .tp-bar b { width: 1.6em; text-align: right; } .tp-bar small { width: 2em; color: var(--muted); }
+.tp-card .tp-start, .tp-start { margin: 10px 0 4px; color: #1b1300; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.tp-roster { margin-top: 6px; } .tp-roster summary { cursor: pointer; font-weight: 700; font-size: 13px; padding: 6px 0; }
