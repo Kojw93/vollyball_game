@@ -390,7 +390,18 @@ function defRow(full) {
     (full ? `<p class="note">${escapeHtml(DEF_SYSTEMS[ds].desc)}</p>` : '');
 }
 
+// 작전타임 버튼 (중계 글 위): 우리 서브 전이나 결과 화면에서, 이번 세트에 남아 있을 때만
+const timeoutBtnEl = document.getElementById('timeoutBtn');
+function renderTimeoutBtn() {
+  if (replay.on) return;
+  timeoutBtnEl.hidden = !!game.autoPlay || !canSquadAct() || !!timeoutProblem('our');
+  timeoutBtnEl.textContent = `⏸ 작전타임 (${SQUAD_RULES.TIMEOUTS_PER_SET - match.timeouts.our}번)`;
+  timeoutBtnEl.title = "이번 세트에 남은 횟수";
+}
+timeoutBtnEl.addEventListener('click', () => { timeoutBtnEl.blur(); doTimeout(); });
+
 function renderCoach() {
+  renderTimeoutBtn();
   // 랠리 다시 보는 중(코트 체인지 설정을 바꾸면 여기로 와요): 진짜 경기의 버튼·지시 창은 그대로 둬요. 안 그러면 닫은 뒤에 사라져 있어요
   if (replay.on) return;
   const coach = isCoach();
@@ -405,9 +416,9 @@ function renderCoach() {
   document.getElementById('servePick').hidden = !showPick;
   document.getElementById('powerPick').hidden = !showPick;
   document.getElementById('serveInfo').hidden = !showPick;
-  // 작전타임 뒤에는 서브 지시 창 첫 단계(선수 모드는 늘)에서도 수비 대형을 바꿀 수 있어요 (서브 다음에 우리가 수비하니까)
+  // 작전타임 뒤에는 서브 지시 창에서도 수비 대형을 바꿀 수 있어요 (서브 다음에 우리가 수비하니까)
   const defEl = document.getElementById('serveDef');
-  defEl.hidden = !(game.phase === 'aim' && !ap && (!coach || !o.how) && defWindowOpen());
+  defEl.hidden = !(game.phase === 'aim' && !ap && defWindowOpen());
   if (!defEl.hidden) defEl.innerHTML = defRow(false);
   // 상대 서브 전 창
   renderAtkOrder(waiting);
@@ -518,6 +529,7 @@ function renderAutoPlay() {
   const label = box.querySelector('.auto-label');
   label.textContent = ap ? `▶ ${AUTO_SCOPE_NAME[ap.scope]} 자동 진행 중 (${ap.fast ? '결과만 보기' : '직접 관전'})` : '자동 진행';
   document.getElementById('actionBtn').hidden = !!ap;
+  renderTimeoutBtn();
 }
 
 // ---------- 일시정지 · 경기 속도 (코트 오른쪽 위) ----------

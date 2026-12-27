@@ -121,7 +121,10 @@ function doTimeout() {
   const err = callTimeout('our');
   if (!err) match.sysWindow = match.flow.length; // 작전타임 동안 시스템도 바꿀 수 있어요 (수비 대형은 callTimeout 이 열어요)
   const out = afterSquad(err);
-  ui.coach(); // 지시 창에 수비 대형 줄이 나오게
+  if (!err) {
+    ui.coach(); // 지시 창에 수비 대형 줄이 나오게
+    ui.hint(`${match.news[match.news.length - 1].text} · ${game.phase === 'aim' ? '지금' : '다음 서브 전에'} 수비 대형을 바꿀 수 있어요`);
+  }
   return out;
 }
 // ---------- 공격 시스템 (5-1 · 6-2 · 4-2, js/core/formation.js) ----------
