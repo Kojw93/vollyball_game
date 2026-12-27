@@ -180,9 +180,12 @@ function postBracket(S) {
 }
 
 // 새 시즌: 리그 규칙(라운드 수)과 우리 팀 고르기 (없으면 CPU끼리)
+let pickMy;            // 고르는 중인 우리 팀 ('' = 없음, undefined = 아직 안 눌렀어요)
+let pickRounds = null; // 고르는 중인 라운드 수
 function newSeasonForm() {
   const last = leagueHistory.length ? leagueHistory[leagueHistory.length - 1].my : game.teams.our; // 지난 시즌에 고른 팀
-  const lastRounds = leagueHistory.length ? leagueHistory[leagueHistory.length - 1].rounds : LEAGUE_RULES.ROUNDS; // 지난 시즌 라운드 수
+  const my = pickMy === undefined ? last || '' : pickMy;
+  const lastRounds = pickRounds || (leagueHistory.length ? leagueHistory[leagueHistory.length - 1].rounds : LEAGUE_RULES.ROUNDS); // 지난 시즌 라운드 수
   const n = TEAM_DATA.length;
   return `<h3>${seasonName(nextSeasonYear())}</h3><p class="note">7개 팀이 라운드마다 서로 한 번씩 붙는 정규리그예요. 정규리그가 끝나면 상위 팀끼리 봄배구(포스트시즌)를 해요.
     우리 팀을 고르면 우리 경기는 경기 메뉴에서 직접 하거나 자동 진행·결과만 보기로 하고, 다른 경기는 CPU가 계산해요.
@@ -190,10 +193,8 @@ function newSeasonForm() {
     <p><label class="lg-pick">정규리그 <select id="lgRounds">
       ${LEAGUE_RULES.ROUND_CHOICES.map((r) => `<option value="${r}" ${r === lastRounds ? 'selected' : ''}>${r}라운드 · 팀당 ${r * (n - 1)}경기${r === LEAGUE_RULES.ROUNDS ? ' (실제)' : ''}</option>`).join('')}</select></label>
       <span class="note" style="display:inline-block">시즌을 시작하면 그 시즌 동안은 못 바꿔요.</span></p>
-    <label class="lg-pick">우리 팀 <select id="lgMy">
-      ${TEAM_DATA.map((t) => `<option value="${t.id}" ${t.id === last ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}
-      <option value="" ${last ? '' : 'selected'}>없음 (CPU끼리 리그)</option></select></label>
-    <button class="small" data-lg="start">새 시즌 시작</button>
+    <h3>우리 팀 고르기</h3>
+    ${teamPickBox(my)}
     ${previewBox(null)}`;
 }
 // 우리 경기 차례
@@ -223,8 +224,14 @@ function startOurGame() {
 
 // 버튼
 document.getElementById('league').addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-lg], [data-lg-round], [data-lg-game]');
+  const b = e.target.closest('[data-lg], [data-lg-round], [data-lg-game], [data-lg-team]');
   if (!b) return;
+  if (b.dataset.lgTeam != null) { // 새 시즌: 팀을 누르면 그 팀 분석이 나와요
+    pickMy = b.dataset.lgTeam;
+    pickRounds = +document.getElementById('lgRounds').value;
+    renderLeague();
+    return;
+  }
   if (b.dataset.lgRound) { leagueRound = +b.dataset.lgRound; renderLeague(); return; }
   if (b.dataset.lgGame) {
     const [day, gi] = b.dataset.lgGame.split(':').map(Number);
@@ -245,7 +252,8 @@ document.getElementById('league').addEventListener('click', async (e) => {
     pickSeason(null); leagueTab = 'table'; awardShown = false; leagueRun.error = '';
     renderLeague();
   } else if (act === 'start') {
-    startSeason(document.getElementById('lgMy').value || null, +document.getElementById('lgRounds').value);
+    startSeason(b.dataset.my || null, +document.getElementById('lgRounds').value);
+    pickMy = undefined; pickRounds = null;
     pickSeason(null); awardShown = false; leagueRun.error = '';
     renderLeague();
   } else if (act === 'play') { if (startOurGame()) showTab('game'); }

@@ -11,7 +11,7 @@ const pname = (p) => `${p.num}번 ${escapeHtml(p.name)}${p.captain ? ` <small cl
 const pnameText = (p) => `${p.num}번 ${escapeHtml(p.name)}${p.captain ? ` (${p.captain})` : ''}${p.injured ? ' (부상)' : ''}`;
 // 선수단 화면: 이름을 누르면 그 줄 아래에 모든 능력치가 펼쳐져요 (js/view/ability.js)
 let squadWho = null; // 펼친 선수 (명단 선수)
-const whoBtn = (team, p) => `<button class="sq-who${squadWho === p ? ' on' : ''}" data-who="${team}:${game.roster[team].indexOf(p)}" title="능력치 보기">${pname(p)}</button>`;
+const whoBtn = (team, p, label = pname(p)) => `<button class="sq-who${squadWho === p ? ' on' : ''}" data-who="${team}:${game.roster[team].indexOf(p)}" title="능력치 보기">${label}</button>`;
 const whoBox = (team, p) => (squadWho === p ? `<div class="sq-ability ab-body">${abilityHtml(team, p)}</div>` : '');
 const whoRow = (team, p, cols) => (squadWho === p ? `<tr class="sq-info"><td colspan="${cols}">${whoBox(team, p)}</td></tr>` : '');
 function toggleSquadWho(key) {
@@ -19,6 +19,24 @@ function toggleSquadWho(key) {
   const p = game.roster[team][+i];
   squadWho = squadWho === p ? null : p;
   renderSquad();
+}
+// 선수단 화면에서 보는 것: 'ability' 능력치 표 (js/view/roster.js) / 'change' 교체 · 체력
+let squadView = load('vb_sqview_v1', 'ability') === 'change' ? 'change' : 'ability';
+function setSquadView(v) { squadView = v; squadWho = null; save('vb_sqview_v1', v); renderSquad(); }
+// 두 팀의 능력치 표 (코트 위 선수 먼저, 그다음 벤치)
+function abilityTables() {
+  const one = (team) => {
+    const r = game.roster[team];
+    const on = [4, 3, 2, 5, 6, 1].map((n) => ({ p: r[match.lineup[team][match.rot[team][n - 1]]], mark: n }));
+    const bench = r.filter((p) => !on.some((x) => x.p === p)).map((p) => ({ p }));
+    return rosterTable([['코트 위', on], ['벤치', bench]], {
+      stamina: true,
+      name: (p, label) => whoBtn(team, p, label),
+      after: (p, cols) => whoRow(team, p, cols),
+    });
+  };
+  return `${ROSTER_NOTE}${one('our')}
+    <h4>🔴 ${escapeHtml(TEAM_NAME.opp)} · 교체 ${match.subs.opp.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.opp}/${SQUAD_RULES.TIMEOUTS_PER_SET}</h4>${one('opp')}`;
 }
 // 체력 막대 (절반 아래는 노랑, 30% 아래는 빨강)
 function staminaBar(p) {
@@ -135,14 +153,16 @@ function renderSquad() {
     ${newsLines ? `<ul class="sq-news">${newsLines}</ul>` : ''}
     ${libBox}
     ${!can && !match.over ? '<p class="note">교체·작전타임은 공이 죽어 있을 때(우리 서브 전, 랠리 결과 화면)만 할 수 있어요.</p>' : ''}
-    <p class="note">선수 이름을 누르면 모든 능력치를 볼 수 있어요.</p>
+    <div class="rec-pick sq-view">${[['ability', '📊 능력치 표'], ['change', '🔁 교체 · 체력']].map(([id, n]) =>
+      `<button class="small ${squadView === id ? 'on' : ''}" data-sqview="${id}">${n}</button>`).join('')}</div>
+    ${squadView === 'ability' ? abilityTables() : `<p class="note">선수 이름을 누르면 모든 능력치를 볼 수 있어요.</p>
     <table class="sq-table"><tr><th>자리</th><th>경기장</th><th>체력</th><th></th></tr>${rows}</table>
     <h4>벤치</h4>
-    <table class="sq-table">${bench}</table>
+    <table class="sq-table">${bench}</table>`}
     <div class="sq-opts">
       <label><input type="checkbox" data-opt="autoLibero" ${game.squadOpt.autoLibero ? 'checked' : ''}> 리베로 자동 교대 (뒷줄 미들과)</label>
       <label><input type="checkbox" data-opt="autoAll" ${game.squadOpt.autoAll ? 'checked' : ''}> 우리 팀 교체·작전타임도 자동 (상대 팀과 같은 규칙)</label>
     </div>
-    <h4>🔴 ${escapeHtml(TEAM_NAME.opp)} · 교체 ${match.subs.opp.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.opp}/${SQUAD_RULES.TIMEOUTS_PER_SET}</h4>
-    <div class="sq-opps">${oppRows}</div>${oppWho}`;
+    ${squadView === 'ability' ? '' : `<h4>🔴 ${escapeHtml(TEAM_NAME.opp)} · 교체 ${match.subs.opp.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.opp}/${SQUAD_RULES.TIMEOUTS_PER_SET}</h4>
+    <div class="sq-opps">${oppRows}</div>${oppWho}`}`;
 }
