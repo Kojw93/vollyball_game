@@ -322,15 +322,16 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     teams[team].players.forEach((r, i) => run(team, i, t, teams[team].def[i], RULES.moveSpeed(r)));
   }
 
-  // 공을 받은 팀의 공격수들이 각자 기본 공격 자리의 도움닫기 자리로 감 (js/core/attacks.js PLAY_RULES.homePlay)
-  //  앞줄 아웃사이드 → 레프트 오픈, 앞줄 아포짓 → 라이트 오픈, 앞줄 미들 → 속공, 뒷줄 아웃사이드 → 파이프, 뒷줄 아포짓 → 백어택
+  // 공을 받은 팀의 공격수들이 각자 기본 공격 자리의 도움닫기 자리로 감 (js/core/attacks.js PLAY_RULES.homePlays)
+  //  앞줄 아웃사이드 → 레프트 오픈, 앞줄 아포짓 → 라이트 오픈, 앞줄 미들 → 속공, 뒷줄 아웃사이드 → 파이프, 뒷줄 아포짓(미들 자리에 들어간 아포짓도) → 백어택
   //  토스하는 선수·공격하는 선수·리베로는 빼요. 역할을 모르면(경기장에 세터가 없음) 아무도 안 움직여요.
   function toApproach(team, t, skip) {
     const { players, roles, front } = teams[team];
     if (!roles) return;
+    const homes = PLAY_RULES.homePlays(players, roles, front);
     players.forEach((r, i) => {
       if (skip.includes(i) || isLibero(r)) return;
-      const id = PLAY_RULES.homePlay(roles[i], front.includes(i));
+      const id = homes[i];
       if (id) run(team, i, t, flip(team, PLAYS[id].approach), PLAY_RULES.APPROACH_SPEED);
     });
   }
