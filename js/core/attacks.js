@@ -29,11 +29,12 @@ const ATTACK_RULES = {
   HIT_H: 3.2,          // 공을 때리는 높이(m)
   RUN_SPEED: 5,        // 공격수가 토스된 공 쪽으로 달려가는 속도(m/초)
   REACH: 2.5,          // 토스된 공이 공격수 자리에서 이만큼(m)보다 멀면 공격 못 함 (넘기기만)
-  BASE: 0.55,          // 기본 성공 확률
+  BASE: 0.7,          // 기본 성공 확률
   STAT_PER_PT: 0.05,   // 공격 능력(1~10) 5에서 1 오를 때마다 성공 확률 +5%
   TOSS_PER_M: 0.15,    // 토스 오차 1m마다 성공 확률 -15%
   RADIUS_PER_PT: 0.06, // 공격 능력 1마다 목표 원이 6%씩 작아짐 (5가 기준)
   MIN: 0.1, MAX: 0.95,
+  MISS_WIDE: 1.3,      // 실패하면 목표 원보다 이만큼(m) 더 넓은 원 안 아무 곳 (코트 밖이면 아웃)
   // 공이 네트에 걸릴 확률 (실제로도 아주 드물어요). 토스가 네트에 바짝 붙거나 많이 벗어나면 조금 올라가요
   NET_BASE: 0.01,      // 기본 1%
   NET_TIP: 0.5,        // 팁은 살짝 넘기는 공이라 절반
@@ -115,7 +116,7 @@ const ATTACK_RULES = {
       out.land = randomInCircle(out.target, out.radius, rand);
     } else {
       // 실패: 훨씬 넓은 원 안 아무 곳 (서브의 타이밍 실패와 같은 방식)
-      out.land = randomInCircle(out.target, Math.min(out.radius + 1.8, 3.5), rand);
+      out.land = randomInCircle(out.target, Math.min(out.radius + this.MISS_WIDE, 3.5), rand);
     }
     // 네트를 넘어가야 해요: 우리 코트 쪽으로만
     out.land.y = Math.max(RULES.NET_Y + 0.3, out.land.y);
@@ -151,12 +152,12 @@ RULES.isInOurs = function (p) {
 const PLAYS = {
   openL: { name: '레프트 오픈', type: 'open',  role: 'OH',  row: 'front', spot: { x: 8.2, y: 8.0 }, approach: { x: 8.7, y: 5.6 }, flight: 1.3,  tossPen: 0,  diff: 0,    weight: 30 },
   openR: { name: '라이트 오픈', type: 'open',  role: 'OPP', row: 'front', spot: { x: 0.8, y: 8.0 }, approach: { x: 0.3, y: 5.6 }, flight: 1.3,  tossPen: 0,  diff: 0,    weight: 15 },
-  qopen: { name: '퀵오픈',     type: 'qopen', role: 'OH',  row: 'front', spot: { x: 8.0, y: 8.3 }, approach: { x: 8.6, y: 6.0 }, flight: 0.8,  tossPen: 6,  diff: 0.04, weight: 12 },
-  quick: { name: '속공',       type: 'quick', role: 'MB',  row: 'front', spot: { x: 4.0, y: 8.4 }, approach: { x: 4.4, y: 6.6 }, flight: 0.45, tossPen: 10, diff: 0.06, weight: 18 },
-  slide: { name: '이동 공격',   type: 'move',  role: 'MB',  row: 'front', spot: { x: 1.4, y: 8.4 }, approach: { x: 3.8, y: 6.8 }, flight: 0.75, tossPen: 10, diff: 0.06, weight: 6 },
+  qopen: { name: '퀵오픈',     type: 'qopen', role: 'OH',  row: 'front', spot: { x: 8.0, y: 8.3 }, approach: { x: 8.6, y: 6.0 }, flight: 0.8,  tossPen: 6,  diff: 0, weight: 12 },
+  quick: { name: '속공',       type: 'quick', role: 'MB',  row: 'front', spot: { x: 4.0, y: 8.4 }, approach: { x: 4.4, y: 6.6 }, flight: 0.45, tossPen: 10, diff: 0, weight: 18 },
+  slide: { name: '이동 공격',   type: 'move',  role: 'MB',  row: 'front', spot: { x: 1.4, y: 8.4 }, approach: { x: 3.8, y: 6.8 }, flight: 0.75, tossPen: 10, diff: 0, weight: 6 },
   time:  { name: '시간차',     type: 'time',  role: 'MB',  row: 'front', spot: { x: 4.4, y: 8.3 }, approach: { x: 4.6, y: 6.5 }, flight: 0.65, tossPen: 8,  diff: 0.05, weight: 7, fake: true },
-  pipe:  { name: '파이프',     type: 'back',  role: 'OH',  row: 'back',  spot: { x: 4.5, y: 6.3 }, approach: { x: 4.5, y: 3.4 }, flight: 0.95, tossPen: 6,  diff: 0.06, weight: 7 },
-  backR: { name: '백어택',     type: 'back',  role: 'OPP', row: 'back',  spot: { x: 1.6, y: 6.3 }, approach: { x: 1.4, y: 3.4 }, flight: 1.1,  tossPen: 4,  diff: 0.06, weight: 5 },
+  pipe:  { name: '파이프',     type: 'back',  role: 'OH',  row: 'back',  spot: { x: 4.5, y: 6.3 }, approach: { x: 4.5, y: 3.4 }, flight: 0.95, tossPen: 6,  diff: 0.02, weight: 7 },
+  backR: { name: '백어택',     type: 'back',  role: 'OPP', row: 'back',  spot: { x: 1.6, y: 6.3 }, approach: { x: 1.4, y: 3.4 }, flight: 1.1,  tossPen: 4,  diff: 0.02, weight: 5 },
 };
 // 넘어온 공을 바로 때리기 / 네트를 살짝 넘어간 토스를 밀어 넣기 (js/core/rally.js). 세터나 감독이 고르는 게 아니라 PLAY_ORDER 에는 없어요
 //  only = 때리는 방법을 하나로 정함. 기록에서는 오픈으로 세요 (KOVO 가 어떻게 세는지 확인하지 못해서 임시)

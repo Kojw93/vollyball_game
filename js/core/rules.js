@@ -410,19 +410,20 @@ const RULES = {
   },
 
   // 땅에 떨어지는 공: 몸쪽 / 리시브 범위 / 다이빙 범위 / 팬케이크 중 어디인지. speed = 공 속도(m/초)
-  groundZone(m, landing, speed) {
+  //  cut = 스파이크처럼 강한 공이라 다이빙으로 닿는 거리가 줄어드는 만큼(m) (js/core/rally.js SPIKE_DIG)
+  groundZone(m, landing, speed, cut = 0) {
     const d = dist(m.end, landing);
     if (d <= m.ranges.body) return 'body';
     if (d <= m.ranges.recv) return 'recv';
     const dive = m.ranges.dive + this.slideReach(m, landing);
-    if (d <= dive) return 'dive';
+    if (d <= dive - cut) return 'dive';
     return d <= dive + this.PANCAKE.REACH && this.pancakeChance(m.r, speed) > 0 ? 'pancake' : null;
   },
 
   // 머리 위로 지나가는 공: 키+윙스팬 높이 안이면 오버핸드, 점프해야 닿으면 점프 한 손 오버핸드
   //  ballAt(p) = 비행 진행도 p일 때 공의 바닥 위치 {x, y}
   //  공 높이 = 낙하 지점까지 남은 거리 × descent(떨어지는 기울기). 예: 0.55면 2m 앞에서 1.1m 높이
-  overZone(m, ballAt, T, landing, descent) {
+  overZone(m, ballAt, T, landing, descent, canJump = true) {
     if (!ballAt) return null;
     const reach = this.overReach(m.r);
     let jumpHit = null;
@@ -433,15 +434,15 @@ const RULES = {
       const pos = m.track[Math.min(m.track.length - 1, Math.round((p * T) / m.dt))];
       if (Math.hypot(b.x - pos.x, b.y - pos.y) > m.ranges.recv) continue; // 몸 옆 리시브 범위 안으로 지나가야 함
       if (b.h <= reach.stand) return { zone: 'over', p, point: b, pos };
-      if (b.h <= reach.jump && !jumpHit) jumpHit = { zone: 'overJump', p, point: b, pos };
+      if (canJump && b.h <= reach.jump && !jumpHit) jumpHit = { zone: 'overJump', p, point: b, pos };
     }
     return jumpHit;
   },
 
   // 한 선수가 받을 수 있는 가장 좋은 방법 { zone, contact(오버핸드면 공을 맞힌 곳) }
-  bestZone(m, landing, ballAt, T, descent = 0.55, speed) {
-    const g = this.groundZone(m, landing, speed);
-    const o = this.overZone(m, ballAt, T, landing, descent);
+  bestZone(m, landing, ballAt, T, descent = 0.55, speed, cut = 0) {
+    const g = this.groundZone(m, landing, speed, cut);
+    const o = this.overZone(m, ballAt, T, landing, descent, !cut);
     const pen = (z) => (z ? this.ZONE[z].penalty : 999);
     if (o && pen(o.zone) < pen(g)) return { zone: o.zone, contact: o };
     return { zone: g, contact: null };
@@ -499,7 +500,7 @@ const RULES = {
       return plan;
     }
 
-    let best = this.bestZone(main, landing, opts.ballAt, T, opts.descent, opts.ballSpeed);
+    let best = this.bestZone(main, landing, opts.ballAt, T, opts.descent, opts.ballSpeed, opts.reachCut);
 
     // 미스커뮤니케이션: 공이 두 선수의 수비 인지 범위가 겹친 곳 가운데 띠에 떨어졌을 때 (위 MISCOMM)
     //  같이 받으려는 선수끼리만 생겨요. 블록에 뜬 선수(delay > 0)는 이미 블록을 했으니 서로 미룰 일이 없어서 빼요
@@ -528,7 +529,7 @@ const RULES = {
           // 서로 미루다 수비 스텝이 좋은 선수가 늦게 간신히 받음 → 한 단계 나쁜 방법으로 처리
           const taker = movers.filter((m) => talkers.includes(m.i) && !(m.wf && m.wf.fell)).sort((a, b) => b.r.step - a.r.step)[0];
           if (taker && taker !== main) setMain(taker);
-          best = this.bestZone(main, landing, opts.ballAt, T, opts.descent, opts.ballSpeed);
+          best = this.bestZone(main, landing, opts.ballAt, T, opts.descent, opts.ballSpeed, opts.reachCut);
           if (best.zone) {
             const k = this.ZONE_ORDER.indexOf(best.zone);
             if (k >= 0) best.zone = this.ZONE_ORDER[Math.min(2, k + 1)];
@@ -595,6 +596,7 @@ const RULES = {
     if (q >= 50) grade = '#';
     else if (q >= 36) grade = '+';
     else if (q >= 22) grade = '!';
+    else if (q < (o.failAt ?? -3)) grade = '='; // 강한 스파이크는 이만큼도 못 받으면 튕겨 나가요 (js/core/rally.js SPIKE_DIG)
     else if (q >= 6) grade = '-';
     else if (q >= -3) grade = '/';
     else grade = '=';
