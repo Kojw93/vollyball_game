@@ -51,17 +51,17 @@ const RALLY_RULES = {
   //  공격 유형까지 맞으면 상대 세터가 토스하기 전부터 움직이고, 틀리면 토스를 보고도 늦게 움직여요 (블로커와 뒤 수비 자리 모두)
   GUESS: {
     LEAD: 0.3, LATE: 0.3,    // 맞으면 이만큼(초) 먼저, 틀리면 이만큼 늦게 출발
-    HIT: 0.12, MISS: 0.12,   // 블록에 맞을 확률: 맞으면 +12%, 틀리면 -12%
+    HIT: 0.2, MISS: 0.15,    // 블록에 맞을 확률: 맞으면 +20%, 틀리면 -15%
     //  위 숫자는 가장 빠른 공격(속공)일 때예요. 높고 느린 공은 보고 따라갈 시간이 있어서 차이가 작아요 (12/27 사용자 결정)
     FAST: 0.45, SLOW: 1.3,   // 토스가 나는 시간(초): 속공 0.45 → 효과 전부, 오픈 1.3 이상 → SLOW_K 만큼만, 그 사이는 고르게
-    SLOW_K: 0.15,
+    SLOW_K: 0.35,
     weight(flight) { return Math.max(this.SLOW_K, Math.min(1, 1 - (1 - this.SLOW_K) * (flight - this.FAST) / (this.SLOW - this.FAST))); },
     //  방향은 같은데 타이밍이 다를 때 (12/27 사용자 결정: 같은 방향이어도 블록을 잘못 뛰면 공격을 내줘요)
     //   예측보다 빠른 공이 오면: 자리는 맞으니 틀렸을 때의 SAME_SIDE 배만 늦어요
     //   예측보다 느린 공이 오면: 블로커가 먼저 떠 버릴 수 있어요. 한 명마다 확률 EARLY, 시간 차이가 EARLY_NEAR(초)보다 크면 줄어서
     //   EARLY_FAR(초)부터는 내려왔다가 다시 뜰 수 있어서 0
     SAME_SIDE: 0.5,
-    EARLY: 0.6, EARLY_NEAR: 0.2, EARLY_FAR: 0.9,
+    EARLY: 0.75, EARLY_NEAR: 0.2, EARLY_FAR: 0.9,
     // called = 예측한 유형, id = 실제 유형, zone = 공이 온 쪽, flight = 실제 토스 시간
     //  돌려주는 값: k 양수 맞음 / 음수 늦음 (크기 0~1), early 블로커가 먼저 뜰 확률, jump 먼저 뜬다면 토스 뒤 몇 초에 뜨는지
     read(called, id, zone, flight) {
