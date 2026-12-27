@@ -48,7 +48,7 @@ const RALLY_RULES = {
   BLOCK_DELAY: 0.5,          // 블록 뛴 선수가 내려와서 수비하러 움직이기까지 추가로 걸리는 시간(초)
 
   // ---------- 상대 공격 예측 (감독 지시, js/core/lineup.js setGuess) ----------
-  //  맞으면 상대 세터가 토스하기 전부터 움직이고, 틀리면 토스를 보고도 늦게 움직여요 (블로커와 뒤 수비 자리 모두)
+  //  공격 유형까지 맞으면 상대 세터가 토스하기 전부터 움직이고, 틀리면 토스를 보고도 늦게 움직여요 (블로커와 뒤 수비 자리 모두)
   GUESS: {
     LEAD: 0.3, LATE: 0.3,    // 맞으면 이만큼(초) 먼저, 틀리면 이만큼 늦게 출발
     HIT: 0.12, MISS: 0.12,   // 블록에 맞을 확률: 맞으면 +12%, 틀리면 -12%
@@ -56,6 +56,23 @@ const RALLY_RULES = {
     FAST: 0.45, SLOW: 1.3,   // 토스가 나는 시간(초): 속공 0.45 → 효과 전부, 오픈 1.3 이상 → SLOW_K 만큼만, 그 사이는 고르게
     SLOW_K: 0.15,
     weight(flight) { return Math.max(this.SLOW_K, Math.min(1, 1 - (1 - this.SLOW_K) * (flight - this.FAST) / (this.SLOW - this.FAST))); },
+    //  방향은 같은데 타이밍이 다를 때 (12/27 사용자 결정: 같은 방향이어도 블록을 잘못 뛰면 공격을 내줘요)
+    //   예측보다 빠른 공이 오면: 자리는 맞으니 틀렸을 때의 SAME_SIDE 배만 늦어요
+    //   예측보다 느린 공이 오면: 블로커가 먼저 떠 버릴 수 있어요. 한 명마다 확률 EARLY, 시간 차이가 EARLY_NEAR(초)보다 크면 줄어서
+    //   EARLY_FAR(초)부터는 내려왔다가 다시 뜰 수 있어서 0
+    SAME_SIDE: 0.5,
+    EARLY: 0.6, EARLY_NEAR: 0.2, EARLY_FAR: 0.9,
+    // called = 예측한 유형, id = 실제 유형, zone = 공이 온 쪽, flight = 실제 토스 시간
+    //  돌려주는 값: k 양수 맞음 / 음수 늦음 (크기 0~1), early 블로커가 먼저 뜰 확률, jump 먼저 뜬다면 토스 뒤 몇 초에 뜨는지
+    read(called, id, zone, flight) {
+      if (!called) return { k: 0, early: 0 };
+      const w = this.weight(flight), c = PLAYS[called];
+      if (called === id) return { k: w, early: 0 };
+      if (attackZone(c.spot.x) !== zone) return { k: -w, early: 0 };
+      const gap = flight - c.flight;
+      if (gap <= 0) return { k: -w * this.SAME_SIDE, early: 0 };
+      return { k: 0, early: this.EARLY * Math.max(0, Math.min(1, (this.EARLY_FAR - gap) / (this.EARLY_FAR - this.EARLY_NEAR))), jump: c.flight };
+    },
   },
 
   // ---------- 다이렉트 킬: 네트를 넘어온 공을 앞줄 선수가 바로 때리기 ----------
@@ -272,7 +289,7 @@ function settleMoves(tl) {
 
 // ---------- 랠리 계산 ----------
 //  teams = { our: { players, front: [앞줄 번호 3개], def: [수비 자리(화면 좌표)] }, opp: {...} }
-//    guess = 이 팀이 예측한 상대 공격 쪽 (js/core/attacks.js ZONES, 없으면 예측 안 함)
+//    guess = 이 팀이 예측한 상대 공격 유형 (js/core/attacks.js PLAYS 의 id, 없으면 예측 안 함)
 //  tl 에는 시작 위치(tracks)가 이미 들어 있어야 해요.
 function rallyBuilder(teams, tl, rand = Math.random) {
   const R = RALLY_RULES;
@@ -745,12 +762,11 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     tlLerp(tl, ak, Math.min(tSet + lateBy(A, ai, tSet), tHit), tHit, hitR);
 
     // 블록: 앞줄 3명 중 토스 쪽 선수 + 가운데 선수가 공격수 앞으로 (반대쪽 선수는 그대로)
-    //  예측(guess): 양수 맞음 / 음수 틀림 / 0 예측 안 함. 크기(0~1)는 토스가 빠를수록 커요. tGo = 수비하는 팀이 움직이기 시작하는 때
-    const zone = attackZone(st.target.x), called = teams[D].guess;
-    const guess = !called ? 0 : R.GUESS.weight(st.flight) * (called === zone ? 1 : -1);
-    const tGo = tSet - guess * (guess > 0 ? R.GUESS.LEAD : R.GUESS.LATE);
-    if (guess) log(D, `상대 공격 예측: ${ZONES[called]} → ${guess > 0 ? '맞음! 먼저 움직임' : `틀림 (${ZONES[zone]}로 옴), 늦게 움직임`}${st.flight >= R.GUESS.SLOW ? ' · 높은 공이라 차이는 작음' : ''}`);
-    const blk = moveBlockers(D, hitR, tSet, tHit, play && play.fake, high && rand() < R.HIGH_THIRD, a.none ? null : netCross(hitR, flip(A, a.land)), guess, tGo);
+    //  예측(read): js/core/rally.js GUESS.read. tGo = 수비하는 팀이 움직이기 시작하는 때
+    const called = teams[D].guess, read = R.GUESS.read(called, choice && choice.id, attackZone(st.target.x), st.flight);
+    const tGo = tSet - read.k * (read.k > 0 ? R.GUESS.LEAD : R.GUESS.LATE);
+    if (called) log(D, `상대 공격 예측: ${PLAYS[called].name} → ${read.k > 0 ? '맞음! 먼저 움직임' : `틀림 (${st.label}), ${read.k < 0 ? '늦게 움직임' : '방향은 맞지만 예측보다 느린 공'}`}${read.k && st.flight >= R.GUESS.SLOW ? ' · 높은 공이라 차이는 작음' : ''}`);
+    const blk = moveBlockers(D, hitR, tSet, tHit, play && play.fake, high && rand() < R.HIGH_THIRD, a.none ? null : netCross(hitR, flip(A, a.land)), read, tGo);
     // 수비 대형: 블록에 안 뜨는 선수들이 공격이 오는 쪽을 보고 수비 자리로 (js/core/formation.js DEF_TABLE)
     if (blk.useTable) {
       const hx = flip(D, hitR).x;
@@ -968,8 +984,9 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   //  fake = 시간차: 가운데 블로커가 속공인 줄 알고 먼저 떠서 블록에 못 들어가요
   //  third = 높은 공이라 반대쪽 블로커도 따라옴 (3인 블록)
   //  crossX = 때린 공이 네트를 넘는 가로 위치 (안 때리면 null)
-  //  guess = 상대 공격 예측이 맞았는지(양수) 틀렸는지(음수), tGo = 블로커가 움직이기 시작하는 때. 가운데 공격을 맞히면 시간차에도 안 속아요
-  function moveBlockers(D, hitR, tSet, tHit, fake, third = false, crossX = null, guess = 0, tGo = tSet) {
+  //  read = 상대 공격 예측 결과 (GUESS.read), tGo = 블로커가 움직이기 시작하는 때. 시간차를 맞히면 안 속아요
+  function moveBlockers(D, hitR, tSet, tHit, fake, third = false, crossX = null, read = { k: 0, early: 0 }, tGo = tSet) {
+    const guess = read.k;
     if (guess > 0) fake = false;
     const front = teams[D].front.slice().sort((i, j) => pos(D, i, tSet).x - pos(D, j, tSet).x);
     const netY = D === 'opp' ? RULES.NET_Y - R.NET_GAP : RULES.NET_Y + R.NET_GAP;
@@ -992,13 +1009,17 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     if (fake) pose(D, midI, 'block', tSet + 0.3); // 속공인 줄 알고 먼저 뜀
     // 사이드라인 밖에서 때리면 블로커는 코트 안쪽까지만 갈 수 있으니, 공이 네트를 넘는 자리 앞에 와 있어도 떠요
     const spots = crossX != null && (hitR.x < 0 || hitR.x > RULES.COURT_W) ? [hitR.x, crossX] : [hitR.x];
+    // 예측한 타이밍에 먼저 떠 버린 블로커들 (공이 예측보다 늦게 와서 블록에 못 들어가요). 가운데 공격이면 가운데 블로커만
+    const early = read.early ? (attackZone(flip(otherTeam(D), hitR).x) === 'M' ? [midI] : [sideI, midI]).filter((i) => !(fake && i === midI) && rand() < read.early) : [];
+    early.forEach((i) => { pose(D, i, 'block', tSet + read.jump); mark({ type: 'tag', key: key(D, i), t0: tSet + read.jump - 0.15, t1: tHit + 0.4, text: '😵 먼저 뜀' }); });
+    if (early.length) log(D, `블로커가 예측한 타이밍에 먼저 뜸: ${early.map((i) => who(D, i)).join(', ')}`);
     const inBlock = [sideI, midI, farI].filter((i) => {
-      if (fake && i === midI) return false;
+      if ((fake && i === midI) || early.includes(i)) return false;
       const p = pos(D, i, tHit);
       return spots.some((x) => Math.abs(p.x - x) <= R.BLOCK_REACH + 0.05) && Math.abs(p.y - RULES.NET_Y) <= 1.2;
     });
     const midIn = inBlock.includes(midI);
-    const support = fake ? ` (가운데 ${who(D, midI)} 시간차에 속아서 먼저 뜀)` : ` (가운데 ${who(D, midI)} ${midIn ? '지원 도착' : Math.abs(pos(D, midI, tHit).x - midX) < 0.05 ? '도착했지만 공이 너무 옆이라 못 뜸' : '지원 늦음'})`;
+    const support = fake ? ` (가운데 ${who(D, midI)} 시간차에 속아서 먼저 뜀)` : ` (가운데 ${who(D, midI)} ${midIn ? '지원 도착' : early.includes(midI) ? '먼저 떠서 블록 못 함' : Math.abs(pos(D, midI, tHit).x - midX) < 0.05 ? '도착했지만 공이 너무 옆이라 못 뜸' : '지원 늦음'})`;
     if (fake) mark({ type: 'tag', key: key(D, midI), t0: tSet + 0.1, t1: tHit + 0.5, text: '😵 속음' });
     if (guess) mark({ type: 'tag', key: key(D, fake ? sideI : midI), t0: tSet - 0.2, t1: tHit - 0.12, text: guess > 0 ? '⚡ 예측 적중' : '💦 예측 빗나감' });
     return { inBlock, support, useTable, guess, moved: third ? [sideI, midI, farI] : [sideI, midI] };

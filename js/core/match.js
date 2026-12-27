@@ -77,7 +77,7 @@ function newMatch(prev) {
     atkOrder: { our: cont && prev.atkOrder ? prev.atkOrder.our : null },
     // 수비 대형 (js/core/formation.js DEF_SYSTEMS). 상대는 퍼리미터
     defSys: { our: cont && prev.defSys ? prev.defSys.our : 'perimeter', opp: 'perimeter' },
-    // 이번 랠리에 상대 공격이 올 쪽 예측 (js/core/lineup.js setGuess). at = 고른 때까지 난 점수 수, 점수가 나면 저절로 풀려요
+    // 이번 랠리의 상대 공격 예측 { play 공격 유형, at } (js/core/lineup.js setGuess). at = 고른 때까지 난 점수 수, 점수가 나면 저절로 풀려요
     guess: null,
     sysWindow: -1,       // 작전타임·교체를 한 쉬는 시간(그때까지 난 점수 수)이면 시스템을 바꿀 수 있어요
     defWindow: -1,       // 작전타임(상대·테크니컬 포함)을 한 쉬는 시간이면 수비 대형을 바꿀 수 있어요

@@ -151,31 +151,15 @@ function setAtkOrder(id) {
   saveMatch();
   ui.coach();
 }
-// 상대 공격 예측 (12/27 사용자 요청): 서브 전에 레프트·가운데·라이트 중 하나를 골라 두면, 이번 랠리의 모든 상대 공격에 써요 (효과는 js/core/rally.js GUESS)
-//  zone = js/core/attacks.js ZONES 의 id, null = 예측 안 함. 랠리마다 새로 골라요
-const guessNow = () => (match.guess && match.guess.at === match.flow.length ? match.guess.zone : null);
+// 상대 공격 예측 (12/27 사용자 요청): 서브 전에 상대가 할 공격 유형 하나를 골라 두면, 이번 랠리의 모든 상대 공격에 써요 (효과는 js/core/rally.js GUESS)
+//  id = js/core/attacks.js PLAYS 의 id, null = 예측 안 함. 랠리마다 새로 골라요
+const guessNow = () => (match.guess && match.guess.at === match.flow.length ? match.guess.play : null);
 const guessOpen = () => !game.autoPlay && (game.phase === 'aim' || (game.phase === 'oppServe' && game.oppWait));
-function setGuess(zone) {
-  if (!guessOpen() || (zone && !ZONES[zone])) return;
-  match.guess = zone ? { zone, at: match.flow.length } : null;
+function setGuess(id) {
+  if (!guessOpen() || (id && !PLAYS[id])) return;
+  match.guess = id ? { play: id, at: match.flow.length } : null;
   saveMatch();
   ui.coach();
-}
-// 화면용: 쪽마다 지금 상대 로테이션에서 때릴 수 있는 선수와 공격 [{ id, name, hitters: [{ p, plays: [공격 이름] }] }]
-function guessChoices() {
-  const f = game.form && game.form.opp;
-  const ctx = { players: game.opp, roles: f ? f.roles : null, front: frontRow(match.rot.opp), tosser: f ? f.runner : null };
-  return ZONE_IDS.map((id) => {
-    const hitters = [];
-    for (const k of PLAY_ORDER.filter((q) => attackZone(PLAYS[q].spot.x) === id)) {
-      const i = PLAY_RULES.attacker(k, ctx);
-      if (i == null) continue;
-      let h = hitters.find((o) => o.p === game.opp[i]);
-      if (!h) hitters.push(h = { p: game.opp[i], plays: [] });
-      h.plays.push(PLAYS[k].name);
-    }
-    return { id, name: ZONES[id], hitters };
-  });
 }
 // 우리 수비 대형 (js/core/formation.js DEF_SYSTEMS). 12/27 사용자 결정: 세트 시작 전 선발 화면, 또는 작전타임을 한 그 쉬는 시간
 //  (우리·상대·테크니컬 모두, 다음 랠리가 시작되기 전)에만 바꿀 수 있어요. 선수 교체만으로는 안 돼요
@@ -190,12 +174,14 @@ function setDefSys(id) {
   ui.lineup();
   ui.squad();
 }
-// 화면용: 지금 로테이션에서 고를 수 있는 공격 유형 (why = 못 고르는 이유, i = 때리는 선수 slot 또는 null)
-function atkOrderChoices() {
-  const f = game.form && game.form.our;
-  const ctx = { players: game.our, roles: f ? f.roles : null, front: frontRow(match.rot.our), tosser: f ? f.runner : null };
+// 화면용: 지금 로테이션에서 그 팀이 할 수 있는 공격 유형 (why = 못 하는 이유, i = 때리는 선수 slot 또는 null)
+//  우리 팀은 공격 지시, 상대 팀은 공격 예측에 써요
+function playChoices(team) {
+  const f = game.form && game.form[team];
+  const ctx = { players: game[team], roles: f ? f.roles : null, front: frontRow(match.rot[team]), tosser: f ? f.runner : null };
   return PLAY_ORDER.map((id) => ({ id, name: PLAYS[id].name, i: PLAY_RULES.attacker(id, ctx), why: PLAY_RULES.rotationProblem(id, ctx) }));
 }
+const atkOrderChoices = () => playChoices('our');
 function setSquadOpt(k, on) {
   game.squadOpt[k] = on;
   save('vb_squadopt_v1', game.squadOpt);
