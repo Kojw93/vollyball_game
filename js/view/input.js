@@ -15,7 +15,7 @@ document.getElementById('tabs').addEventListener('click', (ev) => {
 // ---------- 코트 터치 / 큰 버튼 / 스페이스바 ----------
 canvas.addEventListener('pointerdown', (ev) => {
   const p = toCourt(ev.clientX, ev.clientY);
-  if (pressStart(ev, p)) return; // 폰에서 선수를 누르면: 꾹 누르기(능력 카드)인지 잠깐 봐요 (js/view/hover.js)
+  if (pressStart(ev, p)) return; // 선수를 누르면 능력치 창 (js/view/hover.js)
   tapCourt(p.x, p.y);
 });
 
@@ -200,7 +200,8 @@ document.getElementById('squadBox').addEventListener('change', (ev) => {
 document.getElementById('squadBox').addEventListener('click', (ev) => {
   const b = ev.target.closest('button');
   if (!b) return;
-  if (b.dataset.def) setDefSys(b.dataset.def);
+  if (b.dataset.who) toggleSquadWho(b.dataset.who);
+  else if (b.dataset.def) setDefSys(b.dataset.def);
   else if (b.dataset.libin != null) doLiberoIn(+b.dataset.libin);
   else if (b.dataset.libout) doLiberoOut();
   else if (b.dataset.to) doTimeout();

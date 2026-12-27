@@ -9,7 +9,8 @@ function loop() {
   if (game.autoPlay && game.autoPlay.fast) autoFastForward(30);
   update();
   draw();
-  updateHover(); // 선수 능력 카드 (js/view/hover.js)
+  updateHover(); // 마우스를 올린 선수의 작은 카드 (js/view/hover.js)
+  updateCard(); // 누른 선수의 능력치 창 (js/view/ability.js)
   updateReplay(); // 랠리 다시 보기 막대 (js/view/replay.js)
   requestAnimationFrame(loop);
 }
