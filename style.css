@@ -511,6 +511,11 @@ body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50
   background: rgba(10,18,32,0.97); border: 1px solid #9fb0c8; border-radius: 10px;
   padding: 7px 8px; box-shadow: 0 6px 18px rgba(0,0,0,0.5); text-align: left;
 }
+#atkPanel .pick small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atk-who { color: var(--accent); }
+.dp-atk { display: flex; gap: 10px; align-items: center; }
+.dp-atk svg { flex: none; }
+.dp-atk p { margin: 0 0 6px; font-size: 12px; line-height: 1.4; max-width: 165px; word-break: keep-all; }
 .dp-head { margin: 0 0 5px; font-size: 12px; }
 .dp-row { display: flex; gap: 6px; justify-content: center; }
 .dp-panel { margin: 0; text-align: center; }

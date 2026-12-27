@@ -453,11 +453,11 @@ function renderAtkOrder(show) {
   let html = `<div class="ov-row"><span class="ov-lab">🏐 리시브 후 공격</span>${b('auto', '선수 자율', !coachOn)}${b('coach', '감독 지시', coachOn)}</div>`;
   if (coachOn) {
     const list = atkOrderChoices();
-    html += `<div class="pick-grid four">${list.map((c) => b(c.id, c.why ? `${c.name} ✕` : c.name, cur === c.id, '', c.why)).join('')}</div>`;
+    html += `<div class="pick-grid four">${list.map((c) => b(c.id, c.why ? `${c.name} ✕` : c.name, cur === c.id, c.why ? '' : `${game.our[c.i].num} ${game.our[c.i].name}`, c.why)).join('')}</div>`;
     const sel = list.find((c) => c.id === cur);
     html += `<p class="note">${!cur ? '공격 유형을 골라 주세요. 바꿀 때까지 계속 써요.'
       : sel && sel.why ? `⚠ ${escapeHtml(sel.why)} → 이번엔 선수 자율로 해요`
-      : '리시브가 나쁘면 오픈으로 바꿔요 · 수비 후 반격은 선수 자율'}</p>`;
+      : `🏐 <b class="atk-who">${game.our[sel.i].num}번 ${escapeHtml(game.our[sel.i].name)}</b> 선수가 때려요. 리시브가 나쁘면 오픈으로 바꿔요 · 수비 후 반격은 선수 자율`}</p>`;
   }
   atkPanelEl.innerHTML = html + (defWindowOpen() ? defRow(true)
     : `<p class="note">🛡 수비 대형: ${DEF_SYSTEMS[match.defSys.our].label} (세트 전·작전타임에 바꿔요)</p>`);
