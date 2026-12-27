@@ -176,6 +176,8 @@ const PLAY_RULES = {
     '-': ['openL', 'openR'],
   },
   OPEN_ONLY: ['openL', 'openR'], // 세터가 아닌 선수가 토스할 때
+  // 리시브가 나쁜 상황인지: 빠른 공격을 못 하는 등급이거나 세터가 토스를 못 할 때 (감독의 "리시브 나쁠 때" 지시, js/core/lineup.js)
+  badPass: (grade, bySetter) => !bySetter || !['#', '+'].includes(grade),
   BACK_LINE: 6.0,                // 3m 라인 (팀 기준 y)
   APPROACH_SPEED: 5,             // 도움닫기 자리로 가는 속도(m/초)
 

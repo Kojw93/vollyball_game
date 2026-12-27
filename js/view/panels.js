@@ -398,6 +398,18 @@ const playGrid = (attr, list, cur, players) => `<div class="pick-grid four">${li
 // 상대 공격 예측: 랠리마다 새로 골라요 (js/core/lineup.js setGuess)
 //  "예측하기"를 누르면 공격 유형 버튼이 펼쳐지고, "안 함"을 누를 때까지 다음 랠리에도 펼쳐져 있어요
 let guessGridOpen = false;
+// 공 줄 선수 고르기 한 줄 (js/core/lineup.js setFeed): 선수 이름을 바로 눌러요
+const FEED_LABEL = { bad: '😰 리시브<br>나쁠 때', rally: '🔁 랠리<br>이어질 때' };
+const FEED_AT = { L: '레프트', M: '가운데', R: '라이트' };
+function feedRow(kind) {
+  const ri = match.feed[kind], cur = feedSlots()[kind], list = feedChoices(kind);
+  const b = (val, small, name, on, off) => `<button class="pick${on ? ' on' : ''}${off ? ' off' : ''}" data-feed="${kind}:${val}">${small ? `<small>${small}</small>` : ''}<span class="nm">${name}</span></button>`;
+  const btns = list.map((c) => b(c.i, PLAYS[c.play].row === 'back' ? '뒷줄' : FEED_AT[attackZone(PLAYS[c.play].spot.x)], escapeHtml(game.our[c.i].name), c.i === cur));
+  // 고른 선수가 지금은 때릴 수 없으면(뒷줄 미들, 교체로 나감) 흐리게 보여줘요. 그동안은 선수 자율
+  const p = ri == null ? null : game.roster.our[ri];
+  if (p && !list.some((c) => c.i === cur)) btns.push(b('keep', '✕ 불가', escapeHtml(p.name), true, true));
+  return `<div class="ov-row feed-row"><span class="ov-lab">${FEED_LABEL[kind]}</span>${b('auto', '', '자율', !p)}${btns.join('')}</div>`;
+}
 function guessRow() {
   const cur = guessNow();
   const b = (val, text, on) => `<button class="pick${on ? ' on' : ''}" data-guess="${val}">${text}</button>`;
@@ -405,6 +417,12 @@ function guessRow() {
     (guessGridOpen ? playGrid('guess', playChoices('opp'), cur, game.opp) + `<p class="note">${cur ? '맞으면 블록이 빨라지고, 틀리면 늦거나 먼저 떠요 (빠른 공격일수록 크게)' : '상대가 할 것 같은 공격을 고르세요. 이번 랠리에만 써요'}</p>` : '');
 }
 document.querySelectorAll('.court-ov').forEach((el) => el.addEventListener('click', (ev) => {
+  const f = ev.target.closest('[data-feed]');
+  if (f) {
+    const [kind, v] = f.dataset.feed.split(':');
+    if (v !== 'keep') setFeed(kind, v === 'auto' ? null : Number(v));
+    return;
+  }
   const g = ev.target.closest('[data-guess]');
   if (!g) return;
   const v = g.dataset.guess;
@@ -417,11 +435,12 @@ document.querySelectorAll('.court-ov').forEach((el) => el.addEventListener('clic
 let ordersFolded = load('vb_ovfold_v1', false);
 function renderFold() {
   const a = match.atkOrder.our, g = guessNow();
-  const sum = `🔮 예측: ${g ? PLAYS[g].name : '안 함'}`;
+  const to = (kind) => { const p = match.feed[kind] == null ? null : game.roster.our[match.feed[kind]]; return p ? p.name : '자율'; };
+  const sum = `🔁 ${to('rally')} · 🔮 ${g ? PLAYS[g].name : '예측 안 함'}`;
   for (const el of [serveOvEl, recvOvEl]) {
     el.classList.toggle('folded', ordersFolded);
     el.querySelector('.ov-fold').textContent = ordersFolded ? '펼치기 ▴' : '접기 ▾';
-    el.querySelector('.ov-sum').textContent = el === recvOvEl ? `🏐 ${a ? PLAYS[a].name : '선수 자율'} · ${sum}` : sum;
+    el.querySelector('.ov-sum').textContent = el === recvOvEl ? `🏐 ${a ? PLAYS[a].name : '자율'} · 😰 ${to('bad')} · ${sum}` : sum;
   }
 }
 document.querySelectorAll('.ov-fold').forEach((b) => b.addEventListener('click', () => {
@@ -461,7 +480,7 @@ function renderCoach() {
   // 상대 공격 예측은 서브할 때도 골라요 (서브 다음에 우리가 수비하니까). 작전타임 뒤에는 수비 대형도 바꿀 수 있어요
   const defEl = document.getElementById('serveDef');
   defEl.hidden = !(game.phase === 'aim' && !ap);
-  if (!defEl.hidden) defEl.innerHTML = guessRow() + (defWindowOpen() ? defRow(false) : '');
+  if (!defEl.hidden) defEl.innerHTML = feedRow('rally') + guessRow() + (defWindowOpen() ? defRow(false) : '');
   renderFold();
   // 상대 서브 전 창
   renderAtkOrder(waiting);
@@ -501,9 +520,10 @@ function renderAtkOrder(show) {
     const sel = list.find((c) => c.id === cur);
     html += `<p class="note">${!cur ? '공격 유형을 골라 주세요. 바꿀 때까지 계속 써요.'
       : sel && sel.why ? `⚠ ${escapeHtml(sel.why)} → 이번엔 선수 자율로 해요`
-      : `🏐 <b class="atk-who">${game.our[sel.i].num}번 ${escapeHtml(game.our[sel.i].name)}</b> 선수가 때려요. 리시브가 나쁘면 오픈으로 바꿔요 · 수비 후 반격은 선수 자율`}</p>`;
+      : `🏐 <b class="atk-who">${game.our[sel.i].num}번 ${escapeHtml(game.our[sel.i].name)}</b> 선수가 때려요. 리시브가 나쁘면 아래에서 고른 선수, 자율이면 오픈으로`}</p>`;
   }
-  atkPanelEl.innerHTML = html + guessRow() + (defWindowOpen() ? defRow(true)
+  atkPanelEl.innerHTML = html + feedRow('bad') + feedRow('rally') + guessRow() + (defWindowOpen() ? defRow(true)
+    : guessGridOpen || coachOn ? '' // 버튼이 펼쳐져 있으면 창이 길어서 이 줄은 빼요
     : `<p class="note">🛡 수비 대형: ${DEF_SYSTEMS[match.defSys.our].label} (세트 전·작전타임에 바꿔요)</p>`);
 }
 atkPanelEl.addEventListener('click', (ev) => {

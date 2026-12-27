@@ -161,6 +161,30 @@ function setGuess(id) {
   saveMatch();
   ui.coach();
 }
+// 공 줄 선수 지시 (12/27 사용자 요청): 공격 유형이 아니라 "누구에게" 줄지 골라요. 효과는 js/core/rally.js attackPhase
+//  bad = 서브 리시브가 나쁠 때 (PLAY_RULES.badPass), rally = 랠리가 이어져서 수비 다음에 하는 모든 공격
+//  랠리마다 서브 전에 바꿀 수 있고, 안 바꾸면 계속 써요. 자리(slot)가 아니라 선수를 기억해서 로테이션이 돌아도 그 선수예요
+const feedOpen = (kind) => guessOpen() && (kind === 'rally' || game.phase === 'oppServe');
+function setFeed(kind, slot) {
+  if (!(kind in match.feed) || !feedOpen(kind)) return;
+  match.feed[kind] = slot == null ? null : match.lineup.our[slot];
+  saveMatch();
+  ui.coach();
+}
+// 지시한 선수가 지금 코트 어느 slot 에 있는지 (없거나 교체돼서 나가 있으면 null)
+function feedSlots() {
+  const at = (ri) => { const i = ri == null ? -1 : match.lineup.our.indexOf(ri); return i < 0 ? null : i; };
+  return { bad: at(match.feed.bad), rally: at(match.feed.rally) };
+}
+// 화면용: 지금 로테이션에서 공을 줄 수 있는 선수들 [{ i slot, play 대표 공격 유형 }]. 리시브가 나쁠 때는 빠른 공격을 못 해서 미들은 빠져요
+function feedChoices(kind) {
+  const out = [];
+  for (const c of playChoices('our')) {
+    if (c.why || (kind === 'bad' && !PLAY_RULES.PASS_OK['!'].includes(c.id)) || out.some((o) => o.i === c.i)) continue;
+    out.push({ i: c.i, play: c.id });
+  }
+  return out;
+}
 // 우리 수비 대형 (js/core/formation.js DEF_SYSTEMS). 12/27 사용자 결정: 세트 시작 전 선발 화면, 또는 작전타임을 한 그 쉬는 시간
 //  (우리·상대·테크니컬 모두, 다음 랠리가 시작되기 전)에만 바꿀 수 있어요. 선수 교체만으로는 안 돼요
 const defWindowOpen = () => game.phase === 'lineup' ||
