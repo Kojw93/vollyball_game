@@ -95,7 +95,8 @@ function makeAwards(s, rand = Math.random) {
   const coaches = st.map((r) => {
     const pred = previewRank(s, r.id); // 예측이 없는 시즌이면 승점만 봐요
     const rise = pred ? pred - r.rank : 0;
-    return { who: { team: r.id, name: teamInfo(r.id).coach, rank: r.rank, pred }, score: r.pts * (r.id === champ ? R.COACH_CHAMP : 1) + rise * R.COACH_RISE };
+    const pts = r.pts * LEAGUE_RULES.ROUNDS / s.rounds; // 라운드가 적은 시즌은 승점도 적어서 6라운드만큼으로 늘려서 비교해요
+    return { who: { team: r.id, name: teamInfo(r.id).coach, rank: r.rank, pred }, score: pts * (r.id === champ ? R.COACH_CHAMP : 1) + rise * R.COACH_RISE };
   });
   return {
     reporters: R.REPORTERS,

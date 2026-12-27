@@ -179,12 +179,17 @@ function postBracket(S) {
   return `<div class="lg-post"><h3>🌸 봄배구 <small class="note">(정규리그 1위는 챔피언결정전 직행 · 3·4위가 승점 ${POST_RULES.SEMI_GAP}점 차 이내면 준플레이오프)</small></h3><ul>${rows}</ul></div>`;
 }
 
-// 새 시즌: 우리 팀 고르기 (없으면 CPU끼리)
+// 새 시즌: 리그 규칙(라운드 수)과 우리 팀 고르기 (없으면 CPU끼리)
 function newSeasonForm() {
   const last = leagueHistory.length ? leagueHistory[leagueHistory.length - 1].my : game.teams.our; // 지난 시즌에 고른 팀
-  return `<h3>${seasonName(nextSeasonYear())}</h3><p class="note">7개 팀이 6라운드 동안 서로 붙는 정규리그예요 (한 팀 36경기, 전체 126경기). 정규리그가 끝나면 상위 팀끼리 봄배구(포스트시즌)를 해요.
+  const lastRounds = leagueHistory.length ? leagueHistory[leagueHistory.length - 1].rounds : LEAGUE_RULES.ROUNDS; // 지난 시즌 라운드 수
+  const n = TEAM_DATA.length;
+  return `<h3>${seasonName(nextSeasonYear())}</h3><p class="note">7개 팀이 라운드마다 서로 한 번씩 붙는 정규리그예요. 정규리그가 끝나면 상위 팀끼리 봄배구(포스트시즌)를 해요.
     우리 팀을 고르면 우리 경기는 경기 메뉴에서 직접 하거나 자동 진행·결과만 보기로 하고, 다른 경기는 CPU가 계산해요.
     경기는 모두 경기 화면과 같은 랠리 시뮬레이션이에요.</p>
+    <p><label class="lg-pick">정규리그 <select id="lgRounds">
+      ${LEAGUE_RULES.ROUND_CHOICES.map((r) => `<option value="${r}" ${r === lastRounds ? 'selected' : ''}>${r}라운드 · 팀당 ${r * (n - 1)}경기${r === LEAGUE_RULES.ROUNDS ? ' (실제 V-리그)' : ''}</option>`).join('')}</select></label>
+      <span class="note">시즌을 시작하면 그 시즌 동안은 못 바꿔요.</span></p>
     <label class="lg-pick">우리 팀 <select id="lgMy">
       ${TEAM_DATA.map((t) => `<option value="${t.id}" ${t.id === last ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}
       <option value="" ${last ? '' : 'selected'}>없음 (CPU끼리 리그)</option></select></label>
@@ -240,7 +245,7 @@ document.getElementById('league').addEventListener('click', async (e) => {
     pickSeason(null); leagueTab = 'table'; awardShown = false; leagueRun.error = '';
     renderLeague();
   } else if (act === 'start') {
-    startSeason(document.getElementById('lgMy').value || null);
+    startSeason(document.getElementById('lgMy').value || null, +document.getElementById('lgRounds').value);
     pickSeason(null); awardShown = false; leagueRun.error = '';
     renderLeague();
   } else if (act === 'play') { if (startOurGame()) showTab('game'); }

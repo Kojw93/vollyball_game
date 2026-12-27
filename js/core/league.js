@@ -1,6 +1,7 @@
 // =====================================================================
 //  리그 파일 (정규리그: 일정 · 결과 · 순위, 계산만 해요. 화면은 js/view/league.js)
-//  - 7개 팀, 6라운드. 라운드마다 모든 팀이 서로 한 번씩 붙어요 (한 팀 36경기, 리그 전체 126경기).
+//  - 7개 팀. 라운드마다 모든 팀이 서로 한 번씩 붙어요. 시즌을 시작할 때 2·4·6라운드 중에 골라요
+//    (6라운드 = 실제 V-리그: 한 팀 36경기, 리그 전체 126경기).
 //  - 날짜 없이 "라운드 · 경기일"로만 세요. 경기일마다 3경기, 1팀은 쉬어요.
 //    (실제 V-리그 경기 순서가 아니라 자동으로 만든 일정이에요)
 //  - 홈·원정은 라운드마다 번갈아요 (1라운드 홈이면 2라운드는 원정).
@@ -17,7 +18,8 @@
 // =====================================================================
 
 const LEAGUE_RULES = {
-  ROUNDS: 6,
+  ROUNDS: 6,                 // 기본 라운드 수 (실제 V-리그)
+  ROUND_CHOICES: [2, 4, 6],  // 시즌 전에 고를 수 있는 라운드 수 (짝수라야 홈·원정이 똑같아요)
   POINTS: { '3:0': [3, 0], '3:1': [3, 0], '3:2': [2, 1], '2:0': [3, 0], '2:1': [2, 1] }, // 세트 점수 → [이긴 팀 승점, 진 팀 승점]
 };
 // 봄배구 (포스트시즌, 2026-27 V-리그 여자부 규칙)
@@ -76,18 +78,18 @@ function makeSchedule(teamIds, rounds = LEAGUE_RULES.ROUNDS, rand = Math.random)
 const FIRST_SEASON = 2026;
 const seasonYear = (s) => s.year || FIRST_SEASON;
 const seasonName = (year) => `${year}-${String((year + 1) % 100).padStart(2, '0')} 시즌`;
-// 새 시즌. my = 우리 팀 id (null 이면 CPU끼리)
-function newSeason(my = null, rand = Math.random, year = FIRST_SEASON) {
+// 새 시즌. my = 우리 팀 id (null 이면 CPU끼리), rounds = 정규리그 라운드 수
+function newSeason(my = null, rand = Math.random, year = FIRST_SEASON, rounds = LEAGUE_RULES.ROUNDS) {
   const teams = TEAM_DATA.map((t) => t.id);
-  const days = makeSchedule(teams, LEAGUE_RULES.ROUNDS, rand);
+  const days = makeSchedule(teams, rounds, rand);
   // 우리 경기는 그날 마지막에 (다른 경기를 먼저 계산하고 우리 차례에서 멈추게)
   if (my) for (const d of days) d.games.sort((a, b) => isMine(a, my) - isMine(b, my));
-  return { name: seasonName(year), year, teams, my, rounds: LEAGUE_RULES.ROUNDS, days, pending: null };
+  return { name: seasonName(year), year, teams, my, rounds, days, pending: null };
 }
 const isMine = (g, my) => (g.home === my || g.away === my ? 1 : 0);
 let season = null; // 지금 시즌. 게임을 열 때 js/core/history.js loadLeague 가 불러와요 (저장은 saveSeason)
-function startSeason(my = null) {
-  season = newSeason(my, Math.random, nextSeasonYear());
+function startSeason(my = null, rounds = LEAGUE_RULES.ROUNDS) {
+  season = newSeason(my, Math.random, nextSeasonYear(), rounds);
   season.preview = makePreview(season.teams); // 시즌 전 전력 예측 (js/core/preview.js)
   saveSeason();
   return season;
