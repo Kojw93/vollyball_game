@@ -524,8 +524,6 @@ body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50
 .ov-row .pick { min-width: 0; }
 .ov-row .pick.open { box-shadow: 0 0 0 2px var(--accent); }
 .pick[data-off] { opacity: 0.55; }
-.pick.on.who small { color: var(--accent); font-weight: 700; } /* 선수로 골랐을 때: 그 선수가 하는 공격 칸들 */
-.court-ov .pick { touch-action: manipulation; } /* 두 번 눌러도 화면이 확대되지 않게 */
 .court-ov .atk-how { display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; }
 .atk-how .link { flex: none; font-size: 11px; }
 .atk-how .link:disabled { visibility: hidden; }

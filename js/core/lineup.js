@@ -144,14 +144,14 @@ function changeSystem(sys) {
   news('our', `📋 공격 시스템을 ${sys}(으)로 바꿨어요`);
   return afterSquad('');
 }
-// 우리 공격 지시 (감독, 12/27 사용자 결정): 1순위·2순위를 공격 유형이나 선수로 골라요. 효과는 js/core/attacks.js PLAY_RULES.byPlan
-//  서브 전마다 바꿀 수 있고 안 바꾸면 계속 써요. 선수는 자리가 아니라 명단 번호로 기억해서 로테이션이 돌아도 그 선수예요
-//  rank = 'first' | 'second', sel = { play } 또는 { slot 코트 자리 } 또는 null(자율)
-function setAtkPick(rank, sel) {
+// 우리 공격 지시 (감독, 12/27 사용자 결정): 1순위·2순위 공격 유형. 효과는 js/core/attacks.js PLAY_RULES.byPlan
+//  서브 전마다 바꿀 수 있고 안 바꾸면 계속 써요. rank = 'first' | 'second', id = PLAYS 의 id 또는 null(자율)
+function setAtkPick(rank, id) {
   const o = match.atkPlan;
-  if (!guessOpen() || !['first', 'second'].includes(rank) || (sel && sel.play && !PLAYS[sel.play])) return;
-  o[rank] = !sel ? null : sel.play ? { play: sel.play } : { ri: match.lineup.our[sel.slot] };
+  if (!guessOpen() || !['first', 'second'].includes(rank) || (id && !PLAYS[id])) return;
+  o[rank] = id;
   if (!o.first) { o.first = o.second; o.second = null; } // 1순위가 비면 2순위가 올라와요
+  if (o.second === o.first) o.second = null; // 같은 공격을 두 번 고르면 1순위만
   saveMatch();
   ui.coach();
 }
@@ -161,13 +161,6 @@ function setAtkOnFail(v) {
   match.atkPlan.onFail = v;
   saveMatch();
   ui.coach();
-}
-// 랠리 계산에 넘기는 모양: 선수를 지금 코트 slot 으로 (교체로 나가 있으면 -1 = 못 함). 지시가 없으면 null
-function atkPlanNow() {
-  const o = match.atkPlan;
-  if (!o || !o.first) return null;
-  const at = (s) => (s && s.ri != null ? { i: match.lineup.our.indexOf(s.ri) } : s);
-  return { first: at(o.first), second: at(o.second), onFail: o.onFail };
 }
 // 상대 공격 예측 (12/27 사용자 요청): 서브 전에 상대가 할 공격 유형 하나를 골라 두면, 이번 랠리의 모든 상대 공격에 써요 (효과는 js/core/rally.js GUESS)
 //  id = js/core/attacks.js PLAYS 의 id, null = 예측 안 함. 랠리마다 새로 골라요

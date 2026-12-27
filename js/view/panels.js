@@ -391,35 +391,31 @@ function defRow(full) {
 }
 
 // 공격 유형 버튼 8개 (공격 지시와 공격 예측이 같이 써요). attr = 버튼에 붙일 data 이름, players = 때리는 팀 선수들
-//  any = 이번 로테이션에서 못 하는 것도 고를 수 있게 (공격 지시는 다음 랠리에도 계속 쓰니까), who = 선수로 골랐으면 그 선수 slot (이름을 밝게)
-const playGrid = (attr, list, cur, players, any, who) => `<div class="pick-grid four">${list.map((c) =>
-  `<button class="pick${cur === c.id ? ' on' : who != null && c.i === who ? ' on who' : ''}" data-${attr}="${c.id}" ${c.why ? `${any ? 'data-off' : 'disabled'} title="${escapeHtml(c.why)}"` : ''}>${
+//  any = 이번 로테이션에서 못 하는 것도 고를 수 있게 (공격 지시는 다음 랠리에도 계속 쓰니까)
+const playGrid = (attr, list, cur, players, any) => `<div class="pick-grid four">${list.map((c) =>
+  `<button class="pick${cur === c.id ? ' on' : ''}" data-${attr}="${c.id}" ${c.why ? `${any ? 'data-off' : 'disabled'} title="${escapeHtml(c.why)}"` : ''}>${
     c.why ? `${c.name} ✕` : `<small>${players[c.i].num} ${escapeHtml(players[c.i].name)}</small>${c.name}`}</button>`).join('')}</div>`;
 
 // 상대 공격 예측: 랠리마다 새로 골라요 (js/core/lineup.js setGuess)
 //  "예측하기"를 누르면 공격 유형 버튼이 펼쳐지고, "안 함"을 누를 때까지 다음 랠리에도 펼쳐져 있어요
 let guessGridOpen = false;
 // 우리 공격 지시 (js/core/lineup.js setAtkPick): 1순위·2순위 버튼을 누르면 공격 유형 버튼 8개가 펼쳐져요. 우리 서브·상대 서브 창에 똑같이 나와요
-//  한 번 누르면 그 공격, 두 번 연달아 누르면 그 칸의 선수 (12/27 사용자 결정)
 let atkPickOpen = null; // 지금 고르는 순위 'first' | 'second' | null
 const ATK_RANKS = [['first', '1순위'], ['second', '2순위']];
-const ATK_DOUBLE = 450; // 이 시간(밀리초) 안에 같은 칸을 또 누르면 두 번 누른 것
-let atkTap = { id: null, t: 0 };
-const atkPickName = (sel) => (!sel ? '선수 자율' : sel.play ? PLAYS[sel.play].name : '👤 ' + (game.roster.our[sel.ri] || { name: '?' }).name);
+const atkPickName = (sel) => (sel ? PLAYS[sel].name : '선수 자율');
 function atkRows() {
   const o = match.atkPlan, plays = atkOrderChoices();
   // 고른 것이 이번 로테이션에서 안 되면 ✕ (그동안은 다음 순위로)
-  const off = (sel) => !!sel && (sel.play ? !!plays.find((c) => c.id === sel.play).why : !plays.some((c) => !c.why && match.lineup.our[c.i] === sel.ri));
+  const off = (sel) => !!sel && !!plays.find((c) => c.id === sel).why;
   const top = ATK_RANKS.map(([k, label]) => `<button class="pick${o[k] ? ' on' : ''}${atkPickOpen === k ? ' open' : ''}" data-rank="${k}" ${k === 'second' && !o.first ? 'disabled' : ''}><small>${label} ${atkPickOpen === k ? '▴' : '▾'}</small>${
     k === 'second' && !o.second ? '없음' : escapeHtml(atkPickName(o[k]))}${off(o[k]) ? ' ✕' : ''}</button>`).join('');
   let html = `<div class="ov-row"><span class="ov-lab">🏐 우리<br>공격 지시</span>${top}</div>`;
   if (o.first && !atkPickOpen) html += `<div class="ov-row"><span class="ov-lab">🔁 득점<br>못 하면</span>${[['keep', '계속 유지'], ['switch', o.second ? '순위 바꾸기' : '다른 공격']].map(([v, t]) =>
     `<button class="pick${o.onFail === v ? ' on' : ''}" data-onfail="${v}">${t}</button>`).join('')}</div>`;
   if (!atkPickOpen) return html;
-  const cur = o[atkPickOpen], who = cur && cur.ri != null ? match.lineup.our.indexOf(cur.ri) : null;
-  // 두 번 누르는 사이에 칸이 움직이지 않게, 무엇을 고르든 창 높이가 같아야 해요
-  return html + `<p class="note atk-how"><span>한 번 누르면 <b>공격</b> · 두 번 연달아 누르면 <b>그 선수</b></span><button class="link" data-atk="auto" ${cur ? '' : 'disabled'}>${atkPickOpen === 'first' ? '자율로' : '2순위 빼기'}</button></p>` +
-    playGrid('atk', plays, cur && cur.play, game.our, true, who);
+  const cur = o[atkPickOpen], K = PLAY_RULES.ORDER, pct = (n) => Math.round(n * 100) + '%';
+  return html + `<p class="note atk-how"><span>1순위 ${pct(K.FIRST)} · 2순위 ${pct(K.SECOND)} · 다른 공격 ${pct(1 - K.FIRST - K.SECOND)}</span><button class="link" data-atk="auto" ${cur ? '' : 'disabled'}>${atkPickOpen === 'first' ? '자율로' : '2순위 빼기'}</button></p>` +
+    playGrid('atk', plays, cur, game.our, true);
 }
 function guessRow() {
   const cur = guessNow();
@@ -434,11 +430,9 @@ document.querySelectorAll('.court-ov').forEach((el) => el.addEventListener('clic
     if (d.rank) { atkPickOpen = atkPickOpen === d.rank ? null : d.rank; renderCoach(); }
     else if (d.onfail) setAtkOnFail(d.onfail);
     else {
-      const rank = atkPickOpen, t = performance.now(), slot = (atkOrderChoices().find((c) => c.id === d.atk) || {}).i;
-      const twice = atkTap.id === d.atk && t - atkTap.t < ATK_DOUBLE && slot != null;
-      atkTap = { id: d.atk, t };
+      const rank = atkPickOpen;
       if (d.atk === 'auto') atkPickOpen = null;
-      setAtkPick(rank, d.atk === 'auto' ? null : twice ? { slot } : { play: d.atk });
+      setAtkPick(rank, d.atk === 'auto' ? null : d.atk);
     }
     return;
   }

@@ -73,7 +73,7 @@ function newMatch(prev) {
     lineupDone: false,   // 이번 세트 선발을 정했는지 (js/core/squad.js)
     // 공격 시스템 5-1·6-2·4-2 (js/core/formation.js). 다음 세트에도 이어서 써요. 상대(CPU)는 5-1
     system: { our: cont && prev.system ? prev.system.our : '5-1', opp: '5-1' },
-    // 우리 팀 공격 지시 (js/core/lineup.js setAtkPick). first·second = { play 공격 유형 } 또는 { ri 명단 번호 } 또는 null(선수 자율). 바꿀 때까지 유지
+    // 우리 팀 공격 지시 (js/core/lineup.js setAtkPick). first·second = js/core/attacks.js PLAYS 의 id 또는 null(선수 자율). 바꿀 때까지 유지
     atkPlan: cont && prev.atkPlan ? { ...prev.atkPlan } : { first: null, second: null, onFail: 'keep' },
     // 수비 대형 (js/core/formation.js DEF_SYSTEMS). 상대는 퍼리미터
     defSys: { our: cont && prev.defSys ? prev.defSys.our : 'perimeter', opp: 'perimeter' },
@@ -104,7 +104,7 @@ function loadMatch() {
   if (!m.defSys || !DEF_SYSTEMS[m.defSys.our]) m.defSys = { our: 'perimeter', opp: 'perimeter' }; // 수비 대형이 생기기 전에 저장된 경기
   if (!m.atkPlan) { // 1순위·2순위가 생기기 전에 저장된 경기: 고른 공격 유형 하나를 1순위로
     const old = m.atkOrder && m.atkOrder.our;
-    m.atkPlan = { first: PLAYS[old] ? { play: old } : null, second: null, onFail: 'keep' };
+    m.atkPlan = { first: PLAYS[old] ? old : null, second: null, onFail: 'keep' };
     delete m.atkOrder;
   }
   if (m.swapped == null) m.swapped = courtOfSet(m.setNo); // 코트를 세트마다 바꾸던 때 저장된 경기
@@ -275,7 +275,7 @@ function buildOppServe(o) {
   } else {
     const teams = {
       opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp },
-      our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: atkPlanNow(), defSys: match.defSys.our, guess: guessNow() },
+      our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: match.atkPlan.first ? match.atkPlan : null, defSys: match.defSys.our, guess: guessNow() },
     };
     // 우리 리시버들의 서브 전 예측 범위 (우리 팀 기준 좌표)
     const early = game.form.our.early;
