@@ -364,7 +364,7 @@ function hit() {
     // 미리 뛰던 선수는 지금 있는 곳에서 시작해요. 서브 전 예측은 원래 자리에서 한 거라 안 써요
     const plan = RULES.planReceive(game.opp.map((r, i) => ({ ...r, ...earlyPos('opp', i, motion) })), landing, game.pres.map((q, i) => (early[i] ? null : q)), {
       flight, power: netCord ? prof.speed * 0.3 : prof.speed, timing, move: prof.move, spin: prof.spin,
-      floaty: FLOATY.includes(prof.id), penalty, receiverPenalty,
+      floaty: FLOATY.includes(prof.id), penalty, receiverPenalty, failAt: RULES.SERVE_FAIL,
       ballAt: netCord ? null : (q) => ballPath(base, q),
       firstGuess: netCord ? netCord.first : null,
       descent: descentOf(prof.id, prof.mode),

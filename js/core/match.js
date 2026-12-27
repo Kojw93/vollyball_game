@@ -186,7 +186,7 @@ const isMatchPoint = (t) => match.sets[t] + 1 >= MATCH_RULES.SETS_TO_WIN;
 //  그러면 우리가 서브할 때와 똑같은 함수(landingPoint, ballPath ...)를 그대로 쓸 수 있고,
 //  화면에 그릴 때만 flip('our', ...) 으로 돌려요.
 
-// 서브 고르기 (선수 자율과 같은 규칙: 가장 강한 서브 70%, 강하게 70%, 위치는 랜덤)
+// 서브 고르기 (선수 자율과 같은 규칙: 가장 강한 서브 70%, 강하게 70%, 위치는 선에서 조금 안쪽 랜덤)
 function pickOppServe() {
   const si = match.rot.opp[0];
   const p = game.opp[si];
@@ -194,8 +194,7 @@ function pickOppServe() {
   const def = SERVES[pick.id];
   const prof = { ...serveProfile(p, pick.id, pick.mode) };
   const radius = RULES.circleRadius(prof.acc);
-  const maxY = RULES.NET_Y - prof.minGap;
-  const target = { x: Math.random() * RULES.COURT_W, y: Math.random() * maxY };
+  const target = RULES.autoAim(prof);
   return {
     si, def, prof, radius, target,
     who: `${p.num}번 ${p.name}`,
@@ -280,7 +279,7 @@ function buildOppServe(o) {
     rallyBuilder(teams, tl).incoming('our', {
       t0: 0, from: path(0), land: flip('our', landing), dur: flight, arc: 0, path,
       power: prof.speed, kind: 'serve', early, pres, descent: descentOf(prof.id, prof.mode),
-      recv: { timing: auto.timing, move: prof.move, spin: prof.spin, floaty: FLOATY.includes(prof.id), penalty },
+      recv: { timing: auto.timing, move: prof.move, spin: prof.spin, floaty: FLOATY.includes(prof.id), penalty, failAt: RULES.SERVE_FAIL },
     });
     settleMoves(tl);
     // 서브 에이스면 득점 멘트를 서버 이름으로 (우리 서브 에이스와 같게)

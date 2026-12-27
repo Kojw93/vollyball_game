@@ -34,11 +34,12 @@ const RULES = {
   },
 
   // ---------- 감독 모드: 타이밍은 선수가 알아서 (서브 능력 = 이번 서브의 정확도) ----------
-  //  miss 확률 = 기본 5% + (100 - 정확도) × 0.3%  → 정확도 90 이면 8%, 50 이면 20%, 20 이면 29%
+  //  miss 확률 = 기본 3% + (100 - 정확도) × 0.2%  → 정확도 90 이면 5%, 50 이면 13%, 20 이면 19%
+  //  (서브 범실이 실제 V-리그 여자부처럼 100번에 8번쯤 나오게 맞춘 값이에요. AIM_IN, serves.js 의 net 도 함께)
   //  퍼펙트 확률 = 정확도 × 0.3%                    → 정확도 90 이면 27%, 50 이면 15%
   //  나머지는 굿. e 는 선수 모드와 같은 뜻 (+면 빨리 침, -면 늦게 침)
-  AUTO_MISS_BASE: 0.05,
-  AUTO_MISS_PER_ACC: 0.003,
+  AUTO_MISS_BASE: 0.03,
+  AUTO_MISS_PER_ACC: 0.002,
   AUTO_PERFECT_PER_ACC: 0.003,
   missChance(acc) { return this.AUTO_MISS_BASE + (100 - acc) * this.AUTO_MISS_PER_ACC; },
   autoTiming(acc, rand = Math.random) {
@@ -50,6 +51,14 @@ const RULES = {
     if (roll < miss + perfect) return { timing: 'perfect', e: sign * rand() * this.PERFECT_WINDOW * 0.9 };
     const lo = this.PERFECT_WINDOW + 0.01, hi = this.GOOD_WINDOW - 0.01;
     return { timing: 'good', e: sign * (lo + rand() * (hi - lo)) };
+  },
+
+  // 선수가 알아서 노리는 곳: 떨어뜨릴 수 있는 곳 어디든 랜덤이지만, 아웃이 잘 안 나게 선에서 원 반지름의 AIM_IN 배만큼 안쪽을 노려요
+  AIM_IN: 0.6,
+  autoAim(profile, rand = Math.random) {
+    const depth = this.NET_Y - profile.minGap; // 뒷라인에서 떨어뜨릴 수 있는 가장 네트 가까운 곳까지
+    const m = this.circleRadius(profile.acc) * this.AIM_IN;
+    return { x: m + rand() * (this.COURT_W - 2 * m), y: m + rand() * Math.max(0, depth - m) };
   },
 
   // 공이 떨어지는 지점 정하기
@@ -571,6 +580,9 @@ const RULES = {
     return plan;
   },
 
+  // 서브 리시브는 닿기만 하면 리시브 점수가 이보다 낮을 때만 에이스예요 (다른 공은 -3). 그 위는 바로 넘어가는 공(/)
+  SERVE_FAIL: -12,
+
   // 리시브 판정 (공에 닿았을 때 등급 정하기)
   //  r: 리시버, o: { zone, moveDist, wrongFoot, outsidePre, power, timing, move, spin, floaty, penalty, extra }
   judgeReception(r, o, rand = Math.random) {
@@ -596,10 +608,9 @@ const RULES = {
     if (q >= 50) grade = '#';
     else if (q >= 36) grade = '+';
     else if (q >= 22) grade = '!';
-    else if (q < (o.failAt ?? -3)) grade = '='; // 강한 스파이크는 이만큼도 못 받으면 튕겨 나가요 (js/core/rally.js SPIKE_DIG)
+    else if (q < (o.failAt ?? -3)) grade = '='; // 스파이크는 더 쉽게 튕겨 나가고(js/core/rally.js SPIKE_DIG), 서브는 덜 나가요(SERVE_FAIL)
     else if (q >= 6) grade = '-';
-    else if (q >= -3) grade = '/';
-    else grade = '=';
+    else grade = '/';
     return { grade, quality: q };
   },
 

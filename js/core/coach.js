@@ -35,10 +35,8 @@ function autoPick(p) {
   return { id, mode };
 }
 
-// 선수 자율: 서브 원의 중심 = 이 서브로 떨어뜨릴 수 있는 곳 어디든 랜덤
-function autoTarget() {
-  return { x: Math.random() * RULES.COURT_W, y: Math.random() * (RULES.NET_Y - game.profile.minGap) };
-}
+// 선수 자율: 서브 원의 중심 = 이 서브로 떨어뜨릴 수 있는 곳 중 랜덤, 선에서는 조금 안쪽 (js/core/rules.js autoAim)
+const autoTarget = () => RULES.autoAim(game.profile);
 
 // 지시 내용을 한 줄로 (결과 화면에 보여줌)
 const orderText = () => (game.order.how === 'spot' ? '감독 지정 서브' : '선수 자율');
