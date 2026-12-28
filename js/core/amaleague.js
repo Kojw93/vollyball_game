@@ -3,6 +3,7 @@
 //  - 경기는 V-리그의 CPU 경기와 똑같은 랠리 시뮬레이션이에요 (js/sim-worker.js). 한 해에 174경기예요.
 //    한꺼번에 돌리면 몇 분이 걸려서, V-리그가 진행된 만큼씩 나눠서 뒤에서 계산해요 (amaTarget).
 //  - 언제 하는지: 2026-27 V-리그 동안 2027년 고교·대학·실업 리그를 해요. 그 결과를 보고 2027-28 시즌 직전에 드래프트를 해요.
+//    "2026-27 오프시즌부터" 시작한 리그는 첫 이적시장 동안 2026년 것을 먼저 해요. 고3에 실제 2026년 신인들이 있어요 (js/core/offseason26.js).
 //  - 한 해의 리그 하나(S.lv.H 등)는 V-리그 시즌과 같은 모양이라 순위표(standings)·선수 랭킹(rankList)을 그대로 써요.
 //    다만 경기별 선수 기록은 남기지 않고 한 해 합계(stats)만 남겨요.
 //  - 저장: 장부 book.ama = { year 지금 하는 해, clubs: { 대학·실업 팀: [{ id, y: 들어온 해 }] }, drafted: { 선수: { team, round, no } }, wait: 프로를 떠난 선수들 }
@@ -21,7 +22,13 @@ const AMA_RULES = {
   LINEUP: { S: 1, OH: 2, OP: 1, MB: 2, L: 1 },
 };
 // 프로에서 뛰었던 선수인지 (실업팀이 데려온 경력 선수도 프로 출신으로 봐요). 드래프트 신청과 실업 신인상은 못 해요
-const wasPro = (id) => !isAmateur(id) || amateurOf(id).club.lv === 'C';
+const wasPro = (id) => {
+  if (amaSeasons.some((S) => S.drafted[id])) return true; // 드래프트에서 뽑혔던 선수
+  if (isAmateur(id)) return amateurOf(id).club.lv === 'C';
+  return !(isRookie26(id) && amaSeasons.some((S) => S.year === FIRST_SEASON)); // 2026년 드래프트를 한 리그에서 안 뽑힌 실제 신인은 프로가 아니에요
+};
+// 이 선수가 처음 다니던 팀 (프로에서 시작한 선수는 undefined)
+const homeClub = (id) => (isAmateur(id) ? amateurOf(id).club.id : OFF26.ROOKIES[id]);
 const amaClubs = (lv) => AMATEUR.CLUBS.filter((c) => c.lv === lv);
 const FIRST_AMA_YEAR = 2027;  // 게임에서 처음 하는 해
 const amaNoBase = (year) => 200 + (year - FIRST_AMA_YEAR + 3) * 80; // 그해에 처음 나오는 선수들의 이름 순서 번호 (0~63 고1, 64~77 대학·실업 빈자리, 78~79 재외동포)
@@ -36,6 +43,13 @@ function highCohort(year, seed) {
     amaClubs('H').forEach((c, i) => {
       const pos = [...R.COHORT[(year + i) % 3], ...(rand() < R.EXTRA ? [R.EXTRA_POS[Math.floor(rand() * R.EXTRA_POS.length)]] : [])];
       out[c.id] = pos.map((p) => amateurId(c.id, year, p, no++, seed));
+      // 2026년 고3: 실제 신인이 다니던 학교면 같은 포지션의 지어낸 선수 자리에 넣어요 (없으면 한 명 더)
+      if (year === FIRST_SEASON - 2) {
+        for (const id of Object.keys(OFF26.ROOKIES).filter((x) => OFF26.ROOKIES[x] === c.id)) {
+          const at = out[c.id].findIndex((x) => isAmateur(x) && amateurOf(x).pos === personOf(id).pos);
+          if (at < 0) out[c.id].push(id); else out[c.id][at] = id;
+        }
+      }
     });
     return out;
   })());
@@ -62,7 +76,7 @@ function useRealCorps(S) {
 function ensureAma() {
   if (!book.ama) {
     book.seed ||= Math.random().toString(36).slice(2, 6);
-    const year = book.year >= DRAFT_RULES.FIRST && !season ? book.year : book.year + 1; // 이번 이적시장에 드래프트가 남아 있으면 그해 것부터
+    const year = !season && (book.year >= DRAFT_RULES.FIRST || (book.start === 'first' && !leagueHistory.length)) ? book.year : book.year + 1; // 이번 이적시장에 드래프트가 있으면 그해 것부터
     const clubs = {};
     let no = 0;
     for (const c of amaClubs('U')) {
@@ -78,7 +92,7 @@ function ensureAma() {
 const gradeText = (lv, grade) => (lv === 'C' ? `${grade}년차` : `${grade}학년`);
 
 // ---------- 한 해 리그 ----------
-//  { year, squads: { 팀: [{ id, num, grade }] }, lv: { H, U, C: { teams, rounds, days: [{ games: [{ home, away, res }] }], stats, power: 전력 순위 } },
+//  { year, squads: { 팀: [{ id, num, grade, gone: 시즌 중에 프로로 갔는지 }] }, lv: { H, U, C: { teams, rounds, days: [{ games: [{ home, away, res }] }], stats, power: 전력 순위 } },
 //    order: 경기 순서 [[리그, 경기일, 번호]], at: 다음 경기, awards: { H, U, C } 시상 결과, drafted: 뽑힌 선수 }
 let amaSeasons = []; // 오래된 해부터 (게임을 열 때 js/core/history.js loadLeague 가 불러와요)
 const amaKey = (year) => `${bigId()}/a/ama/${year}`;
@@ -131,7 +145,8 @@ function amaNext() {
   const S = amaNow();
   if (S.at >= amaTarget()) return null;
   const [lv, d, g] = S.order[S.at], { home, away } = S.lv[lv].days[d].games[g];
-  return { key: amaGameKey(S), lv, home, away, squads: { [home]: S.squads[home], [away]: S.squads[away] } };
+  const men = (t) => S.squads[t].filter((c) => !c.gone);
+  return { key: amaGameKey(S), lv, home, away, squads: { [home]: men(home), [away]: men(away) } };
 }
 // 경기 결과 넣기 (res = simMatchNow 가 돌려준 값, key = amaNext 의 key)
 function recordAma(key, res) {
@@ -276,7 +291,30 @@ function rollAma() {
 }
 // 시즌을 처음부터 다시 할 때 (js/core/market.js undoBook): 그 시즌과 같이 하던 해는 지우고 처음부터 다시 해요
 function undoAma() {
-  const gone = amaSeasons.filter((S) => S.year > book.year);
-  amaSeasons = amaSeasons.filter((S) => S.year <= book.year);
+  dropAma((S) => S.year > book.year);
+  const S = book.ama && amaSeasons.find((x) => x.year === book.ama.year);
+  if (S) { S.drafted = {}; saveAma(S); }
+}
+function dropAma(test) {
+  const gone = amaSeasons.filter(test);
+  amaSeasons = amaSeasons.filter((S) => !test(S));
   if (gone.length) bigWrite([], gone.map((S) => amaKey(S.year)));
+}
+// 첫 시즌을 시작하기 전에 시작 방법을 바꿨으면, 그에 맞는 해부터 다시 만들어요
+function resetAma() {
+  const old = book.ama;
+  book.ama = null;
+  if (old && ensureAma().year === old.year) { book.ama = old; return; }
+  dropAma(() => true);
+  ensureAma();
+}
+
+// ---------- 시즌 중에 실업 선수가 프로로 갈 때 (js/core/market.js signPlayer) ----------
+// 이 선수가 빠져도 실업팀이 선발을 채울 수 있는지
+const corpCanSpare = (club, id) => Object.entries(AMA_RULES.LINEUP).every(([pos, n]) => amaNow().squads[club].filter((c) => !c.gone && c.id !== id && personOf(c.id).pos === pos).length >= n);
+function leaveCorp(club, id) {
+  const S = amaNow(), a = ensureAma();
+  S.squads[club] = S.squads[club].map((c) => (c.id === id ? { ...c, gone: true } : c)); // 그해 기록표에는 남아요
+  a.clubs[club] = a.clubs[club].filter((x) => x.id !== id);
+  saveAma(S);
 }

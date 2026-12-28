@@ -33,6 +33,7 @@ const AMATEUR = {
   },
   CLUB_SPREAD: 0.5, // 같은 팀 같은 포지션 선수끼리 실력(q)이 다른 정도
   MOST: { H: 1.8, U: -0.9, K: 1.5 }, // 아무리 잘해도 여기까지. 대학은 드래프트에서 안 뽑혔던 선수들이라 더 낮아요
+  MOST_2024: -1.35, // 2024년에 고등학교에 들어온(2026년 고3) 지어낸 선수의 한도: 실제로 뽑힌 2026년 신인들이 위쪽에 있게 (js/core/offseason26.js, 임시)
   // 능력치마다 [프로 국내 선수 평균, q 가 1 오를 때 오르는 만큼]. 서브 정확도, 서브 파워, 리시브 기술, 스텝, 반사신경, 민첩성, 궤적 예측, 토스, 공격, 블로킹 (js/core/ratings.js RATING_KEYS 순서)
   RATE: {
     S: [[7.5, 0.75], [4.75, 1], [4.9, 0], [5.54, 0.64], [5.54, 0.64], [5.38, 0.64], [5.86, 0.48], [8.26, 2.24], [3.3, 0], [2.5, 0.8]],
@@ -86,11 +87,12 @@ function amateurName(no, seed) {
 const amateurCache = {};
 function amateur(id) { return (amateurCache[id] ||= id.endsWith('.real') ? realPlayer(id) : makeAmateur(id)); }
 function makeAmateur(id) {
-  const { club, pos, no, seed } = amateurOf(id), A = AMATEUR, rand = textRandom(id);
+  const { club, year, pos, no, seed } = amateurOf(id), A = AMATEUR, rand = textRandom(id);
   const pick = (list) => list[Math.floor(rand() * list.length)];
   const base = A.CLUB[club.id], [mid, sd] = base ? [0, A.CLUB_SPREAD] : A.LEVEL[club.lv];
   const cut = 'HK'.includes(club.lv) ? 0 : rand() * 0.4;
-  const q = Math.min(base ? 2 * sd : A.MOST[club.lv] - cut, mid + sd * gauss(rand));
+  const most = club.lv === 'H' && year === 2024 ? A.MOST_2024 : A.MOST[club.lv];
+  const q = Math.min(base ? 2 * sd : most - cut, mid + sd * gauss(rand));
   const ratings = {};
   RATING_KEYS.forEach((k, i) => {
     const [mean, up] = A.RATE[pos][i], m = base ? base[pos][i] : mean, serve = i < 2;

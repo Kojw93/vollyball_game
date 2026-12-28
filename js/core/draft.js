@@ -7,7 +7,7 @@
 //   - 연봉: 1라운드 4,500만~5,500만, 2라운드 3,500만~4,500만, 3라운드 3,500만, 4라운드 3,000만, 수련선수 2,300만원
 //   - 지명권도 트레이드할 수 있어요.
 //   - 재외동포(한국계 해외 선수)도 2026-27 드래프트부터 신청할 수 있고, 뽑히면 국내 선수로 쳐요. 한 팀이 한 시즌에 1명까지 뽑고 2명까지 보유해요.
-//   - 실제 드래프트는 10월 말, 시즌 바로 전이에요. 2026년 드래프트는 이미 끝나서(지금 명단의 신인들) 게임에서는 2027-28 시즌부터예요.
+//   - 실제 드래프트는 10월 말, 시즌 바로 전이에요. 2026년 드래프트는 "2026-27 오프시즌부터" 시작한 리그에서만 해요 (js/core/offseason26.js). 아니면 2027-28 시즌부터예요.
 //  임시로 정한 것: 라운드 안에서 연봉이 순번대로 줄어드는 것, 3·4라운드와 수련선수의 순서(계속 번갈아 반대로), CPU 가 고르는 기준,
 //    신인도 FA 까지 6시즌, 수련선수도 다른 선수처럼 경기에 나오고 정원·샐러리캡에 들어가는 것 (실제 규정을 못 찾았어요)
 //    재외동포 신청자 수(해마다 0~2명)와 능력치
@@ -29,7 +29,7 @@ const DRAFT_RULES = {
 };
 const roundName = (r) => (r > 4 ? '수련선수' : `${r}라운드`);
 // 스카우트 평가: 실제 실력에 조금 어긋남을 더한 값. 모든 팀이 같이 봐요
-const scoutOf = (id) => skillZ(id) + (isAmateur(id) ? gauss(textRandom('scout' + id)) * DRAFT_RULES.SCOUT : 0);
+const scoutOf = (id) => skillZ(id) + (isAmateur(id) || isRookie26(id) ? gauss(textRandom('scout' + id)) * DRAFT_RULES.SCOUT : 0);
 
 // ---------- 지명권 ('pk:1.hk' = 흥국생명의 1라운드 지명권) ----------
 const isPick = (id) => id.startsWith('pk:');
@@ -37,12 +37,13 @@ const pickInfo = (id) => { const [round, team] = id.slice(3).split('.'); return 
 const pickOwner = (id) => (book.picks && book.picks[id]) || pickInfo(id).team; // book.picks = 다음 드래프트에서 주인이 바뀐 지명권만
 const picksOf = (team) => [1, 2].flatMap((r) => TEAM_IDS.map((t) => `pk:${r}.${t}`)).filter((id) => pickOwner(id) === team);
 // 이 해의 이적시장에 드래프트가 있는지
-const draftThisYear = () => !!(book.market && book.market.year >= DRAFT_RULES.FIRST);
+const draftThisYear = () => !!(book.market && (book.market.year >= DRAFT_RULES.FIRST || book.market.full));
 // 지금 트레이드하는 지명권이 몇 년 드래프트 것인지
 const nextDraftYear = () => (draftThisYear() && !(book.market.draft && book.market.draft.done) ? book.market.year : book.year + 1);
-// 지난 시즌 최종 순위 (팀 id, 1위부터): 우승, 준우승, 그다음은 정규리그 순위. 지난 시즌이 없으면 전력 순위
+// 지난 시즌 최종 순위 (팀 id, 1위부터): 우승, 준우승, 그다음은 정규리그 순위. 첫 시즌이면 실제 2025-26 순위
 function finalRanks() {
   const s = leagueHistory[leagueHistory.length - 1];
+  if (!s && book.year === FIRST_SEASON) return [...OFF26.RANKS];
   if (!s || !s.post || !s.post.champion) { const p = makePreviewSafe(); return [...TEAM_IDS].sort((a, b) => p[b] - p[a]); }
   const f = postSeries(s, 'final'), top = [f.winner, f.winner === f.a ? f.b : f.a];
   return [...top, ...standings(s).map((r) => r.id).filter((t) => !top.includes(t))];
@@ -56,10 +57,11 @@ function pickPrice(id) {
 // ---------- 드래프트 열기 ----------
 // 재외동포 선수들: 올해 신청한 사람 (해마다 0~2명, 이름 순서 번호는 js/core/amaleague.js amaNoBase)
 function abroadPool(year) {
+  if (year === FIRST_SEASON) return Object.keys(OFF26.ROOKIES).filter(isAbroad); // 2026년에는 실제로 신청한 선수
   const n = Math.floor(textRandom(`abroad${year}${book.seed}`)() * (DRAFT_RULES.ABROAD.MAX + 1));
   return Array.from({ length: n }, (_, i) => amateurId('overseas', year, AMA_RULES.EXTRA_POS[Math.floor(textRandom(`abroad${i}${year}${book.seed}`)() * AMA_RULES.EXTRA_POS.length)], amaNoBase(year) + 79 - i, book.seed));
 }
-const isAbroad = (id) => isAmateur(id) && amateurOf(id).club.lv === 'K';
+const isAbroad = (id) => homeClub(id) === 'overseas';
 // 재외동포 선수를 더 데려올 수 없는지 (한 팀에 2명까지)
 const abroadFull = (team, id) => isAbroad(id) && squadNow(team).filter((c) => c.id !== id && isAbroad(c.id)).length >= DRAFT_RULES.ABROAD.KEEP;
 // 신청한 선수들 (스카우트 평가가 좋은 순서)
@@ -68,15 +70,19 @@ function draftPool() {
   const from = (lv, n) => amaClubs(lv).flatMap((c) => a.clubs[c.id]).map((x) => x.id).filter((id) => !wasPro(id)).sort(byScout).slice(0, n); // 프로에서 뛰었던 선수는 신청 못 해요
   return [...Object.values(highCohort(a.year - 2, book.seed)).flat(), ...from('U', DRAFT_RULES.COLLEGE), ...from('C', DRAFT_RULES.CORP), ...abroadPool(a.year)].sort(byScout);
 }
-//  market.draft = { ranks: 지난 시즌 순위, order: 추첨으로 나온 1라운드 순서, list: 신청한 선수, seq: [{ r, no 라운드 안의 순번, from 원래 주인, team, id 뽑은 선수 | null 건너뜀 }], at: 지금 차례, on: 지명을 시작했는지, done }
-function openDraft() {
-  const m = book.market, ranks = finalRanks();
+// 구슬 추첨: 지난 시즌 순위(ranks)가 낮을수록 구슬이 많아요. 돌려주는 값 = 뽑는 순서
+function drawOrder(ranks) {
   const balls = Object.fromEntries(ranks.map((t, i) => [t, DRAFT_RULES.BALLS[i]])), order = [];
   while (order.length < ranks.length) {
     const left = ranks.filter((t) => !order.includes(t));
     let x = Math.random() * left.reduce((s, t) => s + balls[t], 0);
     order.push(left.find((t) => (x -= balls[t]) < 0) || left[left.length - 1]);
   }
+  return order;
+}
+//  market.draft = { ranks: 지난 시즌 순위, order: 추첨으로 나온 1라운드 순서, list: 신청한 선수, seq: [{ r, no 라운드 안의 순번, from 원래 주인, team, id 뽑은 선수 | null 건너뜀 }], at: 지금 차례, on: 지명을 시작했는지, done }
+function openDraft() {
+  const m = book.market, ranks = finalRanks(), order = drawOrder(ranks);
   const seq = [];
   for (let r = 1; r <= DRAFT_RULES.ROUNDS; r++) {
     (r % 2 ? order : [...order].reverse()).forEach((t, i) => seq.push({ r, no: i + 1, from: t, team: r <= 2 ? pickOwner(`pk:${r}.${t}`) : t }));
@@ -107,7 +113,7 @@ function takePick(id) {
   if (id && (pickProblem(s) || abroadProblem(s.team, id) || !draftLeft().includes(id))) return false;
   s.id = id;
   if (id) {
-    const at = amaPlace(amaNow(), id), club = at ? at.club : amateurOf(id).club.id;
+    const club = clubOf(id);
     joinTeam(s.team, { id, num: personOf(id).num, k: 'D', pay: rookiePay(s), opt: 0, need: CONTRACT_RULES.FA_FIRST, dy: book.year });
     ensureAma().drafted[id] = { team: s.team, round: s.r, no: s.no };
     addNews('draft', { id, from: club, to: s.team, round: s.r, no: s.no });
@@ -117,7 +123,7 @@ function takePick(id) {
   return true;
 }
 // 지금 있는 아마추어 팀 (재외동포는 'overseas')
-const clubOf = (id) => { const at = amaPlace(amaNow(), id); return at ? at.club : amateurOf(id).club.id; };
+const clubOf = (id) => { const at = amaPlace(amaNow(), id); return at ? at.club : homeClub(id); };
 // CPU 가 고르기: 스카우트 평가 + 우리 팀에 필요한 포지션인지
 function cpuPick(s) {
   if (pickProblem(s)) return null;
@@ -150,16 +156,17 @@ function endDraft() {
 }
 
 // ---------- 방출 (신인이 들어올 자리 만들기) ----------
-// 방출한 선수는 이번 시즌을 쉬고, 다음 이적시장에서 보상 없이 어느 팀과도 계약할 수 있어요
+// 이적시장에서도, 시즌 중(3라운드까지)에도 할 수 있어요. 방출한 선수는 시즌 중에 다시 등록하거나(js/core/market.js signPlayer), 다음 이적시장에서 보상 없이 어느 팀과도 계약할 수 있어요
 function releaseProblem(team, id) {
   const c = domestic(team).find((x) => x.id === id), m = book.market;
-  if (!m || (m.step !== 'trade' && m.step !== 'draft')) return '지금은 방출할 수 없어요.';
+  if (m ? m.step !== 'trade' && m.step !== 'draft' : seasonMoveProblem('방출은', lastTradeRound)) return '지금은 방출할 수 없어요.';
   if (!c) return '우리 팀 국내 선수가 아니에요.';
+  if (!m && teamShort(team, { ...book.squads, [team]: book.squads[team].filter((x) => x !== c) })) return '선수가 모자라게 돼요.';
   return c.dy === book.year ? '이번에 뽑은 신인은 방출할 수 없어요.' : '';
 }
 function release(team, id) {
   const c = domestic(team).find((x) => x.id === id);
-  book.squads[team] = book.squads[team].filter((x) => x !== c);
+  book.squads[team] = book.market ? book.squads[team].filter((x) => x !== c) : book.squads[team].map((x) => (x === c ? { ...c, gone: true, cut: true } : x)); // 시즌 중이면 기록표에 이름이 남게
   book.out.push({ c: { ...c, last: c.last != null ? c.last : c.pay }, from: team, free: true });
   addNews('release', { id, from: team });
 }

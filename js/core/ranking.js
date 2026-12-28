@@ -55,8 +55,9 @@ function joinMoved(ss, squads) {
     for (const [num, L] of Object.entries(x.p)) {
       const w = playerByNumber(team, L.num, squads);
       if (!w || !w.gone) continue;
-      const to = Object.keys(squads).find((t) => squads[t].some((c) => c.id === w.id && !c.gone));
-      const c = to && squads[to].find((y) => y.id === w.id && !y.gone);
+      const last = (y) => y.id === w.id && (!y.gone || y.cut); // 지금 있는 팀, 시즌 중에 방출됐으면 마지막에 있던 팀
+      const to = Object.keys(squads).find((t) => squads[t].some(last));
+      const c = to && to !== team && squads[to].find(last);
       if (c) moved.push({ team, num, L, to, now: c.num });
     }
   }

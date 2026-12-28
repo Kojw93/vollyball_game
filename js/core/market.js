@@ -1,12 +1,14 @@
 // =====================================================================
 //  이적시장 파일 (계산만 해요. 화면은 js/view/market.js, 연봉·샐러리캡 규칙은 js/core/contracts.js)
 //  순서 (새 시즌을 시작할 때):
-//   0) 외국인·아시아쿼터 자유계약 (step 'imp', 2027-28 시즌부터): js/core/foreign.js
+//   0) 외국인·아시아쿼터 (step 'imp'): js/core/foreign.js
 //   1) FA 협상 3번 (step 1 → 2 → 3): FA 선수에게 팀마다 금액을 제안하고, 선수가 가장 마음에 드는 팀과 계약해요.
 //      실제 규정처럼 원래 팀의 우선권은 없고, 모든 팀이 한꺼번에 협상해요. 3번 안에 계약을 못 하면 그 시즌은 못 뛰어요.
 //   2) 보상 (step 'comp'): 팀을 옮긴 선수의 등급(A·B·C)대로 보상금을 주고, A등급이면 원래 팀이 보상선수를 데려올 수 있어요.
 //   3) 트레이드 (step 'trade'): 시즌 중에도 3라운드까지 할 수 있어요 (tradeProblem). 1·2라운드 신인 지명권도 바꿀 수 있어요.
-//   4) 신인 드래프트 (step 'draft', 2027-28 시즌부터): js/core/draft.js. 그다음 시즌을 시작해요.
+//   4) 신인 드래프트 (step 'draft'): js/core/draft.js. 그다음 시즌을 시작해요.
+//  - 첫 시즌: "2026-27 오프시즌부터"(book.start 'first')면 이 순서를 모두 하고(js/core/offseason26.js), "바로 1라운드부터"('second')면 이적시장 없이 시작해요.
+//  - 시즌 중(3라운드까지): 트레이드와 선수 등록(signPlayer)을 해요.
 //  - 외국인·아시아쿼터 선수는 트레이드할 수 없어요.
 //  - CPU 가 얼마를 부르고 선수가 어떤 팀을 좋아하는지는 임시값이에요 (MARKET_RULES).
 //  - 구단 돈은 아직 없어서 보상금은 장부(book.cash)에 적기만 해요.
@@ -24,6 +26,7 @@ const MARKET_RULES = {
   DEPTH: { S: 2, OH: 4, OP: 1, MB: 4, L: 2 }, // CPU 가 채우고 싶어 하는 선수 수
   TRADE_GAIN: 1.05, // CPU 는 받는 선수 가치가 주는 선수의 이만큼은 돼야 트레이드해요
   TRADE_MAX: 2,     // 한 번에 몇 명까지 바꿀지
+  SIGN_PAY: 0.7,    // 시즌 중에 등록하는 선수의 연봉: 능력치로 본 몸값의 이만큼 (임시)
   TRADE_ROUNDS: 0.5, // 6라운드면 3라운드 끝까지 (KOVO 선수등록규정 7조 3항: 4라운드 시작일부터 챔피언결정전 끝까지 국내 선수 이적 금지). 짧은 시즌은 같은 비율로
 };
 const TEAM_IDS = TEAM_DATA.map((t) => t.id);
@@ -73,6 +76,7 @@ function rollBook(s) {
 // 게임을 열 때 (js/core/history.js loadLeague): 시즌은 보관됐는데 장부를 못 넘기고 창이 닫혔으면 지금 넘겨요
 function catchUpBook() {
   if (book && !season && leagueHistory.length) rollBook(leagueHistory[leagueHistory.length - 1]);
+  if (book && season && !book.market && !book.pool) { makePool(); saveBook(); } // 예전 저장: 첫 시즌에는 외국인 교체를 못 하던 리그
 }
 // 이번에 시작하는 시즌에 이적시장이 열리는지 (첫 시즌은 고른 대로, 그다음부터는 늘)
 const marketThisYear = (start = book ? book.start : 'second') => nextSeasonYear() > FIRST_SEASON || start === 'first';
@@ -80,11 +84,12 @@ const marketThisYear = (start = book ? book.start : 'second') => nextSeasonYear(
 // 새 시즌 시작 버튼: 이적시장이 열리는 해면 이적시장부터, 아니면 바로 시즌을 시작해요. 돌려주는 값: 이적시장을 열었는지
 function beginSeason(my, rounds, start) {
   ensureBook(start);
+  if (!leagueHistory.length && !season) resetAma();
   ensureAma();
   book.picks ||= {};
   book.undo = clone({ squads: book.squads, out: book.out, cash: book.cash, log: book.log, pool: book.pool, made: book.made, ama: book.ama, picks: book.picks });
   book.swaps = {}; book.swapRound = 1;
-  if (!marketThisYear()) { book.market = null; saveBook(); startSeason(my, rounds); syncOurSquad(); return false; }
+  if (!marketThisYear()) { book.market = null; makePool(); saveBook(); startSeason(my, rounds); syncOurSquad(); return false; }
   openMarket(my, rounds);
   if (my) return true;
   while (!marketDone()) marketNext(); // CPU끼리 리그는 저절로 끝내요
@@ -105,8 +110,8 @@ function undoBook() {
 function openMarket(my, rounds) {
   book.market = { year: book.year, my, rounds, step: 1, list: [], comps: [] };
   book.pool = [];
-  if (book.year >= IMPORT_RULES.F_FREE) openImports(); // 외국인·아시아쿼터부터 (js/core/foreign.js)
-  else openFA(); // 2026-27 시즌은 외국인 선수를 이미 뽑은 뒤라서 실제 계약 그대로예요
+  if (book.year === FIRST_SEASON) { book.market.full = true; removeRookies26(); } // 첫 시즌은 실제 2026년 오프시즌처럼 (js/core/offseason26.js)
+  openImports(); // 외국인·아시아쿼터부터 (js/core/foreign.js)
   saveBook();
 }
 // 국내 선수 FA 협상 열기
@@ -116,7 +121,7 @@ function openFA() {
   const list = [], squads = {};
   for (const t of TEAM_IDS) {
     squads[t] = squadNow(t).filter((c) => !isFA(c));
-    for (const c of squadNow(t)) if (isFA(c)) list.push({ c, from: t });
+    for (const c of squadNow(t)) if (isFA(c)) list.push({ c, from: (c.fa26 && OFF26.FA_FROM[c.id]) || t, free: !!c.fa26 && OFF26.FREE.includes(c.id) });
   }
   for (const o of book.out) list.push({ c: o.c, from: o.from, missed: true, free: o.free }); // free = 방출된 선수라 보상이 없어요
   book.squads = squads;
@@ -207,6 +212,12 @@ function freeNumber(team, c) {
   return 0;
 }
 function joinTeam(team, c) { book.squads[team] = [...book.squads[team], { ...c, num: freeNumber(team, c) }]; }
+// 시즌 중에 팀에 들어오기: 같은 시즌에 떠났던 선수가 돌아오면 남겨 둔 자리를 다시 써요
+function comeBack(team, c) {
+  const i = book.squads[team].findIndex((x) => x.gone && x.id === c.id);
+  if (i < 0) joinTeam(team, c);
+  else book.squads[team] = book.squads[team].map((x, k) => (k === i ? { ...c, num: x.num } : x));
+}
 function signFA(x, team, s) {
   x.deal = { team, ...s };
   joinTeam(team, { id: x.id, num: x.num, k: 'D', ...s, need: CONTRACT_RULES.FA_AGAIN });
@@ -386,7 +397,6 @@ function tradeProblem() {
 function seasonMoveProblem(what, lastRound) {
   if (!season) return '새 시즌을 시작하면 할 수 있어요.';
   if (!season.my) return '우리 팀을 고른 리그에서만 할 수 있어요.';
-  if (movesOff()) return '이적시장을 두 번째 시즌부터 열기로 했어요.';
   if (leaguePending()) return '하고 있는 우리 경기가 끝나면 할 수 있어요.';
   const n = nextGame(), last = lastRound(season.rounds);
   if (season.post || !n || season.days[n.day].round > last) return `이번 시즌 ${what} 끝났어요 (${last}라운드까지).`;
@@ -428,18 +438,45 @@ function doTrade(other, give, get) {
     return out;
   };
   const a = take(my, give), b = take(other, get);
-  // 전에 떠났던 선수가 같은 시즌에 돌아오면 남겨 둔 자리를 다시 써요
-  const back = (team, c) => {
-    const i = book.squads[team].findIndex((x) => x.gone && x.id === c.id);
-    if (i < 0) joinTeam(team, c);
-    else book.squads[team] = book.squads[team].map((x, k) => (k === i ? { ...c, num: x.num } : x));
-  };
-  a.forEach((c) => back(other, c)); b.forEach((c) => back(my, c));
+  a.forEach((c) => comeBack(other, c)); b.forEach((c) => comeBack(my, c));
   for (const id of give) if (isPick(id)) (book.picks ||= {})[id] = other;
   for (const id of get) if (isPick(id)) (book.picks ||= {})[id] = my;
   addNews('trade', { from: my, to: other, give, get });
   saveBook();
   if (inSeason) syncOurSquad();
+  return true;
+}
+
+// ---------- 시즌 중 선수 등록 ----------
+//  소속 팀이 없는 선수(방출된 선수)와 실업팀 선수를 시즌 중에 데려와요. 3라운드가 끝날 때까지예요.
+//  실제 규정: 4라운드 시작일부터 FA 협상이 끝날 때까지는 선수 등록을 못 해요 (SBS N1006572998, 2021년 조송화 선수 때).
+//  FA 협상에서 계약을 못 한 선수는 그 시즌에 못 뛰어서 여기에 안 나와요. CPU 팀은 아직 안 해요.
+const signProblem = () => (book && book.market ? '시즌을 시작하면 할 수 있어요.' : !book ? '아직 시즌을 시작하지 않았어요.' : seasonMoveProblem('선수 등록은', lastTradeRound));
+const signPay = (id) => Math.max(CONTRACT_RULES.MIN_PAY, to100(priceOf(id) * MARKET_RULES.SIGN_PAY));
+// 데려올 수 있는 선수들 [{ id, from: 원래 프로 팀이나 실업팀, corp: 실업팀 선수인지, pay }] (좋은 선수부터)
+function signList() {
+  const corps = amaClubs('C').flatMap((c) => ensureAma().clubs[c.id].map((x) => ({ id: x.id, from: c.id, corp: true })));
+  return [...book.out.filter((o) => o.free).map((o) => ({ id: o.c.id, from: o.from, corp: false })), ...corps]
+    .map((x) => ({ ...x, pay: signPay(x.id) })).sort((a, b) => skillZ(b.id) - skillZ(a.id));
+}
+// 등록할 수 없는 이유 (되면 '')
+function checkSign(team, x) {
+  const room = roomOf(team);
+  if (room.spots <= 0) return '국내 선수 정원이 다 찼어요.';
+  if (room.pay < x.pay) return '샐러리캡이 모자라요.';
+  return x.corp && !corpCanSpare(x.from, x.id) ? '실업팀에 이 자리 선수가 모자라서 못 와요.' : '';
+}
+function signPlayer(id) {
+  const my = tradeTeam();
+  if (signProblem()) return false;
+  const x = signList().find((y) => y.id === id);
+  if (!x || checkSign(my, x)) return false;
+  if (x.corp) leaveCorp(x.from, id);
+  else book.out = book.out.filter((o) => o.c.id !== id);
+  comeBack(my, { id, num: personOf(id).num, k: 'D', pay: x.pay, opt: 0, need: CONTRACT_RULES.FA_AGAIN });
+  addNews('sign', { id, from: x.from, to: my, pay: x.pay });
+  saveBook();
+  syncOurSquad();
   return true;
 }
 
