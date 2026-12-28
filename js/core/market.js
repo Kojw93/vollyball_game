@@ -20,7 +20,9 @@ const MARKET_RULES = {
   ROUNDS: 3,
   ACCEPT: { 1: 1, 2: 0.9, 3: 0.75 }, // 협상 차수마다 원하는 금액의 몇 배부터 도장을 찍는지 (늦을수록 눈을 낮춰요)
   HOME: 1.08,       // 원래 팀이 부른 돈은 이만큼 더 좋게 봐요
-  STRONG: 0.05,     // 전력 1위 팀은 이만큼 더, 꼴찌 팀은 이만큼 덜 좋게 봐요
+  RIVAL: 0.1,       // 1순위: 같은 포지션 경쟁자가 약한 팀을 이만큼까지 더, 센 팀을 이만큼까지 덜 좋게 봐요 (12/28 사용자 결정. 크기는 임시)
+  TOP: 0.04,        // 2순위: 이미 계약된 국내 선수 상위 TOP_N 명이 좋은 팀을 이만큼까지 더 좋게 봐요
+  TOP_N: 5,         // 보호선수 6명 중 한 자리는 새로 온 FA 선수가 쓰니까, 보상선수로 안 나가고 확실히 같이 뛸 5명이에요
   NOISE: 0.06,      // 선수 마음의 흔들림 (±)
   MISSED: 0.7,      // 계약을 못 하고 한 시즌 쉬면 원하는 금액이 줄어요
   OPT_SHARE: 0.2,   // 새 계약에서 옵션이 차지하는 몫
@@ -179,12 +181,25 @@ function setOffer(id, total) {
 
 // 같은 포지션에서 이 선수가 얼마나 도움이 되는지: 지금 주전 중 가장 약한 선수보다 얼마나 좋은지 (표준편차), 자리가 비면 크게
 function gainOf(team, id) {
+  const { rival, n } = rivalOf(team, id);
+  return { gain: skillZ(id) - rival, short: n < MARKET_RULES.DEPTH[personOf(id).pos] };
+}
+// 이 선수가 그 팀에서 주전이 되려면 넘어야 하는 경쟁자(지금 주전 중 가장 약한 선수)의 실력. n = 같은 포지션 선수 수
+function rivalOf(team, id) {
   const pos = personOf(id).pos;
   const z = squadNow(team).filter((c) => c.id !== id && personOf(c.id).pos === pos).map((c) => skillZ(c.id)).sort((a, b) => b - a);
   // 외국인을 아직 안 뽑았으면, 아포짓 한 자리는 외국인이 온다고 생각해요 (실제로도 거의 아포짓이에요)
   if (pos === 'OP' && beforeImports()) { z.push(IMPORT_RULES.MID.F.OP[0]); z.sort((a, b) => b - a); }
   const k = MARKET_RULES.NEED[pos];
-  return { gain: skillZ(id) - (z.length >= k ? z[k - 1] : -2), short: z.length < MARKET_RULES.DEPTH[pos] };
+  return { rival: z.length >= k ? z[k - 1] : -2, n: z.length };
+}
+// FA 선수가 돈 말고 보는 것 → { 팀: 금액에 곱할 값 }. 일곱 팀의 평균과 견줘요
+function faTaste(id) {
+  const R = MARKET_RULES, clamp1 = (v) => Math.max(-1, Math.min(1, v)), avg = (l) => l.reduce((a, b) => a + b, 0) / l.length;
+  const rival = TEAM_IDS.map((t) => rivalOf(t, id).rival);
+  const top = TEAM_IDS.map((t) => avg([...domestic(t).map((c) => skillZ(c.id)).sort((a, b) => b - a), ...Array(R.TOP_N).fill(-2)].slice(0, R.TOP_N))); // 5명이 안 되면 빈자리는 약한 선수로 쳐요
+  const r0 = avg(rival), t0 = avg(top);
+  return Object.fromEntries(TEAM_IDS.map((t, i) => [t, (1 + R.RIVAL * clamp1(r0 - rival[i])) * (1 + R.TOP * clamp1((top[i] - t0) * 2))]));
 }
 // CPU 팀이 이 선수에게 최대 얼마까지 부를지 (0 = 관심 없음)
 function cpuLimit(team, x) {
@@ -260,12 +275,12 @@ const marketDone = () => { const m = book.market; return m.step === 'draft' ? m.
 function faRound() {
   const m = book.market;
   const offers = Object.fromEntries(TEAM_IDS.map((t) => [t, t === m.my ? Object.fromEntries(m.list.filter((x) => x.offer && !x.deal).map((x) => [x.id, x.offer])) : cpuOffers(t)]));
-  const power = m.faFirst ? rankPower(finalRanks()) : makePreviewSafe(); // 외국인을 뽑기 전에는 지난 시즌 순위로 강한 팀을 봐요
+  const taste = new Map(m.list.filter((x) => !x.deal).map((x) => [x, faTaste(x.id)])); // 이번 차수를 시작할 때의 선수단을 봐요
   for (const x of m.list) {
     if (x.deal) continue;
     const bids = TEAM_IDS.filter((t) => offers[t][x.id]).map((t) => {
       const total = offers[t][x.id];
-      const like = (t === x.from ? MARKET_RULES.HOME : 1) * (1 + MARKET_RULES.STRONG * power[t]) * (1 + MARKET_RULES.NOISE * (Math.random() * 2 - 1));
+      const like = (t === x.from ? MARKET_RULES.HOME : 1) * taste.get(x)[t] * (1 + MARKET_RULES.NOISE * (Math.random() * 2 - 1));
       return { t, total, v: total * like };
     }).sort((a, b) => b.v - a.v);
     x.bids = bids.length;
@@ -281,9 +296,9 @@ function faRound() {
 function makePreviewSafe() {
   leagueSquads = book.squads;
   const ok = TEAM_IDS.filter((t) => !teamShort(t));
-  return rankPower(makePreview(ok).map((r) => r.id));
+  const rank = makePreview(ok);
+  return Object.fromEntries(TEAM_IDS.map((t) => { const i = rank.findIndex((r) => r.id === t); return [t, i < 0 ? -1 : 1 - (2 * i) / (TEAM_IDS.length - 1)]; }));
 }
-const rankPower = (rank) => Object.fromEntries(TEAM_IDS.map((t) => { const i = rank.indexOf(t); return [t, i < 0 ? -1 : 1 - (2 * i) / (TEAM_IDS.length - 1)]; }));
 // 협상이 끝났을 때: 남은 선수는 원래 팀이 CPU 이고 돈이 있으면 싸게 붙잡고, 아니면 이번 시즌은 못 뛰어요
 function endFA() {
   const m = book.market;

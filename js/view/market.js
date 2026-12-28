@@ -193,7 +193,7 @@ function faView(m) {
   }).join('');
   const pct = Math.round(MARKET_RULES.ACCEPT[m.step] * 100);
   return `<p class="note">${MARKET_RULES.ROUNDS}번의 협상 중 <b>${m.step}번째</b>예요. ${m.step === 1 ? '선수들은 원하는 총액(연봉+옵션) 이상을 부른 팀 중에서 골라요.' : `이제 원하는 총액의 ${pct}%부터 받아들여요.`}
-      <b>우리 팀 FA 선수(노란 줄)도 제안해야 남아요.</b> 선수들은 원래 팀과 ${m.faFirst ? '지난 시즌 순위가 높은' : '강한'} 팀을 조금 더 좋아해요. 다른 팀도 같이 제안하고, 끝까지 계약을 못 한 선수는 이번 시즌에 못 뛰어요 (두 해 연속이면 프로를 떠나요).</p>
+      <b>우리 팀 FA 선수(노란 줄)도 제안해야 남아요.</b> 선수들은 금액을 가장 크게 보고, 그다음으로 <b>같은 포지션 경쟁자가 약한 팀</b>, 이미 계약된 상위 ${MARKET_RULES.TOP_N}명이 좋은 팀을 봐요. 원래 팀도 조금 더 좋아해요. 다른 팀도 같이 제안하고, 끝까지 계약을 못 한 선수는 이번 시즌에 못 뛰어요 (두 해 연속이면 프로를 떠나요).</p>
     ${capBox(m.my, plan)}
     <details class="mk-mine" ${mkMine ? 'open' : ''}><summary>👥 지금 우리 선수단 (${squadNow(m.my).length}명)</summary>${payTable(m.my)}</details>
     <div class="lg-ctrl"><button class="small go" data-mk="next" ${plan.bad ? 'disabled' : ''}>▶ 협상 ${m.step}차 진행</button>
