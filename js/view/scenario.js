@@ -9,8 +9,8 @@ let scenarioSel = null; // 기록을 보고 있는 경기 번호
 const histText = (hist) => hist.map(([o, p]) => `${o}:${p}`).join(', ');
 const startersText = (s) => `세터 ${s.S} · 아웃사이드 ${s.OH.join(', ')} · 아포짓 ${s.OP} · 미들 ${s.MB.join(', ')} · 리베로 ${s.L}`;
 const wlText = (h) => { const w = setsWon(h); return `${w.our}:${w.opp} ${w.our > w.opp ? '승' : '패'}`; };
-// 실제 방송 결과 칸 (방송 전이면 real 이 null)
-const realText = (real) => (real ? `${wlText(real)}<br><small class="note">${histText(real)}</small>` : '<span class="note">아직 방송 전</span>');
+// 실제 방송 결과 칸 (결과를 모르면 real 이 null)
+const realText = (real) => (real ? `${wlText(real)}<br><small class="note">${histText(real)}</small>` : '<span class="note">아직 결과를 몰라요</span>');
 
 // 점수판 위 한 줄 (js/view/panels.js leagueLine 대신)
 function scenarioLine() {

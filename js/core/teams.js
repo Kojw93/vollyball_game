@@ -99,7 +99,8 @@ const originalCache = {};
 function originalPeople(team) {
   return (originalCache[team] ||= TEAM_POS_ORDER.flatMap((pos) => teamInfo(team)[pos].split(',').map((txt) => {
     const p = parsePlayer(txt);
-    return { ...p, id: `${team}:${p.num}`, from: team, pos };
+    const { rate } = teamInfo(team); // 시나리오 팀은 능력치를 따로 정해요 (js/core/scenario-ratings.js)
+    return { ...p, id: `${team}:${p.num}`, from: team, pos, ...(rate ? rate({ ...p, pos }) : {}) };
   })));
 }
 //  리그에 새로 온 외국인 선수는 'new:…' (js/core/newcomers.js), 신인과 고교·대학·실업 선수는 'am:…' (js/core/amateur.js 가 만들어요)
@@ -130,6 +131,7 @@ function makePlayer(m) {
     ...(m.height ? bodyOf(m.pos, m.height) : {}),
     ...(m.ratings || ratingOf(m.from, m.name)), rated: true,
     ...(m.look ? { look: m.look } : {}), // 지어낸 선수의 겉모습
+    ...(m.linked ? { linked: true } : {}), // 능력치를 연동한 시나리오 선수 (js/core/scenario-ratings.js)
     ...(m.captain ? { captain: m.captain } : {}),
     ...(m.injured ? { injured: true } : {}),
     ...(m.face != null ? { face: m.face } : {}), // 등번호가 바뀐 선수의 원래 번호 (겉모습 찾기용, js/view/look.js)
@@ -153,7 +155,7 @@ function buildTeam(id) {
     }
   }
   // 기본 선발: 포지션마다 능력치 좋은 순 (부상 선수는 빼요. 다 부상이면 그래도 넣어요)
-  //  능력치가 다 같은 시나리오 팀은 앞에 쓴 선수부터예요
+  //  능력치가 같으면 앞에 쓴 선수부터예요
   for (const pos of TEAM_POS_ORDER) byPos[pos].sort((a, b) => starterScore(roster[b]) - starterScore(roster[a]));
   const fit = (pos) => byPos[pos].filter((i) => !roster[i].injured);
   const pick = (pos, n) => { const a = fit(pos); return a.length >= n ? a.slice(0, n) : a.concat(byPos[pos]).slice(0, n); };
@@ -231,10 +233,11 @@ function toNewScale(saved, fresh = []) {
 //  임시값 그대로인 것만 새 능력치로 바꿔요 (직접 고친 값은 그대로). rated = 이미 바꾼 선수
 function fillRatings(saved, fresh) {
   for (const p of saved) {
-    if (p.rated) continue;
-    p.rated = true;
     const f = fresh.find((q) => q.num === p.num && q.name === p.name && q.pos === p.pos);
+    if (p.rated && !(f && f.linked && !p.linked)) continue; // 시나리오 선수는 나중에(12/28) 연동해서 한 번 더 봐요
+    p.rated = true;
     if (!f) continue;
+    if (f.linked) p.linked = true;
     const old = benchPlayer(p.num, p.name, p.pos);
     for (const k of RATING_KEYS) if (p[k] === old[k]) p[k] = f[k];
   }
