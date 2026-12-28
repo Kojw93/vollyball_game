@@ -24,7 +24,7 @@ function won(v) {
 const mkP = (id) => playerOf(id);
 const mkName = (id) => `${posTag(mkP(id))} <b>${escapeHtml(mkP(id).name)}</b>`;
 // 포지션마다 중요한 능력치만 짧게
-const mkSkill = (id) => SCOUT_RULES.STAR_STATS[mkP(id).pos].map(([n, val]) => `${n} ${val(mkP(id))}`).join(' · ');
+const mkSkill = (id) => [ageText(id), ...SCOUT_RULES.STAR_STATS[mkP(id).pos].map(([n, val]) => `${n} ${val(mkP(id))}`)].filter(Boolean).join(' · '); // "24세 · 공격 9 · …"
 const needText = (c) => (c.k === 'F' ? '외국인' : c.k === 'A' ? '아시아쿼터' : c.need <= 1 ? '<b>이번 시즌</b>' : `${c.need}시즌`);
 
 // 샐러리캡 막대 하나
@@ -229,8 +229,8 @@ function tradeView() {
 function payTable(team) {
   const list = squadNow(team).sort((a, b) => (a.k === 'D') - (b.k === 'D') || (b.pay + b.opt || 0) - (a.pay + a.opt || 0));
   const est = (c) => (c.est ? '<small title="자료가 없어서 능력치로 정한 값">*</small>' : '');
-  return `<div class="scroll"><table class="rec-table lg-table"><tr><th>선수</th><th>연봉</th><th>옵션</th><th>FA까지</th></tr>
-    ${list.map((c) => `<tr><td class="nm">${posTag(mkP(c.id))} <small class="ro-no">${c.num}</small> ${escapeHtml(mkP(c.id).name)}${c.dy === book.year ? ' <small>신인</small>' : ''}</td>${c.k === 'D'
+  return `<div class="scroll"><table class="rec-table lg-table mk-pay"><tr><th>선수</th><th>나이</th><th>연봉</th><th>옵션</th><th>FA까지</th></tr>
+    ${list.map((c) => `<tr><td class="nm">${posTag(mkP(c.id))} <small class="ro-no">${c.num}</small> ${escapeHtml(mkP(c.id).name)}${c.dy === book.year ? ' <small>신인</small>' : ''}</td><td>${ageOf(c.id)}</td>${c.k === 'D'
     ? `<td>${won(c.pay)}${est(c)}</td><td>${c.opt ? won(c.opt) : '-'}</td>` : `<td colspan="2">${usd(c.usd)}${est(c)}</td>`}<td class="nm">${needText(c)}</td></tr>`).join('')}
   </table></div>`;
 }
