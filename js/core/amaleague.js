@@ -17,8 +17,11 @@ const AMA_RULES = {
   // 고교는 해마다 3명씩 꼭 들어오고(세 가지를 번갈아), EXTRA 확률로 한 명 더 와요. 그래서 세 학년을 합치면 늘 선발을 채울 수 있어요
   COHORT: [['S', 'OH', 'MB'], ['OH', 'L', 'MB'], ['OH', 'OP', 'MB']],
   EXTRA: 0.45, EXTRA_POS: ['OH', 'OH', 'OH', 'S', 'S', 'L', 'L', 'MB'],
+  SCOUTS: ['csuwon'], // 해마다 빈자리를 제 실력(AMATEUR.CLUB_LEVEL)에 맞는 새 선수로 채우는 실업팀
   LINEUP: { S: 1, OH: 2, OP: 1, MB: 2, L: 1 },
 };
+// 프로에서 뛰었던 선수인지 (수원특례시청이 데려온 선수들도 프로 출신으로 봐요). 드래프트 신청과 실업 신인상은 못 해요
+const wasPro = (id) => !isAmateur(id) || AMA_RULES.SCOUTS.includes(amateurOf(id).club.id);
 const amaClubs = (lv) => AMATEUR.CLUBS.filter((c) => c.lv === lv);
 const FIRST_AMA_YEAR = 2027;  // 게임에서 처음 하는 해
 const amaNoBase = (year) => 200 + (year - FIRST_AMA_YEAR + 3) * 80; // 그해에 처음 나오는 선수들의 이름 순서 번호 (0~63 고1, 64~77 대학·실업 빈자리, 78~79 재외동포)
@@ -202,7 +205,7 @@ function makeAmaAwards(S, lv) {
   });
   return {
     mvp: vote(players.map((p) => ({ who: who(p), score: playerValue(p.L) * mul(p.team) }))),
-    young: vote(players.filter((p) => manOf(p).grade === 1 && isAmateur(manOf(p).id)).map((p) => ({ who: who(p), score: playerValue(p.L) }))),
+    young: vote(players.filter((p) => manOf(p).grade === 1 && !wasPro(manOf(p).id)).map((p) => ({ who: who(p), score: playerValue(p.L) }))),
     coach: vote(table.map((r) => ({ who: { club: r.id, rank: r.rank, pred: S.lv[lv].power[r.id] }, score: (r.pts / (r.played * 3)) * 100 + ((S.lv[lv].power[r.id] - r.rank) / last) * 60 }))),
     best7,
   };
@@ -234,15 +237,19 @@ function rollAma() {
     if (c) clubs[c.k.id].push({ id: x.id, y: year + 1 });
     return !!c;
   };
+  // 선발을 못 채우거나 실력을 지켜야 하는 팀에 새로 오는 선수의 이름 순서 번호
+  let no = amaNoBase(year + 1) + 64;
+  const recruit = (club, pos) => clubs[club].push({ id: amateurId(club, year + 1, pos, no++, book.seed), y: year + 1 });
+  // 수원특례시청은 해마다 프로 경력이 있는 선수들을 데려와서 센 팀을 지켜요 (안 그러면 몇 해 만에 다른 실업팀과 똑같아져요)
+  for (const club of AMA_RULES.SCOUTS) for (const [pos, n] of Object.entries(AMA_RULES.SQUAD.C)) while (count(club, pos) < n && no < amaNoBase(year + 1) + 74) recruit(club, pos);
   for (const x of best(a.wait.map((id) => ({ id })))) enter('C', x); // 프로를 떠난 선수가 먼저
   const seniors = best(free(Object.values(highCohort(year - 2, book.seed)).flat().map((id) => ({ id }))));
   const rest = seniors.filter((x, i) => !(i < 8 && rand() < 0.35 && enter('C', x))); // 고3 몇 명은 바로 실업팀으로
   for (const x of best(grads)) enter('C', x);
   for (const x of rest) enter('U', x);
   // 선발을 못 채우는 팀은 새 선수를 한 명씩 받아요 (드문 일이에요)
-  let no = amaNoBase(year + 1) + 64;
   for (const club of Object.keys(clubs)) {
-    for (const [pos, n] of Object.entries(AMA_RULES.LINEUP)) while (count(club, pos) < n) clubs[club].push({ id: amateurId(club, year + 1, pos, no++, book.seed), y: year + 1 });
+    for (const [pos, n] of Object.entries(AMA_RULES.LINEUP)) while (count(club, pos) < n) recruit(club, pos);
   }
   book.ama = { year: year + 1, clubs, drafted: {}, wait: [] };
 }

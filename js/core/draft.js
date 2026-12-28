@@ -24,7 +24,7 @@ const DRAFT_RULES = {
   SCOUT: 0.3,                      // 스카우트 평가가 실제 실력과 어긋나는 정도
   // CPU 가 라운드마다 뽑는 기준 (스카우트 평가가 이보다 좋아야 해요)와, 뽑을 마음이 있을 확률
   CPU: [[-9, 1], [-1.35, 0.92], [-1.1, 0.4], [-1, 0.2], [-1.5, 0.35]],
-  OLDER: { H: 0, U: 0.6, C: 0.8, K: 0 },  // CPU 는 비슷하면 더 어린 고3을 골라요
+  OLDER: { H: 0, U: 0.6, C: 1, K: 0 },  // CPU 는 비슷하면 더 어린 고3을 골라요
   PICK_PRICE: { 1: [9200, 8400, 7600, 6800, 6200, 5700, 5200], 2: [4300, 4200, 4100, 4000, 3900, 3800, 3700] }, // 트레이드에서 보는 지명권 가치 (만원, 순위가 낮은 팀 것부터)
 };
 const roundName = (r) => (r > 4 ? '수련선수' : `${r}라운드`);
@@ -65,7 +65,7 @@ const abroadFull = (team, id) => isAbroad(id) && squadNow(team).filter((c) => c.
 // 신청한 선수들 (스카우트 평가가 좋은 순서)
 function draftPool() {
   const a = ensureAma(), byScout = (x, y) => scoutOf(y) - scoutOf(x);
-  const from = (lv, n) => amaClubs(lv).flatMap((c) => a.clubs[c.id]).map((x) => x.id).filter(isAmateur).sort(byScout).slice(0, n); // 프로에서 뛰었던 선수는 신청 못 해요
+  const from = (lv, n) => amaClubs(lv).flatMap((c) => a.clubs[c.id]).map((x) => x.id).filter((id) => !wasPro(id)).sort(byScout).slice(0, n); // 프로에서 뛰었던 선수는 신청 못 해요
   return [...Object.values(highCohort(a.year - 2, book.seed)).flat(), ...from('U', DRAFT_RULES.COLLEGE), ...from('C', DRAFT_RULES.CORP), ...abroadPool(a.year)].sort(byScout);
 }
 //  market.draft = { ranks: 지난 시즌 순위, order: 추첨으로 나온 1라운드 순서, list: 신청한 선수, seq: [{ r, no 라운드 안의 순번, from 원래 주인, team, id 뽑은 선수 | null 건너뜀 }], at: 지금 차례, on: 지명을 시작했는지, done }
