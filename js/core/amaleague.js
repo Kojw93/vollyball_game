@@ -21,10 +21,10 @@ const AMA_RULES = {
   CORP_GAP: 0.3, // 실업팀은 제 평균 실력(corpLevel)보다 이만큼 아래인 선수까지 받아요
   LINEUP: { S: 1, OH: 2, OP: 1, MB: 2, L: 1 },
 };
-// 프로에서 뛰었던 선수인지 (실업팀이 데려온 경력 선수도 프로 출신으로 봐요). 드래프트 신청과 실업 신인상은 못 해요
+// 프로에서 뛰었던 선수인지 (실업팀이 데려온 지어낸 경력 선수도 프로 출신으로 봐요). 드래프트 신청과 실업 신인상은 못 하지만, 시즌 중에 바로 등록할 수 있어요
 const wasPro = (id) => {
   if (amaSeasons.some((S) => S.drafted[id])) return true; // 드래프트에서 뽑혔던 선수
-  if (isAmateur(id)) return amateurOf(id).club.lv === 'C';
+  if (isAmateur(id)) return amateurOf(id).club.lv === 'C' && !(id.endsWith('.real') && CORPS_NEVER_PRO.includes(personOf(id).name));
   return !(isRookie26(id) && amaSeasons.some((S) => S.year === FIRST_SEASON)); // 2026년 드래프트를 한 리그에서 안 뽑힌 실제 신인은 프로가 아니에요
 };
 // 이 선수가 처음 다니던 팀 (프로에서 시작한 선수는 undefined)

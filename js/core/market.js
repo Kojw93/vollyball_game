@@ -448,14 +448,16 @@ function doTrade(other, give, get) {
 }
 
 // ---------- 시즌 중 선수 등록 ----------
-//  소속 팀이 없는 선수(방출된 선수)와 실업팀 선수를 시즌 중에 데려와요. 3라운드가 끝날 때까지예요.
+//  소속 팀이 없는 선수(방출된 선수)와 프로에서 뛴 적이 있는 실업팀 선수를 시즌 중에 데려와요. 3라운드가 끝날 때까지예요.
 //  실제 규정: 4라운드 시작일부터 FA 협상이 끝날 때까지는 선수 등록을 못 해요 (SBS N1006572998, 2021년 조송화 선수 때).
+//  프로에 처음 오는 선수(대학 선수, 프로 경험이 없는 실업 선수)는 드래프트로만 와요 (12/28 사용자 결정, 실제와 같게).
 //  FA 협상에서 계약을 못 한 선수는 그 시즌에 못 뛰어서 여기에 안 나와요. CPU 팀은 아직 안 해요.
 const signProblem = () => (book && book.market ? '시즌을 시작하면 할 수 있어요.' : !book ? '아직 시즌을 시작하지 않았어요.' : seasonMoveProblem('선수 등록은', lastTradeRound));
 const signPay = (id) => Math.max(CONTRACT_RULES.MIN_PAY, to100(priceOf(id) * MARKET_RULES.SIGN_PAY));
 // 데려올 수 있는 선수들 [{ id, from: 원래 프로 팀이나 실업팀, corp: 실업팀 선수인지, pay }] (좋은 선수부터)
 function signList() {
-  const corps = amaClubs('C').flatMap((c) => ensureAma().clubs[c.id].map((x) => ({ id: x.id, from: c.id, corp: true })));
+  const banned = (id) => book.year === FIRST_SEASON && id.endsWith('.real') && CORPS_UNSIGNED_2026.includes(pname0(id));
+  const corps = amaClubs('C').flatMap((c) => ensureAma().clubs[c.id].filter((x) => wasPro(x.id) && !banned(x.id)).map((x) => ({ id: x.id, from: c.id, corp: true })));
   return [...book.out.filter((o) => o.free).map((o) => ({ id: o.c.id, from: o.from, corp: false })), ...corps]
     .map((x) => ({ ...x, pay: signPay(x.id) })).sort((a, b) => skillZ(b.id) - skillZ(a.id));
 }
