@@ -8,7 +8,7 @@
 //   - 시즌 중 교체: 외국인·아시아쿼터 각각 2번, 5라운드까지. 개막 전 교체는 세지 않아요.
 //   - 외국인·아시아쿼터는 트레이드할 수 없어요 (12/28 사용자 확인).
 //   - 2026-27 시즌 외국인은 자유계약이 아니라 드래프트였어요 (아래 "2026년 외국인 드래프트"). "2026-27 오프시즌부터" 시작한 리그에서만 해요.
-//  순서: 이적시장의 맨 처음(step 'imp')에 (2026년이면 외국인 드래프트를 먼저 하고) 3번 협상해요. 남은 선수는 시즌 중 교체 후보(book.pool)가 돼요.
+//  순서: 이적시장에서 FA 협상과 보상이 끝나면(step 'imp') (2026년이면 외국인 드래프트를 먼저 하고) 3번 협상해요. 남은 선수는 시즌 중 교체 후보(book.pool)가 돼요.
 //  임시로 정한 것: 원하는 금액, CPU 가 고르는 기준, 해외로 떠날 확률, 교체를 결정하는 기준 (IMPORT_RULES)
 // =====================================================================
 
@@ -196,6 +196,14 @@ function fixOldForeign() {
   saveBook();
 }
 fixOldForeign();
+// 예전 저장: 외국인부터 하던 순서로 막 연 첫 이적시장(아직 재계약도 안 정함)이면 FA 협상부터 하도록 바꿔요
+function fixOldOrder() {
+  const m = book && book.market;
+  if (!m || m.faFirst || m.step !== 'imp' || !m.fd || m.fd.step !== 'keep' || m.imp.some((x) => x.deal)) return;
+  startWithFA();
+  saveBook();
+}
+fixOldOrder();
 
 // ---------- 협상 한 차수 ----------
 function importRound() {
@@ -221,7 +229,7 @@ function importRound() {
   if (m.impRound < IMPORT_RULES.ROUNDS) m.impRound++;
   else endImports();
 }
-// 협상 끝: CPU 팀의 빈자리는 남은 선수로 채우고, 나머지는 교체 후보로. 그다음 국내 선수 FA 협상을 열어요
+// 협상 끝: CPU 팀의 빈자리는 남은 선수로 채우고, 나머지는 교체 후보로. 그다음은 트레이드예요 (예전 순서로 하던 저장이면 FA 협상)
 function endImports() {
   const m = book.market, power = makePreviewSafe();
   for (const t of TEAM_IDS.filter((x) => x !== m.my).sort((a, b) => power[a] - power[b])) {
@@ -229,7 +237,8 @@ function endImports() {
   }
   for (const x of m.imp) if (!x.deal && x.held) addNews('left', { id: x.id, from: x.from });
   book.pool = m.imp.filter((x) => !x.deal && !x.held).map(({ id, k, ask, yr }) => ({ id, k, ask, yr }));
-  openFA();
+  if (m.faFirst) m.step = 'trade';
+  else openFA();
 }
 
 // ---------- 교체 ----------
