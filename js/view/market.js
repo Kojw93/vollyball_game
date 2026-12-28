@@ -5,12 +5,13 @@
 //  - 계산과 규칙은 js/core/market.js, js/core/foreign.js(외국인), js/core/contracts.js. 여기는 보여주고 버튼만 받아요.
 // =====================================================================
 
-const MK_VIEWS = [['pay', '팀별 연봉·계약'], ['trade', '트레이드'], ['swap', '외국인 교체'], ['news', '이적 소식'], ['rule', '규칙']];
+const MK_VIEWS = [['pay', '팀별 연봉·계약'], ['trade', '트레이드'], ['swap', '외국인 교체'], ['sign', '선수 등록'], ['news', '이적 소식'], ['rule', '규칙']];
 let mkView = 'pay';
 let mkTeam = null;                       // 연봉표에서 보고 있는 팀 (null = 우리 팀)
 let mkTrade = { other: null, give: [], get: [], msg: '' }; // 트레이드에서 고르는 중인 것
 let mkSwap = { k: 'F', out: undefined, msg: '' }; // 외국인 교체: 고른 자리 (out = 내보낼 선수, null = 빈자리)
 let mkKind = 'F';                        // 외국인 협상에서 보는 종류 (F 외국인, A 아시아쿼터)
+let mkSignMsg = '';                      // 선수 등록이 됐을 때 보여줄 말
 let mkMsg = '';                          // 버튼을 눌렀는데 안 됐을 때 보여줄 말
 let mkPos = '';                          // FA 목록에서 볼 포지션 ('' = 모두)
 let mkMine = false;                      // FA 협상 중 우리 선수단을 펼쳤는지
@@ -51,7 +52,7 @@ function renderMarket() {
       <p><button class="link" data-mk="undo">이적시장 처음부터 다시</button></p>`;
   }
   const tabs = MK_VIEWS.map(([id, n]) => `<button class="small ${id === mkView ? 'on' : ''}" data-mk-view="${id}">${n}</button>`).join('');
-  const body = mkView === 'trade' ? tradeView() : mkView === 'swap' ? swapView() : mkView === 'news' ? newsView() : mkView === 'rule' ? ruleView() : payView();
+  const body = mkView === 'trade' ? tradeView() : mkView === 'swap' ? swapView() : mkView === 'sign' ? signView() : mkView === 'news' ? newsView() : mkView === 'rule' ? ruleView() : payView();
   return `<div class="rec-pick wrap">${tabs}</div>${body}`;
 }
 
@@ -65,25 +66,26 @@ function importView(m) {
   const left = m.imp.filter((x) => !x.deal && x.k === mkKind), done = m.imp.filter((x) => x.deal);
   const rows = left.map((x) => {
     const ours = x.from === m.my, can = canBid(x, m.my);
-    const where = x.from ? `${teamDot(x.from)}${tname(x.from)} · 한국 ${x.yr}년차` : '새 선수';
-    const act = x.offer
+    const where = x.from ? `${teamDot(x.from)}${tname(x.from)} · 한국 ${x.yr}년차${x.yr > 1 && m.full ? ' 이상' : ''}` : isNewcomer(x.id) ? '새 선수' : x.yr > 1 ? '한국에서 뛴 적이 있어요' : '한국은 처음이에요';
+    const act = x.offer && x.fixed ? `<b class="mk-off">${ours ? '재계약' : '뽑기'} 신청</b> <button class="link" data-mk-imp="${x.id}|0">취소</button>`
+      : x.offer
       ? `<button class="small" data-mk-imp="${x.id}|-1" aria-label="1만 달러 낮추기">−</button><b class="mk-off">${usd(x.offer)}</b><button class="small" data-mk-imp="${x.id}|1" aria-label="1만 달러 올리기" ${x.offer >= usdCap(x.k, x.yr) ? 'disabled' : ''}>＋</button>
         <button class="link" data-mk-imp="${x.id}|0">취소</button>`
-      : can ? `<button class="small" data-mk-imp="${x.id}|ask" ${room > 0 ? '' : 'disabled'}>제안하기</button>` : '<small class="note">원래 팀이 먼저 협상해요</small>';
+      : can ? `<button class="small" data-mk-imp="${x.id}|ask" ${room > 0 ? '' : 'disabled'}>${!x.fixed ? '제안하기' : ours ? '재계약하기' : '뽑기 신청'}</button>` : '<small class="note">원래 팀이 먼저 협상해요</small>';
     return `<li class="${ours ? 'mine' : ''} ${x.offer ? 'offer' : ''}"><div class="who">${mkWho(x.id)}<br><small>${where}</small><br><small>${mkSkill(x.id)}</small></div>
-      <div class="ask"><small>원하는 연봉</small> <b>${usd(x.ask)}</b>${m.impRound > 1 ? `<br><small>지난 협상에서 ${x.held ? '원래 팀 제안을 거절' : x.bids ? `${x.bids}팀이 제안` : '제안 없음'}</small>` : ''}</div>
+      <div class="ask"><small>${x.fixed ? '정해진 연봉' : '원하는 연봉'}</small> <b>${usd(x.ask)}</b>${m.impRound > 1 ? `<br><small>지난 협상에서 ${x.held ? '원래 팀 제안을 거절' : x.bids ? `${x.bids}팀이 제안` : '제안 없음'}</small>` : ''}</div>
       <div class="act">${act}</div></li>`;
   }).join('');
-  const pct = Math.round(IMPORT_RULES.ACCEPT[m.impRound] * 100), A = importSlots('A');
+  const fixed = m.imp.some((x) => x.fixed), pct = Math.round(IMPORT_RULES.ACCEPT[m.impRound] * 100), A = importSlots('A');
   const lefts = book.log.filter((n) => n.year === m.year && n.type === 'left' && n.from === m.my);
   return `<p class="note">국내 선수 FA보다 먼저, 외국인 1명과 아시아쿼터 ${A}명을 구해요. 계약이 한 시즌씩이라 <b>우리 선수(노란 줄)도 다시 제안해야 남아요.</b>
-      ${IMPORT_RULES.ROUNDS}번의 협상 중 <b>${m.impRound}번째</b>예요. ${m.impRound === 1 ? '원하는 연봉 이상을 부른 팀 중에서 선수가 골라요.' : `이제 원하는 연봉의 ${pct}%부터 받아들여요.`} 샐러리캡에는 안 들어가요.</p>
+      ${IMPORT_RULES.ROUNDS}번의 협상 중 <b>${m.impRound}번째</b>예요. ${fixed ? '아시아쿼터는 ' : ''}${m.impRound === 1 ? '원하는 연봉 이상을 부른 팀 중에서 선수가 골라요.' : `이제 원하는 연봉의 ${pct}%부터 받아들여요.`} 샐러리캡에는 안 들어가요.</p>
     ${lefts.length ? `<p class="note">✈️ 우리 팀을 떠나 해외 리그로 간 선수: ${lefts.map((n) => mkName(n.id)).join(', ')}</p>` : ''}
     ${mine.length ? `<p class="mk-ok">✅ 우리와 계약: ${mine.map((x) => `${mkName(x.id)} (${KIND_NAME[x.k]})`).join(', ')}</p>` : ''}
     <details class="mk-mine" ${mkMine ? 'open' : ''}><summary>👥 지금 우리 선수단 (${squadNow(m.my).length}명)</summary>${payTable(m.my)}</details>
     <div class="lg-ctrl"><button class="small go" data-mk="next">▶ 협상 ${m.impRound}차 진행</button><span class="note">제안 ${m.imp.filter((x) => x.offer).length}명</span></div>
     <div class="rec-pick wrap">${chips}</div>
-    <p class="note">${mkKind === 'F' ? `외국인 연봉 상한은 ${usd(usdCap('F', 1))}예요.` : `아시아쿼터 연봉 상한은 1년차 ${usd(usdCap('A', 1))}, 2년차부터 ${usd(usdCap('A', 2))}예요. 한국에서 1년을 뛴 선수는 원래 팀이 먼저 협상하고, 그 제안을 거절하면 다른 팀에도 못 가요.`} ${room > 0 ? `빈자리가 ${room}개 있어요.` : '자리를 다 채웠어요.'}</p>
+    <p class="note">${mkKind === 'F' && fixed ? `이번에는 외국인을 <b>드래프트</b>로 뽑아요. 연봉은 정해져 있어요 (한국 1년차 ${usd(usdCap('F', 1))}, 2년차부터 ${usd(usdCap('F', 2))}). 1차에는 지난 시즌 팀만 재계약할 수 있고, 여러 팀이 같은 선수를 신청하면 추첨 순서가 빠른 팀이 데려가요.<br>🎱 추첨 순서: ${m.fOrder.map((t) => (t === m.my ? `<b>${tname(t)}</b>` : tname(t))).join(', ')}.` : mkKind === 'F' ? `외국인 연봉 상한은 ${usd(usdCap('F', 1))}예요.` : `아시아쿼터 연봉 상한은 1년차 ${usd(usdCap('A', 1))}, 2년차부터 ${usd(usdCap('A', 2))}예요. 한국에서 1년을 뛴 선수는 원래 팀이 먼저 협상하고, 그 제안을 거절하면 다른 팀에도 못 가요.`} ${room > 0 ? `빈자리가 ${room}개 있어요.` : '자리를 다 채웠어요.'}</p>
     <ul class="mk-list">${rows}</ul>
     ${done.length ? `<h3>계약한 선수</h3><ul class="mk-news">${done.map((x) => `<li class="${x.deal.team === m.my || x.from === m.my ? 'mine' : ''}">${mkName(x.id)} ${x.deal.team === x.from ? `${teamDot(x.from)}${tname(x.from)} 재계약` : `${x.from ? teamDot(x.from) + tname(x.from) : '새 선수'} → ${teamDot(x.deal.team)}<b>${tname(x.deal.team)}</b>`} · ${usd(x.deal.usd)}</li>`).join('')}</ul>` : ''}`;
 }
@@ -105,6 +107,24 @@ function swapView() {
     <p class="note">${left === Infinity ? '시즌을 시작하기 전에는 몇 번이든 바꿀 수 있어요.' : `이번 시즌에 ${['F', 'A'].map((k) => `${KIND_NAME[k]} ${swapsLeft(my, k)}번`).join(', ')} 더 바꿀 수 있어요 (${lastSwapRound(season.rounds)}라운드까지). 내보낸 선수는 해외로 떠나요.`}</p>
     <h4>누구 자리를 바꿀까요?</h4>${seat}
     <h4>데려올 수 있는 ${KIND_NAME[S.k]}</h4><ul class="mk-list">${rows || '<li class="note">남은 선수가 없어요.</li>'}</ul>`;
+}
+
+// ---------- 시즌 중 선수 등록 ----------
+function signView() {
+  const why = signProblem(), my = tradeTeam();
+  if (why) return `<p class="note">${why}</p>`;
+  const list = signList();
+  const chips = ['', ...TEAM_POS_ORDER].map((p) => `<button class="small ${p === mkPos ? 'on' : ''}" data-mk-pos="${p}">${p || '모두'} ${list.filter((x) => !p || mkP(x.id).pos === p).length}</button>`).join('');
+  const rows = list.filter((x) => !mkPos || mkP(x.id).pos === mkPos).map((x) => {
+    const no = checkSign(my, x);
+    return `<li><div class="who">${mkName(x.id)} <small>${x.corp ? clubInfo(x.from).name : `${teamDot(x.from)}${tname(x.from)}에서 방출`}</small><br><small>${mkSkill(x.id)}</small></div>
+      <div class="ask"><small>연봉</small> <b>${won(x.pay)}</b>${no ? `<br><small>${no}</small>` : ''}</div>
+      <div class="act"><button class="small" data-mk-sign="${x.id}" ${no ? 'disabled' : ''}>등록하기</button></div></li>`;
+  }).join('');
+  return `<h3>선수 등록</h3>${mkSignMsg ? `<p class="mk-ok">${mkSignMsg}</p>` : ''}
+    <p class="note">시즌 중에 소속 팀이 없는 선수나 실업팀 선수를 데려올 수 있어요 (${lastTradeRound(season.rounds)}라운드까지). FA 협상에서 계약을 못 한 선수는 이번 시즌에 못 뛰어서 여기에 없어요.</p>
+    ${capBox(my)}${cutBox()}
+    <div class="rec-pick wrap">${chips}</div><ul class="mk-list">${rows || '<li class="note">이 포지션에는 데려올 선수가 없어요.</li>'}</ul>`;
 }
 
 // ---------- FA 협상 ----------
@@ -178,7 +198,7 @@ function openTradeView(m) {
   return `<h3>이번 이적시장 결과</h3>${newsList(m.year)}
     ${capBox(m.my)}${go}
     ${['F', 'A'].some((k) => openSlots(m.my, k) > 0) ? '<p class="note bad">⚠ 외국인·아시아쿼터 자리가 비어 있어요. 아래에서 데려올 수 있어요.</p>' : ''}
-    ${cutBox(m)}
+    ${cutBox()}
     ${book.pool.length ? swapView() : ''}
     ${tradeView()}`;
 }
@@ -234,12 +254,13 @@ function newsLine(n) {
     : n.type === 'fa' ? `${mkName(n.id)} ${t(n.from)} → <b>${t(n.to)}</b> · ${won(n.total)}`
       : n.type === 'out' ? `${mkName(n.id)} 계약 못 함 (이번 시즌 못 뜀)`
           : n.type === 'comp' ? `${mkName(n.id)} 보상: ${t(n.from)} → ${t(n.to)} ${n.pick ? `${mkName(n.pick)} + ` : ''}${won(n.cash)}`
-          : n.type === 'imp' ? `${mkName(n.id)} ${n.from ? t(n.from) : natOf(n.id)} → <b>${t(n.to)}</b> · ${usd(n.usd)}`
+          : n.type === 'imp' ? `${mkName(n.id)} ${n.from ? t(n.from) : natOf(n.id) || '새로 옴'} → <b>${t(n.to)}</b> · ${usd(n.usd)}`
           : n.type === 'impstay' ? `${mkName(n.id)} ${t(n.to)} 재계약 · ${usd(n.usd)}`
           : n.type === 'left' ? `${mkName(n.id)} ${t(n.from)} → 해외 리그`
           : n.type === 'swap' ? `외국인 교체: ${t(n.to)} ${n.out ? mkName(n.out) + ' → ' : ''}${mkName(n.id)}`
           : n.type === 'draft' ? `드래프트 ${roundName(n.round)} ${n.no}순위: ${mkName(n.id)} <small>${clubInfo(n.from).name}</small> → <b>${t(n.to)}</b>`
           : n.type === 'release' ? `${mkName(n.id)} ${t(n.from)}에서 방출`
+          : n.type === 'sign' ? `선수 등록: ${mkName(n.id)} <small>${clubInfo(n.from) ? clubInfo(n.from).name : `${tname(n.from)}에서 방출`}</small> → <b>${t(n.to)}</b> · ${won(n.pay)}`
           : n.type === 'leave' ? `${mkName(n.id)} 프로를 떠남 (두 해 연속 계약 못 함)`
           : n.type === 'fill' ? `${mkName(n.id)} → ${t(n.to)} (급하게 채움)`
             : `트레이드: ${t(n.from)} ${names(n.give)} ↔ ${t(n.to)} ${names(n.get)}`;
@@ -247,7 +268,7 @@ function newsLine(n) {
 }
 function newsList(year) {
   const L = book.log.filter((n) => n.year === year);
-  const order = ['swap', 'trade', 'imp', 'fa', 'comp', 'impstay', 'left', 'draft', 'out', 'release', 'leave', 'fill', 'stay'];
+  const order = ['swap', 'trade', 'sign', 'imp', 'fa', 'comp', 'impstay', 'left', 'draft', 'out', 'release', 'leave', 'fill', 'stay'];
   L.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
   return L.length ? `<ul class="mk-news">${L.map(newsLine).join('')}</ul>` : '<p class="note">옮긴 선수가 없어요.</p>';
 }
@@ -266,38 +287,39 @@ function ruleView() {
       <li><b>보상</b> (직전 시즌 연봉 기준): A등급(1억 초과)은 연봉의 200%와 보상선수 1명, 또는 300%. 원래 팀이 골라요. B등급(5천만~1억)은 300%, C등급(5천만 미만)은 150%예요.</li>
       <li><b>보호선수</b>: A등급 선수를 데려온 팀은 ${R.PROTECT}명을 묶을 수 있어요.</li>
       <li><b>트레이드</b>: 이적시장 때와, 시즌 중에는 3라운드까지 할 수 있어요. 실제 규정도 4라운드가 시작되면 국내 선수를 못 옮겨요. 짧은 시즌이면 절반까지예요 (4라운드면 2라운드, 2라운드면 1라운드).</li>
-      <li><b>외국인·아시아쿼터 계약</b>: 한 시즌씩 계약하고, 2027-28 시즌부터 시즌 사이에 자유계약으로 팀을 옮겨요. 트레이드는 할 수 없어요. 연봉 상한은 외국인 ${IMPORT_RULES.CAP.F[1]}만 달러, 아시아쿼터 1년차 ${IMPORT_RULES.CAP.A[0]}만, 2년차부터 ${IMPORT_RULES.CAP.A[1]}만 달러예요. 샐러리캡에는 안 들어가요.</li>
+      <li><b>외국인·아시아쿼터 계약</b>: 한 시즌씩 계약하고, 시즌 사이에 자유계약으로 팀을 옮겨요. 외국인은 2027-28 시즌부터 자유계약이고, 2026-27 시즌에는 드래프트로 뽑아요 (재계약 먼저, 그다음 구슬 추첨 순서). 트레이드는 할 수 없어요. 연봉 상한은 외국인 ${IMPORT_RULES.CAP.F[1]}만 달러, 아시아쿼터 1년차 ${IMPORT_RULES.CAP.A[0]}만, 2년차부터 ${IMPORT_RULES.CAP.A[1]}만 달러예요. 샐러리캡에는 안 들어가요.</li>
       <li><b>외국인 교체</b>: 시즌 중에는 5라운드까지, 외국인과 아시아쿼터를 각각 ${IMPORT_RULES.SWAPS}번 바꿀 수 있어요. 짧은 시즌은 4라운드면 3라운드, 2라운드면 1라운드까지예요. 개막 전에 바꾸는 건 세지 않아요.</li>
       <li>새로 오는 외국인·아시아쿼터 선수는 게임이 지어낸 선수예요.</li>
-      <li><b>신인 드래프트</b> (2027-28 시즌부터, 시즌 시작 바로 전): 고3과 전에 안 뽑힌 대학·실업 선수가 신청해요. 지난 시즌 최종 순위의 역순으로 구슬 100개(7위 35, 6위 30, 5위 20, 4위 8, 3위 4, 2위 2, 1위 1개)를 넣고 순서를 뽑아요. 2라운드는 1라운드의 반대 순서이고, 4라운드까지 한 다음 수련선수를 뽑아요. 건너뛸 수도 있어요.</li>
+      <li><b>신인 드래프트</b> (시즌 시작 바로 전. "바로 1라운드부터" 시작한 리그는 2027-28 시즌부터): 고3과 전에 안 뽑힌 대학·실업 선수가 신청해요. 지난 시즌 최종 순위의 역순으로 구슬 100개(7위 35, 6위 30, 5위 20, 4위 8, 3위 4, 2위 2, 1위 1개)를 넣고 순서를 뽑아요. 2라운드는 1라운드의 반대 순서이고, 4라운드까지 한 다음 수련선수를 뽑아요. 건너뛸 수도 있어요.</li>
       <li><b>재외동포 선수</b>: 한국계 해외 선수도 드래프트에 신청할 수 있고, 뽑히면 국내 선수로 쳐요. 한 팀이 한 시즌에 1명까지 뽑고, 2명까지 데리고 있을 수 있어요. 게임에서는 해마다 0~2명이 신청해요.</li>
       <li><b>신인 연봉</b>: 1라운드 4,500만~5,500만, 2라운드 3,500만~4,500만, 3라운드 3,500만, 4라운드 3,000만, 수련선수 2,300만원이에요. 게임에서는 수련선수도 바로 경기에 나올 수 있어요.</li>
       <li><b>지명권 트레이드</b>: 다음 드래프트의 1·2라운드 지명권을 트레이드에 넣을 수 있어요.</li>
-      <li><b>방출</b>: 이적시장에서 국내 선수를 내보낼 수 있어요. 방출된 선수는 다음 이적시장에서 보상 없이 계약해요.</li>
+      <li><b>방출</b>: 이적시장과 시즌 중(3라운드까지)에 국내 선수를 내보낼 수 있어요. 방출된 선수는 다음 이적시장에서 보상 없이 계약해요.</li>
+      <li><b>선수 등록</b>: 시즌 중에도 3라운드까지 소속 팀이 없는 선수와 실업팀 선수를 데려올 수 있어요. 실제 규정도 4라운드가 시작되면 새 선수를 등록할 수 없어요.</li>
       <li>샐러리캡과 상한은 2026-27, 2027-28, 2028-29 시즌이 실제 발표된 규정이에요. 그 뒤는 아직 몰라서 똑같이 둬요.</li>
     </ul>`;
 }
 
-// ---------- 새 시즌 화면에서 이적시장을 언제부터 할지 ----------
+// ---------- 새 시즌 화면: 어디서부터 시작할지 (첫 시즌만) ----------
+const startPick = () => pickMarket || (book && book.start) || 'second';
 function marketStartPick() {
   if (nextSeasonYear() > FIRST_SEASON) return '<p class="note">🔁 시즌을 시작하면 먼저 <b>이적시장</b>이 열려요. 외국인 협상 → FA 협상 → 보상 → 트레이드 → 신인 드래프트 순서예요.</p>';
-  const v = pickMarket || (book && book.start) || 'second';
-  return `<p><label class="lg-pick">이적시장 <select id="lgMarket">
-      <option value="second" ${v === 'second' ? 'selected' : ''}>두 번째 시즌부터</option>
-      <option value="first" ${v === 'first' ? 'selected' : ''}>첫 시즌부터</option></select></label>
-      <span class="note" style="display:inline-block">두 번째 시즌부터: 첫 시즌은 실제 명단 그대로 해요. 첫 시즌부터: 실제로 2026년 봄에 FA였던 선수들과 먼저 협상해요.</span></p>`;
+  const card = (id, title, text) => `<label class="mk-pick ${startPick() === id ? 'on' : ''}"><input type="radio" name="lgMarket" value="${id}" ${startPick() === id ? 'checked' : ''}> <b>${title}</b><br><small>${text}</small></label>`;
+  return `<h3>어디서부터 시작할까요?</h3>
+    ${card('first', '2026-27 오프시즌부터', '신인들이 아직 안 뽑힌 때로 돌아가요. 외국인 선발, FA 계약, 트레이드, 신인 드래프트를 직접 하고 시즌을 시작해요.')}
+    ${card('second', '바로 1라운드부터', '실제 명단 그대로 시작해요. 시즌 중에 외국인 교체, 3라운드까지 트레이드와 선수 등록을 할 수 있어요.')}`;
 }
 
 // ---------- 버튼 ----------
 document.getElementById('league').addEventListener('click', (e) => {
   const sum = e.target.closest('.mk-mine > summary');
   if (sum) { mkMine = !sum.parentElement.open; return; }
-  const b = e.target.closest('[data-mk], [data-mk-view], [data-mk-team], [data-mk-other], [data-mk-offer], [data-mk-pos], [data-mk-imp], [data-mk-kind], [data-mk-swap]');
+  const b = e.target.closest('[data-mk], [data-mk-view], [data-mk-team], [data-mk-other], [data-mk-offer], [data-mk-pos], [data-mk-imp], [data-mk-kind], [data-mk-swap], [data-mk-sign]');
   if (!b || leagueRun.on) return;
   const d = b.dataset;
   mkMsg = '';
   if (d.mk !== 'trade') mkTrade.msg = '';
-  mkSwap.msg = '';
+  mkSwap.msg = ''; mkSignMsg = '';
   if (d.mkView) mkView = d.mkView;
   else if (d.mkTeam) mkTeam = d.mkTeam;
   else if (d.mkPos != null) mkPos = d.mkPos;
@@ -310,7 +332,10 @@ document.getElementById('league').addEventListener('click', (e) => {
     if (!confirm(`${out ? pname0(out) + ' 선수를 내보내고 ' : ''}${pname0(id)} 선수를 데려올까요?${book.market ? '' : ` 이번 시즌 ${KIND_NAME[k]} 교체 ${IMPORT_RULES.SWAPS}번 중 1번을 써요.`}`)) return;
     if (doSwap(tradeTeam(), k, out, id)) mkSwap = { k, out: id, msg: `✅ ${escapeHtml(pname0(id))} 선수가 왔어요.` };
   }
-  else if (d.mkOther) mkTrade = { other: d.mkOther, give: mkTrade.give, get: [], msg: '' };
+  else if (d.mkSign) {
+    if (!confirm(`${pname0(d.mkSign)} 선수를 등록할까요?`)) return;
+    if (signPlayer(d.mkSign)) mkSignMsg = `✅ ${escapeHtml(pname0(d.mkSign))} 선수가 왔어요.`;
+  } else if (d.mkOther) mkTrade = { other: d.mkOther, give: mkTrade.give, get: [], msg: '' };
   else if (d.mkOffer) {
     const [team, num, v] = d.mkOffer.split(':'), id = `${team}:${num}`;
     const x = book.market.list.find((y) => y.id === id);
@@ -330,7 +355,7 @@ document.getElementById('league').addEventListener('click', (e) => {
 });
 document.getElementById('league').addEventListener('change', (e) => {
   const d = e.target.dataset;
-  if (e.target.id === 'lgMarket') { pickMarket = e.target.value; return; }
+  if (e.target.name === 'lgMarket') { pickMarket = e.target.value; renderLeague(); return; }
   if (d.mkSeat) {
     const [k, out] = d.mkSeat.split('|');
     mkSwap = { k, out: out || null, msg: '' };

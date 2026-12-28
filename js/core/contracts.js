@@ -69,7 +69,7 @@ const gradeOf = (pay) => CONTRACT_RULES.GRADES.find((g) => pay > g.over);
 // 원래 명단의 계약: { 팀 id: [선수 계약] }
 //  선수 계약 = { id: 선수 고유 이름('hk:4' = 원래 팀:등번호), num: 지금 등번호, k: 'D' 국내 | 'F' 외국인 | 'A' 아시아쿼터,
 //    pay 연봉, opt 옵션 (만원, 외국인은 usd 만 달러, yr 한국 몇 번째 시즌인지: 상한보다 많이 받으면 2년차부터로 봐요), need: FA 까지 남은 시즌, est: 금액이 임시값인지, fa26: 2026 봄에 FA 계약,
-//    gone: 시즌 중에 떠난 선수 (이번 시즌 기록에 이름을 보여주려고 남겨 둬요) }
+//    gone: 시즌 중에 떠난 선수 (이번 시즌 기록에 이름을 보여주려고 남겨 둬요), cut: 그중에서 방출된 선수 }
 function originalSquads() {
   const out = {};
   for (const [team, txt] of Object.entries(CONTRACT_DATA)) {
@@ -88,7 +88,7 @@ function originalSquads() {
 }
 
 // ---------- 장부 (리그 슬롯마다 하나) ----------
-//  { year: 어느 시즌 계약인지, squads, start: 이적시장을 첫 시즌('first')부터 할지 두 번째 시즌('second')부터 할지,
+//  { year: 어느 시즌 계약인지, squads, start: 2026-27 오프시즌부터('first') 시작했는지 바로 1라운드부터('second') 시작했는지,
 //    out: 이번 시즌에 계약을 못 한 선수들, cash: { 팀: FA 보상금 받은 것 - 준 것 }, log: [소식],
 //    market: 열려 있는 이적시장 (js/core/market.js), undo: 이적시장을 열기 전 모습 (시즌을 다시 시작하면 되돌려요),
 //    pool: 외국인 교체 후보, swaps: { 팀: { F, A } } 이번 시즌에 쓴 교체 횟수, swapRound: CPU 교체를 확인한 라운드, made: 지어낸 선수 수, seed: 리그마다 다른 글자 }

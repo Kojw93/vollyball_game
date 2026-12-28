@@ -186,7 +186,7 @@ function postBracket(S) {
 // 새 시즌: 리그 규칙(라운드 수)과 우리 팀 고르기 (없으면 CPU끼리)
 let pickMy;            // 고르는 중인 우리 팀 ('' = 없음, undefined = 아직 안 눌렀어요)
 let pickRounds = null; // 고르는 중인 라운드 수
-let pickMarket = null; // 고르는 중인 이적시장 시작 시즌 (js/view/market.js)
+let pickMarket = null; // 고르는 중인 시작 방법 (js/view/market.js startPick)
 function newSeasonForm() {
   const last = leagueHistory.length ? leagueHistory[leagueHistory.length - 1].my : game.teams.our; // 지난 시즌에 고른 팀
   const my = pickMy === undefined ? last || '' : pickMy;
@@ -258,8 +258,7 @@ document.getElementById('league').addEventListener('click', async (e) => {
     pickSeason(null); leagueTab = 'table'; awardShown = false; leagueRun.error = '';
     renderLeague();
   } else if (act === 'start') {
-    const first = document.getElementById('lgMarket');
-    if (beginSeason(b.dataset.my || null, +document.getElementById('lgRounds').value, first ? first.value : undefined)) leagueTab = 'market';
+    if (beginSeason(b.dataset.my || null, +document.getElementById('lgRounds').value, startPick())) leagueTab = 'market';
     mkMsg = ''; mkPos = '';
     pickMy = undefined; pickRounds = null; pickMarket = null;
     pickSeason(null); awardShown = false; leagueRun.error = '';
