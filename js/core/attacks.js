@@ -25,14 +25,15 @@ const ATTACK_ORDER = ['cross', 'straight', 'shortCross', 'tip'];
 ATTACKS.roll = { name: '연타', aim: { x: 4.5, y: 14.8 }, r: 1.7, diff: -0.15, weight: 0, speed: 9, arc: 1.3 };
 const SOFT_ATTACKS = ['tip', 'roll']; // 블록 위로 살짝 넘기는 공격
 
+// 아래의 "공격 등급" = tierOf(공격) (js/core/players.js: V-리그 보통 선수 0, 능력치 1.6 마다 1)
 const ATTACK_RULES = {
   HIT_H: 3.2,          // 공을 때리는 높이(m)
   RUN_SPEED: 5,        // 공격수가 토스된 공 쪽으로 달려가는 속도(m/초)
   REACH: 2.5,          // 토스된 공이 공격수 자리에서 이만큼(m)보다 멀면 공격 못 함 (넘기기만)
   BASE: 0.7,          // 기본 성공 확률
-  STAT_PER_PT: 0.05,   // 공격 능력(1~10) 5에서 1 오를 때마다 성공 확률 +5%
+  STAT_PER_PT: 0.05,   // 공격 등급 1마다 성공 확률 +5%
   TOSS_PER_M: 0.15,    // 토스 오차 1m마다 성공 확률 -15%
-  RADIUS_PER_PT: 0.06, // 공격 능력 1마다 목표 원이 6%씩 작아짐 (5가 기준)
+  RADIUS_PER_PT: 0.06, // 공격 등급 1마다 목표 원이 6%씩 작아짐
   MIN: 0.1, MAX: 0.95,
   MISS_WIDE: 1.3,      // 실패하면 목표 원보다 이만큼(m) 더 넓은 원 안 아무 곳 (코트 밖이면 아웃)
   // 공이 네트에 걸릴 확률 (실제로도 아주 드물어요). 토스가 네트에 바짝 붙거나 많이 벗어나면 조금 올라가요
@@ -41,9 +42,9 @@ const ATTACK_RULES = {
   NET_TIGHT_M: 0.6,    // 토스가 네트에서 이 거리(m)보다 가까우면 "붙은 토스"
   NET_TIGHT: 0.03,     //   붙은 토스 +3%
   NET_TOSS_PER_M: 0.02, // 토스 오차 1m마다 +2%
-  NET_STAT: 0.002,     // 공격 능력 5에서 1 오를 때마다 -0.2%
+  NET_STAT: 0.002,     // 공격 등급 1마다 -0.2%
   netChance(p, id, set) {
-    let c = this.NET_BASE + (set.err || 0) * this.NET_TOSS_PER_M - ((p.spike || 5) - 5) * this.NET_STAT;
+    let c = this.NET_BASE + (set.err || 0) * this.NET_TOSS_PER_M - tierOf(p.spike) * this.NET_STAT;
     if (RULES.NET_Y - set.land.y < this.NET_TIGHT_M) c += this.NET_TIGHT;
     if (SOFT_ATTACKS.includes(id)) c *= this.NET_TIP;
     return Math.max(0.003, c);
@@ -56,12 +57,12 @@ const ATTACK_RULES = {
   },
 
   radius(p, id) {
-    return ATTACKS[id].r * Math.max(0.5, 1 - ((p.spike || 5) - 5) * this.RADIUS_PER_PT);
+    return ATTACKS[id].r * Math.max(0.5, 1 - tierOf(p.spike) * this.RADIUS_PER_PT);
   },
 
   // 성공 확률 (0~1)
   chance(p, id, tossErr) {
-    const c = this.BASE + ((p.spike || 5) - 5) * this.STAT_PER_PT - tossErr * this.TOSS_PER_M - ATTACKS[id].diff;
+    const c = this.BASE + tierOf(p.spike) * this.STAT_PER_PT - tossErr * this.TOSS_PER_M - ATTACKS[id].diff;
     return Math.max(this.MIN, Math.min(this.MAX, c));
   },
 
@@ -81,13 +82,13 @@ const ATTACK_RULES = {
     GOOD: 1.0,        // 토스 오차가 이 거리(m)까지는 좋은 토스 → 거의 강하게
     BAD: 1.9,         // 이보다 많이 빗나가면 나쁜 토스 → 대부분 안전하게
     HARD: { good: 0.85, mid: 0.4, bad: 0.1 }, // 강하게 때릴 확률
-    HARD_STAT: 0.08,  // 공격 능력 5에서 1 오를 때마다 +8% (애매한 공·나쁜 공)
+    HARD_STAT: 0.08,  // 공격 등급 1마다 +8% (애매한 공·나쁜 공)
     SAFE: { good: 0, mid: 0.1, bad: 0.7 },    // 강하게 안 때릴 때 그냥 넘길 확률 (나머지는 팁·연타)
   },
   highChoice(p, err, rand = Math.random) {
     const H = this.HIGH;
     const q = err <= H.GOOD ? 'good' : err <= H.BAD ? 'mid' : 'bad';
-    const hard = H.HARD[q] + (q === 'good' ? 0 : ((p.spike || 5) - 5) * H.HARD_STAT);
+    const hard = H.HARD[q] + (q === 'good' ? 0 : tierOf(p.spike) * H.HARD_STAT);
     if (rand() < hard) return this.pick(rand, true);
     if (rand() < H.SAFE[q]) return 'safe';
     return SOFT_ATTACKS[rand() < 0.5 ? 0 : 1];

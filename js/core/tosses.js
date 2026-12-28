@@ -44,7 +44,7 @@ const TOSS_RULES = {
   HARD_PENALTY: 20,  // 어려운 토스는 정확도 -20
   RUSH_PENALTY: 8,   // 여유 없이 겨우 도착하면 정확도 -8
   STRETCH_PER_M: 12, // 공이 몸에서 1m 떨어질 때마다 정확도 -12
-  STAT_PER_PT: 4,    // 토스 능력(1~10) 5에서 1 오를 때마다 정확도 +4
+  STAT_PER_PT: 4,    // 토스 등급(tierOf, js/core/players.js: V-리그 보통 선수 0, 능력치 1.6 마다 1) 1마다 정확도 +4
   FAIL_BASE: 0.02,   // 토스 실패(범실) 기본 확률
   FAIL_HARD: 0.15,   // 어려운 토스면 실패 확률 +15%
   FAIL_PER_ACC: 0.001, // 정확도 100에서 1 모자랄 때마다 실패 확률 +0.1%
@@ -100,28 +100,28 @@ const TOSS_RULES = {
   DUMP: {
     GRADES: ['#', '+'],  // 리시브·디그가 이만큼 좋아야 노려요
     NET: 2.2,            // 공이 네트에서 이 거리(m) 안일 때만
-    TRY: 0.12, TRY_STAT: 0.02, // 할 확률: 기본 12%, 토스 능력 5에서 1 오를 때마다 +2%
+    TRY: 0.12, TRY_STAT: 0.02, // 할 확률: 기본 12%, 토스 등급 1마다 +2%
     FOOL: 0.3,           // 상대가 속을 확률: 기본 (점프 토스를 못 하는 세터)
     FOOL_JUMP: 0.2,      //   점프 토스를 할 수 있으면 +20% (12/26 사용자 결정)
     FOOL_LV: 0.05,       //   점프 토스 레벨이 1보다 높을 때마다 +5%
-    FOOL_STAT: 0.04,     //   토스 능력 5에서 1 오를 때마다 +4%
+    FOOL_STAT: 0.04,     //   토스 등급 1마다 +4%
     BLOCK_ADD: 0.25,     // 안 속으면 블로커가 기다리고 있어서 블록에 맞을 확률이 이만큼 더 높아요
     // 노리는 곳 후보 [때리는 방법, x, y] (공격하는 팀 기준, 상대 코트는 y 9~18). 수비가 가장 먼 빈 곳으로 넘겨요
     SPOTS: [['tip', 2.0, 10.6], ['tip', 4.5, 11.0], ['tip', 7.0, 10.6], ['roll', 1.6, 15.5], ['roll', 4.5, 14.8], ['roll', 7.4, 15.5]],
     LATE: 0.35,          // 속은 팀은 이만큼(초) 늦게 움직여요
   },
-  dumpTry(p) { return this.DUMP.TRY + ((p.toss || 5) - 5) * this.DUMP.TRY_STAT; },
+  dumpTry(p) { return this.DUMP.TRY + tierOf(p.toss) * this.DUMP.TRY_STAT; },
   dumpFool(p) {
     const D = this.DUMP;
     const lv = Math.max(...['jumpFront', 'jumpBack'].map((id) => (this.owns(p, id) ? this.level(p, id) : 0)));
-    const c = D.FOOL + (lv ? D.FOOL_JUMP + (lv - 1) * D.FOOL_LV : 0) + ((p.toss || 5) - 5) * D.FOOL_STAT;
+    const c = D.FOOL + (lv ? D.FOOL_JUMP + (lv - 1) * D.FOOL_LV : 0) + tierOf(p.toss) * D.FOOL_STAT;
     return Math.max(0.1, Math.min(0.9, c));
   },
 
   // 이 토스의 정확도 (0~100)
   accuracy(p, id, { hard, rush, stretch }) {
     const t = TOSSES[id];
-    let a = t.acc + (this.level(p, id) - 1) * t.accPerLv + ((p.toss || 5) - 5) * this.STAT_PER_PT;
+    let a = t.acc + (this.level(p, id) - 1) * t.accPerLv + tierOf(p.toss) * this.STAT_PER_PT;
     if (hard) a -= this.HARD_PENALTY;
     if (rush) a -= this.RUSH_PENALTY;
     a -= stretch * this.STRETCH_PER_M;

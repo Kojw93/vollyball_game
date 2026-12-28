@@ -233,8 +233,8 @@ function serveProfile(p, id, modeKey) {
 
   // 선수 능력치가 영향을 주는 서브만 반영 (언더·사이드는 영향 없음)
   if (s.usesPlayer) {
-    acc = (acc + p.acc) / 2;
-    speed = (speed + p.pow) / 2;
+    acc = (acc + servePct(p.acc)) / 2;
+    speed = (speed + servePct(p.pow)) / 2;
   }
 
   speed += mode.speed;

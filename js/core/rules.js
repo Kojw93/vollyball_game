@@ -130,7 +130,7 @@ const RULES = {
 
   // =================================================================
   //  CPU 리시브 시스템 (메모 3장)
-  //  리시버 능력치(1~10):
+  //  리시버 능력치(1~20). 아래 계산은 등급(tierOf, js/core/players.js: V-리그 보통 선수 = 0)으로 해요:
   //    skill 리시브 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측
   //  신체(cm): height 키, wingspan 윙스팬, jump 점프력
   // =================================================================
@@ -141,14 +141,14 @@ const RULES = {
   //  다이빙 범위: 다이빙·롤링·한손 리시브. 몸 크기보다 수비 능력(반사신경·민첩성)이 더 많이 정해요 (12/26 사용자 결정)
   receiveRanges(r) {
     const body = 0.45;
-    const recv = 0.9 + (r.wingspan - 185) * 0.006 + (r.height - 185) * 0.004
-      + r.reflex * 0.02 + r.agility * 0.02;
-    const dive = recv + 0.47 + (r.reflex + r.agility - 10) * 0.06
+    const quick = tierOf(r.reflex) + tierOf(r.agility);
+    const recv = 1.1 + (r.wingspan - 185) * 0.006 + (r.height - 185) * 0.004 + quick * 0.02;
+    const dive = recv + 0.47 + quick * 0.06
       + (r.wingspan - 185) * 0.003 + (r.height - 185) * 0.002 + (r.jump - 50) * 0.006;
     const R = Math.max(body + 0.2, recv);
     const D = Math.max(R + 0.3, dive);
     // 수비 인지 범위: "내 공"이라고 알아채고 움직이는 범위. 궤적 예측이 높을수록 넓음
-    const aware = D + 0.3 + r.predict * 0.12;
+    const aware = D + 0.9 + tierOf(r.predict) * 0.12;
     return { body, recv: R, dive: D, aware };
   },
 
@@ -175,15 +175,15 @@ const RULES = {
   //  모든 선수가 할 수 있고, 성공 확률은 수비 능력을 따라가요. 느린 공(팁·연타·원터치·플로터)에만 돼요.
   PANCAKE: {
     REACH: 0.3,              // 다이빙보다 더 닿는 거리(m)
-    BASE: 0.4,               // 느린 공일 때 성공 확률 (수비 능력이 모두 5인 선수)
-    REFLEX: 0.05, AGILITY: 0.05, SKILL: 0.03, // 능력이 5에서 1 오를 때마다
+    BASE: 0.4,               // 느린 공일 때 성공 확률 (수비 능력이 모두 보통인 선수)
+    REFLEX: 0.05, AGILITY: 0.05, SKILL: 0.03, // 등급 1마다
     MIN: 0.05, MAX: 0.85,
     SLOW: 8, FAST: 18,       // 공 속도(m/초): 8 이하면 그대로, 빨라질수록 줄다가 18 이상이면 못 해요
   },
   pancakeChance(r, speed) {
     const K = this.PANCAKE;
     if (!(speed < K.FAST)) return 0; // 속도를 모르면(NaN 등) 안 해요
-    const able = K.BASE + (r.reflex - 5) * K.REFLEX + (r.agility - 5) * K.AGILITY + (r.skill - 5) * K.SKILL;
+    const able = K.BASE + tierOf(r.reflex) * K.REFLEX + tierOf(r.agility) * K.AGILITY + tierOf(r.skill) * K.SKILL;
     return Math.max(K.MIN, Math.min(K.MAX, able)) * Math.min(1, (K.FAST - speed) / (K.FAST - K.SLOW));
   },
 
@@ -195,7 +195,7 @@ const RULES = {
 
   // 움직이는 속도(m/초): 스텝이 좋을수록 빨라서 받을 수 있는 곳이 넓어짐
   moveSpeed(r) {
-    return 1.2 + r.step * 0.12;
+    return 1.8 + tierOf(r.step) * 0.12;
   },
 
   // 리시브 구역별 리시브 점수 감소
@@ -214,16 +214,16 @@ const RULES = {
   //  두 선수의 수비 인지 범위가 겹친 곳 가운데의 좁은 띠(두 선수에게서 거의 똑같이 먼 곳)에 공이 떨어지면 범실 확률이 생김
   //  띠의 너비와 확률은 그 선수들의 팀워크 평균(내림값)이 높을수록 줄어듦 (12/27 사용자 결정)
   MISCOMM: {
-    WIDTH: 1.2,        // 띠의 너비(m): 팀워크 LV1
-    WIDTH_PER_LV: 0.1, //   레벨 1마다 이만큼 좁아짐 (LV10 → 0.3m)
+    WIDTH: 0.8,        // 띠의 너비(m): 팀워크가 보통일 때 (등급 0)
+    WIDTH_STAT: 0.1, WIDTH_MIN: 0.1, //   등급 1마다 이만큼 좁아짐 (LV1 → 1.1m, LV7 → 0.8m, LV13 → 0.4m)
     WIDTH_MAX: 0.5,    // 아무리 넓어도 겹친 곳 너비의 절반까지만
-    CHANCE: 0.32,      // 띠에 떨어졌을 때 확률: 팀워크 LV1
-    CHANCE_PER_LV: 0.03, // 레벨 1마다 이만큼 낮아짐 (LV10 → 5%)
+    CHANCE: 0.2,       // 띠에 떨어졌을 때 확률: 팀워크가 보통일 때 (등급 0)
+    CHANCE_STAT: 0.03, CHANCE_MIN: 0.01, // 등급 1마다 이만큼 낮아짐 (LV1 → 30%, LV7 → 19%, LV13 → 8%)
   },
   // 선수들의 팀워크 = 평균의 내림값 (6과 7이면 6)
   teamworkOf(list) { return Math.floor(list.reduce((a, r) => a + r.teamwork, 0) / list.length); },
-  miscommWidth(lv) { return this.MISCOMM.WIDTH - (lv - 1) * this.MISCOMM.WIDTH_PER_LV; },
-  miscommChance(lv) { return this.MISCOMM.CHANCE - (lv - 1) * this.MISCOMM.CHANCE_PER_LV; },
+  miscommWidth(lv) { const M = this.MISCOMM; return Math.max(M.WIDTH_MIN, M.WIDTH - tierOf(lv) * M.WIDTH_STAT); },
+  miscommChance(lv) { const M = this.MISCOMM; return Math.max(M.CHANCE_MIN, M.CHANCE - tierOf(lv) * M.CHANCE_STAT); },
   // 공(p)이 두 선수 사이의 띠에 떨어지는지. a, b = { x, y, aware(수비 인지 범위), teamwork }
   //  가운데 선 = 두 선수에게서 거리가 똑같은 점들. 거기서 띠 너비의 절반 안이면 true
   inMiscommBand(a, b, p) {
@@ -245,7 +245,7 @@ const RULES = {
   MISCOMM_TYPES: { collide: 0.15, barely: 0.15 }, // 충돌, 간신히 받기 (드물게). 나머지는 "서로 미루다 실패"
   COLLIDE_PENALTY: 30,
   BARELY_PENALTY: 6,
-  BARELY_REFLEX: 7, // 이 반사신경 이상인 선수가 있어야 "간신히 받기"가 생김
+  BARELY_REFLEX: 9, // 이 반사신경 이상인 선수가 있어야 "간신히 받기"가 생김
 
   // ---------- 자동 위치 잡기 ----------
   //  선수들의 수비 인지 범위로 코트 전체를 최대한 덮도록 서는 자리를 정함
@@ -326,9 +326,9 @@ const RULES = {
   //  서버가 정한 서브 범위(목표 원)를 보고 리시버가 "여기 오겠다" 예측하는 원
   //  예측이 높을수록: 원이 크고, 원 중심이 서버의 목표 중심과 가까울 가능성이 높음
   preServePrediction(r, target, serverRadius, rand = Math.random) {
-    const P = r.predict;
-    const radius = serverRadius * (0.8 + P * 0.08);
-    const maxOff = 0.3 + (10 - P) * 0.35;
+    const P = tierOf(r.predict);
+    const radius = serverRadius * (1.2 + P * 0.08);
+    const maxOff = 0.3 + Math.max(0, 5 - P) * 0.35; // 예측 14.5 부터는 가장 정확함
     const off = maxOff * rand();
     const ang = rand() * Math.PI * 2;
     return { x: target.x + Math.cos(ang) * off, y: target.y + Math.sin(ang) * off, r: radius };
@@ -340,17 +340,17 @@ const RULES = {
   //  예측이 높을수록 처음부터 실제 낙하 지점에 가깝고, 마지막에 틀릴 확률도 낮음
   //  first = 처음 예상의 기준점 (보통은 실제 낙하 지점, 네트 맞고 넘어온 공은 원래 가려던 곳)
   postPrediction(r, landing, rand = Math.random, first = landing) {
-    const P = r.predict;
-    const e0 = (0.4 + (10 - P) * 0.18) * Math.sqrt(rand());
+    const P = tierOf(r.predict), far = Math.max(0, 5 - P); // far = 예측이 얼마나 모자란지 (14.5 부터는 0)
+    const e0 = (0.4 + far * 0.18) * Math.sqrt(rand());
     const a0 = rand() * Math.PI * 2;
     const c0 = { x: first.x + Math.cos(a0) * e0, y: first.y + Math.sin(a0) * e0 };
     let c1 = { x: landing.x, y: landing.y };
-    if (rand() < 0.85 - P * 0.06) {           // 예측 1 → 79%, 5 → 55%, 10 → 25% 확률로 마지막 예상이 틀림
-      const e1 = (0.3 + (10 - P) * 0.09) * (0.4 + 0.6 * rand()); // 틀리는 거리: 예측 1 → 최대 1.1m, 10 → 최대 0.3m
+    if (rand() < 0.55 - P * 0.06) {           // 예측 1 → 76%, 7 → 53%, 13 → 31%, 20 → 4% 확률로 마지막 예상이 틀림
+      const e1 = (0.3 + far * 0.09) * (0.4 + 0.6 * rand()); // 틀리는 거리: 예측 1 → 최대 1.1m, 14.5 부터 최대 0.3m
       const a1 = rand() * Math.PI * 2;
       c1 = { x: landing.x + Math.cos(a1) * e1, y: landing.y + Math.sin(a1) * e1 };
     }
-    return { c0, c1, r0: 1.4 + (10 - P) * 0.12, r1: 0.25 + (10 - P) * 0.03 };
+    return { c0, c1, r0: 1.4 + far * 0.12, r1: 0.25 + far * 0.03 };
   },
 
   // 비행 진행도 p(0~1)일 때의 낙하 예상 원
@@ -380,13 +380,13 @@ const RULES = {
     if (diff <= this.WRONG_FOOT_ANGLE) return null;
     const insidePre = dist(c0, pre) <= pre.r;
     if (insidePre && rand() >= this.WRONG_FOOT_INSIDE_CHANCE) return null;
-    const fall = rand() < Math.max(0, 6 - r.agility) * 0.08; // 민첩성 1 → 40%, 5 → 8%, 6 이상 → 0%
-    return { angle: diff, insidePre, stop: 0.55 - r.agility * 0.035, fell: fall };
+    const fall = rand() < Math.max(0, 1 - tierOf(r.agility)) * 0.08; // 민첩성 1 → 36%, 5 → 16%, 7 → 6%, 9 이상 → 0%
+    return { angle: diff, insidePre, stop: 0.375 - tierOf(r.agility) * 0.035, fell: fall };
   },
 
-  // 민첩성: 상태이상(당황) 회복이 빨라서 당황 감점이 줄어듦 (민첩성 1 → 104%, 10 → 50%)
+  // 민첩성: 상태이상(당황) 회복이 빨라서 당황 감점이 줄어듦 (민첩성 1 → 101%, 7 → 78%, 14 → 52%)
   panicScale(r) {
-    return 1.1 - r.agility * 0.06;
+    return 0.8 - tierOf(r.agility) * 0.06;
   },
 
   // ---------- 한 선수의 움직임 미리 계산 ----------
@@ -586,10 +586,10 @@ const RULES = {
   // 리시브 판정 (공에 닿았을 때 등급 정하기)
   //  r: 리시버, o: { zone, moveDist, wrongFoot, outsidePre, power, timing, move, spin, floaty, penalty, extra }
   judgeReception(r, o, rand = Math.random) {
-    let q = 34 + r.skill * 6.5;        // 리시브 기술
-    q += r.step * 0.8;                 // 스텝: 리시브 확률 소폭 ↑
-    q += r.reflex * 0.5;               // 반사신경: 모든 서브 조금 ↑
-    if (o.floaty) q += r.reflex * 1.0; //   플로터·하이브리드는 더 ↑
+    let q = 73 + tierOf(r.skill) * 6.5; // 리시브 기술 (73 = 모든 능력이 보통인 선수)
+    q += tierOf(r.step) * 0.8;        // 스텝: 리시브 확률 소폭 ↑
+    q += tierOf(r.reflex) * 0.5;      // 반사신경: 모든 서브 조금 ↑
+    if (o.floaty) q += 5 + tierOf(r.reflex); // 플로터·하이브리드는 더 ↑
     q -= o.power * 0.5;                // 서브가 셀수록 어려움
     q -= o.moveDist * o.moveDist * 3;  // 많이 움직일수록 어려움
     q -= this.ZONE[o.zone].penalty;    // 몸쪽 > 리시브 범위 > 다이빙 범위

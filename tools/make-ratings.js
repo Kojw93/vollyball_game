@@ -2,7 +2,7 @@
 //  실제 V-리그 기록 → 선수 능력치 표(js/core/ratings.js) 만들기
 //  - KOVO 공식 기록(정규리그 세 시즌)을 받아서, 같은 포지션 선수끼리 비교한 점수로 바꿔요.
 //  - 최근 시즌일수록 크게 봐요 (WEIGHT). 기록이 적은 선수는 "그 포지션 후보 수준"에 가깝게 잡아요 (K).
-//  - 자주 뛰는 선수들의 평균이 예전 임시값(js/core/players.js POS_BASE)이 되게 해서, 리그 전체 수준은 거의 그대로예요.
+//  - 자주 뛰는 선수들의 평균이 포지션 기본값(js/core/players.js POS_BASE)이 되게 해요. 1~20 의 뜻(세계 기준)도 그 파일에 있어요.
 //  사용법:  node tools/make-ratings.js          → 표를 새로 받아서 js/core/ratings.js 를 고쳐 써요
 //           node tools/make-ratings.js --show   → 고치지 않고 표만 보여줘요
 // =====================================================================
@@ -19,7 +19,7 @@ const TEAM_CODE = { hk: 2004, gs: 2005, ex: 2002, hd: 2001, ibk: 2006, kgc: 2003
 const box = { module: { exports: {} }, console };
 vm.createContext(box);
 for (const f of ['players', 'teams']) vm.runInContext(fs.readFileSync(path.join(CORE, f + '.js'), 'utf8'), box);
-const { TEAM_DATA, POS_BASE, parsePlayer, TEAM_POS_ORDER } = vm.runInContext('({ TEAM_DATA, POS_BASE, parsePlayer, TEAM_POS_ORDER })', box);
+const { TEAM_DATA, POS_BASE, parsePlayer, TEAM_POS_ORDER, toAbility } = vm.runInContext('({ TEAM_DATA, POS_BASE, parsePlayer, TEAM_POS_ORDER, toAbility })', box);
 
 const get = (url) => JSON.parse(execFileSync('curl', ['-sSf', '-H', 'Accept-Language: ko', API + url], { maxBuffer: 1e8 })).payload;
 
@@ -76,21 +76,19 @@ for (const pos of TEAM_POS_ORDER) {
   const [skill, step, reflex, agility, predict] = b.r;
   const z = Object.fromEntries(Object.keys(RATE).map((k) => [k, zScores(k, group)]));
   const mix = (p, parts) => parts.reduce((x, [k, w]) => x + (z[k] ? z[k].get(p) * w : 0), 0);
-  const ten = (v) => Math.max(1, Math.min(10, Math.round(v)));
   const hits = pos !== 'S' && pos !== 'L';
   for (const p of group) {
-    const cut = (v) => Math.max(5, Math.min(98, Math.round(v)));
     p.r = [
-      cut(b.acc + 9 * mix(p, [['serveIn', 1]])),
-      cut(b.pow + 11 * mix(p, [['ace', 1]])),
-      ten(skill + 1 * mix(p, [['receive', 1]])),
-      ten(step + 1 * mix(p, [['digVol', 1]])),
-      ten(reflex + 1 * mix(p, [['dig', 1]])),
-      ten(agility + 1 * mix(p, [['dig', 0.5], ['digVol', 0.5]])),
-      ten(predict + 1 * mix(p, [['digVol', 0.6], ['receive', 0.4]])),
-      ten(b.toss + (pos === 'S' ? 1.5 * mix(p, [['set', 0.5], ['setVol', 0.6]]) : 0)),
-      ten(b.spike + (hits ? 1.6 * mix(p, [['attack', 0.7], ['attackVol', 0.5]]) : 0)),
-      ten(b.block + (pos !== 'L' ? 1.4 * mix(p, [['block', 1]]) : 0)),
+      toAbility(b.acc + 2.25 * mix(p, [['serveIn', 1]])),
+      toAbility(b.pow + 2.75 * mix(p, [['ace', 1]])),
+      toAbility(skill + 1.6 * mix(p, [['receive', 1]])),
+      toAbility(step + 1.6 * mix(p, [['digVol', 1]])),
+      toAbility(reflex + 1.6 * mix(p, [['dig', 1]])),
+      toAbility(agility + 1.6 * mix(p, [['dig', 0.5], ['digVol', 0.5]])),
+      toAbility(predict + 1.6 * mix(p, [['digVol', 0.6], ['receive', 0.4]])),
+      toAbility(b.toss + (pos === 'S' ? 2.4 * mix(p, [['set', 0.5], ['setVol', 0.6]]) : 0)),
+      toAbility(b.spike + (hits ? 2.56 * mix(p, [['attack', 0.7], ['attackVol', 0.5]]) : 0)),
+      toAbility(b.block + (pos !== 'L' ? 2.24 * mix(p, [['block', 1]]) : 0)),
     ];
   }
 }
@@ -105,7 +103,7 @@ const today = new Date().toISOString().slice(0, 10);
 fs.writeFileSync(path.join(CORE, 'ratings.js'), `// =====================================================================
 //  실제 기록으로 정한 선수 능력치 표 (자동으로 만든 파일: tools/make-ratings.js)
 //  - 출처: KOVO 공식 기록, 정규리그 2024-25 · 2025-26 · 2026-27 시즌 (${today}에 받음. 최근 시즌일수록 크게 봐요)
-//  - 순서: 서브 정확도, 서브 파워 (0~100), 리시브 기술, 스텝, 반사신경, 민첩성, 궤적 예측, 토스, 공격, 블로킹 (1~10)
+//  - 순서: 서브 정확도, 서브 파워, 리시브 기술, 스텝, 반사신경, 민첩성, 궤적 예측, 토스, 공격, 블로킹 (모두 1~20, 뜻은 js/core/players.js)
 //  - 여기 없는 능력치(팀워크, 점프력, 체력)는 기록으로 알 수 없어서 포지션별 기본값 그대로예요.
 // =====================================================================
 const RATING_KEYS = ['acc', 'pow', 'skill', 'step', 'reflex', 'agility', 'predict', 'toss', 'spike', 'block'];
