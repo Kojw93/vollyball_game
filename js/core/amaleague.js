@@ -40,22 +40,38 @@ function highCohort(year, seed) {
     return out;
   })());
 }
+// 실업 4팀의 실제 선수들 { 팀: [{ id, y }] }
+const realCorps = () => Object.fromEntries(amaClubs('C').map((c) => [c.id, realIds(c.id).map((id) => ({ id, y: amateurOf(id).year }))]));
+// 예전 저장: 실업팀이 지어낸 선수였던 리그. 아직 첫해이고 드래프트 전이면 실제 선수로 바꾸고, 그해 실업 경기만 처음부터 다시 해요 (고교·대학 결과는 그대로)
+//  이미 해가 넘어간 리그는 지난 기록과 어긋나니 그대로 둬요
+function useRealCorps(S) {
+  const a = book.ama;
+  if (a.real || amaSeasons.some((x) => x !== S && x.year < S.year) || Object.keys(a.drafted).length || (book.market && book.market.draft)) return;
+  const fresh = newAmaSeason(a.year, { ...a.clubs, ...realCorps() }), isC = ([lv]) => lv === 'C', done = S.order.slice(0, S.at);
+  Object.assign(a.clubs, realCorps());
+  a.real = true;
+  for (const c of amaClubs('C')) S.squads[c.id] = fresh.squads[c.id];
+  S.lv.C = fresh.lv.C;
+  S.order = [...done.filter((x) => !isC(x)), ...done.filter(isC), ...S.order.slice(S.at)];
+  S.at = done.filter((x) => !isC(x)).length;
+  S.awards = null; // 실업 경기가 끝나면 다시 뽑아요 (고교·대학은 똑같이 나와요)
+  saveAma(S);
+  saveBook();
+}
 // 장부에 아마추어 명단이 없으면 만들기 (새 리그, 또는 드래프트가 생기기 전에 저장한 리그)
 function ensureAma() {
   if (!book.ama) {
     book.seed ||= Math.random().toString(36).slice(2, 6);
     const year = book.year >= DRAFT_RULES.FIRST && !season ? book.year : book.year + 1; // 이번 이적시장에 드래프트가 남아 있으면 그해 것부터
-    const rand = textRandom('ama' + book.seed), clubs = {};
+    const clubs = {};
     let no = 0;
-    for (const lv of ['U', 'C']) {
-      for (const c of amaClubs(lv)) {
-        clubs[c.id] = Object.entries(AMA_RULES.SQUAD[lv]).flatMap(([pos, n]) => Array(n).fill(pos)).map((pos, i) => {
-          const y = year - (lv === 'U' ? i % 4 : Math.floor(rand() * 7));
-          return { id: amateurId(c.id, y, pos, no++, book.seed), y };
-        });
-      }
+    for (const c of amaClubs('U')) {
+      clubs[c.id] = Object.entries(AMA_RULES.SQUAD.U).flatMap(([pos, n]) => Array(n).fill(pos)).map((pos, i) => {
+        const y = year - (i % 4);
+        return { id: amateurId(c.id, y, pos, no++, book.seed), y };
+      });
     }
-    book.ama = { year, clubs, drafted: {}, wait: [] };
+    book.ama = { year, clubs: { ...clubs, ...realCorps() }, real: true, drafted: {}, wait: [] };
   }
   return book.ama;
 }
@@ -70,14 +86,15 @@ function amaNow() {
   const { year } = ensureAma();
   let S = amaSeasons.find((x) => x.year === year);
   if (!S) { S = newAmaSeason(year); amaSeasons.push(S); saveAma(S); }
+  useRealCorps(S);
   return S;
 }
 const saveAma = (S) => (typeof savesOff !== 'undefined' && savesOff ? null : bigWrite([[amaKey(S.year), S]]));
-function newAmaSeason(year) {
-  const a = ensureAma(), squads = {}, lvs = {}, order = [];
+function newAmaSeason(year, clubs = ensureAma().clubs) {
+  const squads = {}, lvs = {}, order = [];
   for (const { id: club, lv } of AMATEUR.CLUBS) {
     if (lv === 'K') continue;
-    const men = lv === 'H' ? [0, 1, 2].flatMap((k) => highCohort(year - k, book.seed)[club].map((id) => ({ id, y: year - k }))) : a.clubs[club];
+    const men = lv === 'H' ? [0, 1, 2].flatMap((k) => highCohort(year - k, book.seed)[club].map((id) => ({ id, y: year - k }))) : clubs[club];
     const used = new Set();
     squads[club] = men.map(({ id, y }) => {
       let { num } = personOf(id);
@@ -255,7 +272,7 @@ function rollAma() {
       while (count(club, pos) < n) clubs[club].push({ id: amateurId(club, year + 1, pos, corp ? corpNo++ : no++, book.seed), y: year + 1 });
     }
   }
-  book.ama = { year: year + 1, clubs, drafted: {}, wait: [] };
+  book.ama = { year: year + 1, clubs, real: a.real, drafted: {}, wait: [] };
 }
 // 시즌을 처음부터 다시 할 때 (js/core/market.js undoBook): 그 시즌과 같이 하던 해는 지우고 처음부터 다시 해요
 function undoAma() {

@@ -2,9 +2,11 @@
 //  고교 · 대학 · 실업 선수 파일 (선수 한 명 만들기만 해요. 성적은 js/core/amaleague.js, 드래프트는 js/core/draft.js)
 //  - 팀 이름은 실제 팀이에요 (2026-12-28 확인: 2026 신인 드래프트·전국대회 기사, U-리그, 실업배구연맹, 나무위키 여자 배구부 목록).
 //    남성여고는 2026년 1월부터 배구부를 운영하지 않아서 뺐어요 (부산일보 2026-01-07).
-//  - 선수는 모두 지어낸 선수예요. 실제 고등학생은 미성년자라서 이름을 넣지 않았어요. 프로 선수와 이름이 같아지면 건너뛰어요.
+//  - 고교·대학 선수는 모두 지어낸 선수예요. 실제 고등학생은 미성년자라서 이름을 넣지 않았어요. 실제 선수와 이름이 같아지면 건너뛰어요.
+//  - 실업 4팀은 실제 선수로 시작해요 (명단·능력치는 js/core/corps.js). 해가 바뀌면서 새로 들어오는 선수는 지어낸 선수예요.
 //  - 고유 이름(id) 하나만 있으면 이름·키·능력치·겉모습이 늘 똑같이 나와요. 그래서 저장은 id 만 해요.
 //      id = 'am:hanbom.27OH.312.k7' → am: 아마추어 / hanbom 처음 나온 팀 / 27 = 2027년에 그 팀에 들어옴 / OH 포지션 / 312 = 이 리그에서 몇 번째 사람 (이름 순서) / k7 = 리그마다 다른 글자
+//      실제 실업 선수는 'am:csuwon.25OH.2.real' → 2 = js/core/corps.js 에서 그 팀의 몇 번째 선수인지 (0부터), real = 실제 선수
 //  - 능력치는 요즘 신인 선수들(2024~2026년 드래프트)의 능력치와 비슷하게 맞춘 임시값이에요. 실업 선수는 실제 실업팀 선수들의 기록에 맞췄어요 (CLUB).
 // =====================================================================
 
@@ -20,7 +22,7 @@ const AMATEUR = {
   ].map(([id, name, lv]) => ({ id, name, lv })),
   // 실력(q)의 [가운데, 퍼진 정도]. 0 = 지금 프로 국내 선수의 평균 (js/core/contracts.js skillZ 와 같은 자)
   LEVEL: { H: [-1.75, 0.95], U: [-2, 0.6], K: [-1, 0.8] },
-  // 실업팀의 포지션별 평균 능력치 (RATE 와 같은 순서). 단양 퓨처스 대회(2025·2026)에 실제로 나온 실업 선수 49명의 기록으로 정했어요 (KOVO 공식 기록, 2026-12-28 받음)
+  // 실업팀에 새로 들어오는 선수의 포지션별 평균 능력치 (RATE 와 같은 순서). 단양 퓨처스 대회(2025·2026)에 실제로 나온 실업 선수 49명의 기록으로 정했어요 (KOVO 공식 기록, 2026-12-28 받음)
   //  - 프로 선수와 같은 식(tools/make-ratings.js)으로 계산하고, 같은 대회에 나온 프로 선수들의 능력치와 견줘서 높낮이를 맞췄어요. 2026년과 많이 뛴 선수를 크게 봐요
   //  - 실제로 프로와 붙은 성적: 수원 6승 3패, 대구 3승 3패, 포항 2승 4패 (2026년에는 도로공사·흥국생명을 이기고 2승 1패), 양산 7패
   CLUB: {
@@ -57,6 +59,12 @@ function amateurOf(id) {
   const [club, y, no, seed] = id.slice(3).split('.');
   return { club: clubInfo(club), year: 2000 + parseInt(y, 10), pos: y.replace(/\d+/, ''), no: Number(no), seed };
 }
+// 실제 실업 선수들의 id 목록 (js/core/corps.js)
+const realIds = (club) => CORPS[club].map(([, pos, , , y], i) => amateurId(club, y, pos, i, 'real'));
+function realPlayer(id) {
+  const { club, pos, no } = amateurOf(id), [name, , num, height, , r] = CORPS[club.id][no];
+  return { num, name, captain: null, injured: false, id, from: 'am', pos, height, ratings: Object.fromEntries(RATING_KEYS.map((k, i) => [k, r[i]])) };
+}
 // 종 모양 랜덤 (평균 0, 표준편차 1)
 const gauss = (rand) => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
 
@@ -64,7 +72,7 @@ const gauss = (rand) => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math
 const amaNames = {};
 function amateurName(no, seed) {
   const { names, families } = (amaNames[seed] ||= (() => {
-    const rand = textRandom('am-names' + seed), real = new Set(TEAM_DATA.flatMap((t) => originalPeople(t.id)).map((p) => p.name)), families = {};
+    const rand = textRandom('am-names' + seed), real = new Set([...TEAM_DATA.flatMap((t) => originalPeople(t.id)).map((p) => p.name), ...Object.values(CORPS).flat().map(([name]) => name)]), families = {};
     const names = AMATEUR.NAMES.map((n) => [n, rand()]).sort((a, b) => a[1] - b[1]).map(([n]) => n);
     for (const n of names) {
       families[n] = Object.entries(AMATEUR.SURNAMES).map(([f, w]) => [f, rand() ** (1 / w)]).sort((a, b) => b[1] - a[1]).map(([f]) => f).filter((f) => !real.has(f + n));
@@ -76,7 +84,7 @@ function amateurName(no, seed) {
 }
 // id → 선수 정보 (teams.js personOf 와 같은 모양 + ratings 능력치, look 겉모습)
 const amateurCache = {};
-function amateur(id) { return (amateurCache[id] ||= makeAmateur(id)); }
+function amateur(id) { return (amateurCache[id] ||= id.endsWith('.real') ? realPlayer(id) : makeAmateur(id)); }
 function makeAmateur(id) {
   const { club, pos, no, seed } = amateurOf(id), A = AMATEUR, rand = textRandom(id);
   const pick = (list) => list[Math.floor(rand() * list.length)];
