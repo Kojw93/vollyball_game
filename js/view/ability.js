@@ -39,7 +39,7 @@ function abilityHtml(team, p) {
       .map((k) => statBar(OPP_STATS.find(([id]) => id === k)[1], p[k])).join(''))
     + group('서브', statBar('정확도', p.acc) + statBar('파워', p.pow) + serves)
     + group('토스', statBar('토스', p.toss) + tosses)
-    + group('몸 · 타점', textRow('키 · 윙스팬', `${p.height}·${p.wingspan}cm`) + textRow('점프력', `${p.jump}cm`) + textRow('쓰는 손', HAND_LABEL[handOf(p)])
+    + group('몸 · 타점', (ageText(p.id) ? textRow('나이', ageText(p.id)) : '') + textRow('키 · 윙스팬', `${p.height}·${p.wingspan}cm`) + textRow('점프력', `${p.jump}cm`) + textRow('쓰는 손', HAND_LABEL[handOf(p)])
       + textRow('공격 타점', `${r.running}cm`) + textRow('블로킹 타점', `${r.standJump}cm`)
       + textRow('리시브 범위', `${rg.recv.toFixed(1)}m`) + textRow('다이빙 범위', `${rg.dive.toFixed(1)}m`))
     + (L ? group('이번 경기', textRow('공격', `${L.kill}/${L.atk} 성공 (${pct(L.kill, L.atk)}%)`)

@@ -319,6 +319,7 @@ body.wide header, body.wide main { max-width: 960px; }
 .rec-table { font-size: 12px; white-space: nowrap; }
 .rec-table th, .rec-table td { padding: 3px 5px; text-align: right; border-bottom: 1px solid rgba(255,255,255,0.06); }
 .rec-table th { color: var(--muted); font-weight: 600; text-align: center; }
+.mk-pay th, .mk-pay td { padding: 3px 2px; } /* 폰 세로에서 다 보이게 */
 .rec-table td.nm { text-align: left; }
 .rec-table th.g { border-left: 1px solid rgba(255,255,255,0.12); }
 .rec-table td.g { border-left: 1px solid rgba(255,255,255,0.12); }

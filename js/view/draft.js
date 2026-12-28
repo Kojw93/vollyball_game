@@ -97,7 +97,7 @@ function draftView(m) {
     <details class="dr-lot" ${d.on ? '' : 'open'}><summary>🎱 순서 추첨 결과</summary>
       <p class="note">지난 시즌 순위가 낮을수록 구슬이 많아요 (모두 100개). 2라운드는 1라운드의 반대 순서로 뽑고, 4라운드까지 한 다음 수련선수를 뽑아요.</p>
       <div class="scroll"><table class="rec-table lg-table"><tr><th>1라운드</th><th>팀</th><th>지난 시즌</th><th>구슬</th></tr>${lot}</table></div></details>
-    ${d.done ? '' : `<h3>신청한 선수 ${left.length}명</h3><p class="note">${m.full ? '실제 2026년 신인 16명이 모두 있고, 나머지는 게임이 지어낸 선수예요.' : '고3과, 전에 안 뽑혔던 대학·실업 선수예요. 재외동포(한국계 해외 선수)가 신청하는 해도 있어요.'} 스카우트 평가는 실제 능력치와 조금 다를 수 있어요.</p>
+    ${d.done ? '' : `<h3>신청한 선수 ${left.length}명</h3><p class="note">${m.full ? '실제 2026년 신인 16명이 모두 있고, 나머지는 게임이 지어낸 고교·대학 선수와 프로 경험이 없는 실업 선수예요.' : '고3과, 전에 안 뽑혔던 대학·실업 선수예요. 재외동포(한국계 해외 선수)가 신청하는 해도 있어요.'} 스카우트 평가는 실제 능력치와 조금 다를 수 있어요.</p>
     <div class="rec-pick wrap">${chips}</div><ul class="mk-list">${rows}</ul>`}`;
 }
 // 방출할 선수 고르기 (트레이드·드래프트 단계, 시즌 중 선수 등록)
@@ -154,8 +154,8 @@ function clubTable(S, club, p) {
   const list = S.squads[club].map((c) => ({ c, m: personOf(c.id), L: p[c.num] || emptyLine({ num: c.num, name: '', pos: '' }) }))
     .sort((x, y) => TEAM_POS_ORDER.indexOf(x.m.pos) - TEAM_POS_ORDER.indexOf(y.m.pos) || (p[y.c.num] ? y.L.sets : 0) - (p[x.c.num] ? x.L.sets : 0));
   const rate = (x, y) => (y ? `${Math.round((x / y) * 100)}%` : '-');
-  return `<table class="rec-table lg-table"><tr><th>선수</th><th>${lv === 'C' ? '연차' : '학년'}</th><th>키</th><th>뛴 세트</th><th>득점</th><th>공격</th><th>블로킹</th><th>서브</th><th>리시브 정확</th><th>디그</th><th>세트</th></tr>
-    ${list.map(({ c, m, L }) => `<tr><td class="nm">${posTag(m)} ${escapeHtml(m.name)}${drafted[c.id] ? ` ${teamDot(drafted[c.id].team)}` : ''}${isAmateur(c.id) || !wasPro(c.id) || drafted[c.id] ? '' : ' <small>프로 출신</small>'}${c.gone ? ' <small>프로로 감</small>' : ''}</td><td>${gradeText(lv, c.grade)}</td><td>${m.height || '-'}</td><td>${p[c.num] ? L.sets : 0}</td>
+  return `<table class="rec-table lg-table"><tr><th>선수</th><th>${lv === 'C' ? '연차' : '학년'}</th><th>나이</th><th>키</th><th>뛴 세트</th><th>득점</th><th>공격</th><th>블로킹</th><th>서브</th><th>리시브 정확</th><th>디그</th><th>세트</th></tr>
+    ${list.map(({ c, m, L }) => `<tr><td class="nm">${posTag(m)} ${escapeHtml(m.name)}${drafted[c.id] ? ` ${teamDot(drafted[c.id].team)}` : ''}${wasPro(c.id) && !drafted[c.id] ? ' <small>프로 출신</small>' : ''}${c.gone ? ' <small>프로로 감</small>' : ''}</td><td>${gradeText(lv, c.grade)}</td><td>${ageOf(c.id, Math.min(S.year, ageYear()))}</td><td>${m.height || '-'}</td><td>${p[c.num] ? L.sets : 0}</td>
       <td>${L.kill + L.blk + L.ace}</td><td>${rate(L.kill, L.atk)}</td><td>${L.blk}</td><td>${L.ace}</td><td>${L.rec >= 20 ? rate(L.recOk, L.rec) : '-'}</td><td>${L.dig}</td><td>${L.set}</td></tr>`).join('')}</table>`;
 }
 document.getElementById('league').addEventListener('change', (e) => {

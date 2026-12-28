@@ -128,6 +128,7 @@ function playerByNumber(team, num, squads = leagueSquads) {
 // 선수 정보 → 능력치가 있는 선수
 function makePlayer(m) {
   return benchPlayer(m.num, m.name, m.pos, 0, {
+    id: m.id, // 고유 이름 (나이 찾기용, js/core/ages.js)
     ...(m.height ? bodyOf(m.pos, m.height) : {}),
     ...(m.ratings || ratingOf(m.from, m.name)), rated: true,
     ...(m.look ? { look: m.look } : {}), // 지어낸 선수의 겉모습
@@ -193,6 +194,8 @@ function loadRoster(team, id) {
   saved.forEach(commToTeamwork);
   toNewScale(saved, fresh.roster);
   fillRatings(saved, fresh.roster);
+  // 예전 저장에는 고유 이름(id)이 없어요
+  for (const p of saved) if (!p.id) p.id = (fresh.roster.find((q) => q.num === p.num && q.name === p.name) || {}).id;
   // 부상 표시는 명단을 따라가요 (12/27 사용자 요청으로 부상 표시를 모두 뗐어요. 예전 저장에 남은 표시도 지워요)
   saved.forEach((p) => { if (!fresh.roster.some((q) => q.num === p.num && q.name === p.name && q.injured)) delete p.injured; });
   return saved;

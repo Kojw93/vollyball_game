@@ -24,7 +24,7 @@ function won(v) {
 const mkP = (id) => playerOf(id);
 const mkName = (id) => `${posTag(mkP(id))} <b>${escapeHtml(mkP(id).name)}</b>`;
 // 포지션마다 중요한 능력치만 짧게
-const mkSkill = (id) => SCOUT_RULES.STAR_STATS[mkP(id).pos].map(([n, val]) => `${n} ${val(mkP(id))}`).join(' · ');
+const mkSkill = (id) => [ageText(id), ...SCOUT_RULES.STAR_STATS[mkP(id).pos].map(([n, val]) => `${n} ${val(mkP(id))}`)].filter(Boolean).join(' · '); // "24세 · 공격 9 · …"
 const needText = (c) => (c.k === 'F' ? '외국인' : c.k === 'A' ? '아시아쿼터' : c.need <= 1 ? '<b>이번 시즌</b>' : `${c.need}시즌`);
 
 // 샐러리캡 막대 하나
@@ -122,7 +122,7 @@ function signView() {
       <div class="act"><button class="small" data-mk-sign="${x.id}" ${no ? 'disabled' : ''}>등록하기</button></div></li>`;
   }).join('');
   return `<h3>선수 등록</h3>${mkSignMsg ? `<p class="mk-ok">${mkSignMsg}</p>` : ''}
-    <p class="note">시즌 중에 소속 팀이 없는 선수나 실업팀 선수를 데려올 수 있어요 (${lastTradeRound(season.rounds)}라운드까지). FA 협상에서 계약을 못 한 선수는 이번 시즌에 못 뛰어서 여기에 없어요.</p>
+    <p class="note">시즌 중에 방출된 선수나, 프로에서 뛴 적이 있는 실업팀 선수를 데려올 수 있어요 (${lastTradeRound(season.rounds)}라운드까지). 대학 선수와 프로 경험이 없는 실업 선수는 신인 드래프트로만 올 수 있어요. FA 협상에서 계약을 못 한 선수는 이번 시즌에 못 뛰어서 여기에 없어요.</p>
     ${capBox(my)}${cutBox()}
     <div class="rec-pick wrap">${chips}</div><ul class="mk-list">${rows || '<li class="note">이 포지션에는 데려올 선수가 없어요.</li>'}</ul>`;
 }
@@ -229,8 +229,8 @@ function tradeView() {
 function payTable(team) {
   const list = squadNow(team).sort((a, b) => (a.k === 'D') - (b.k === 'D') || (b.pay + b.opt || 0) - (a.pay + a.opt || 0));
   const est = (c) => (c.est ? '<small title="자료가 없어서 능력치로 정한 값">*</small>' : '');
-  return `<div class="scroll"><table class="rec-table lg-table"><tr><th>선수</th><th>연봉</th><th>옵션</th><th>FA까지</th></tr>
-    ${list.map((c) => `<tr><td class="nm">${posTag(mkP(c.id))} <small class="ro-no">${c.num}</small> ${escapeHtml(mkP(c.id).name)}${c.dy === book.year ? ' <small>신인</small>' : ''}</td>${c.k === 'D'
+  return `<div class="scroll"><table class="rec-table lg-table mk-pay"><tr><th>선수</th><th>나이</th><th>연봉</th><th>옵션</th><th>FA까지</th></tr>
+    ${list.map((c) => `<tr><td class="nm">${posTag(mkP(c.id))} <small class="ro-no">${c.num}</small> ${escapeHtml(mkP(c.id).name)}${c.dy === book.year ? ' <small>신인</small>' : ''}</td><td>${ageOf(c.id)}</td>${c.k === 'D'
     ? `<td>${won(c.pay)}${est(c)}</td><td>${c.opt ? won(c.opt) : '-'}</td>` : `<td colspan="2">${usd(c.usd)}${est(c)}</td>`}<td class="nm">${needText(c)}</td></tr>`).join('')}
   </table></div>`;
 }
@@ -295,7 +295,7 @@ function ruleView() {
       <li><b>신인 연봉</b>: 1라운드 4,500만~5,500만, 2라운드 3,500만~4,500만, 3라운드 3,500만, 4라운드 3,000만, 수련선수 2,300만원이에요. 게임에서는 수련선수도 바로 경기에 나올 수 있어요.</li>
       <li><b>지명권 트레이드</b>: 다음 드래프트의 1·2라운드 지명권을 트레이드에 넣을 수 있어요.</li>
       <li><b>방출</b>: 이적시장과 시즌 중(3라운드까지)에 국내 선수를 내보낼 수 있어요. 방출된 선수는 다음 이적시장에서 보상 없이 계약해요.</li>
-      <li><b>선수 등록</b>: 시즌 중에도 3라운드까지 소속 팀이 없는 선수와 실업팀 선수를 데려올 수 있어요. 실제 규정도 4라운드가 시작되면 새 선수를 등록할 수 없어요.</li>
+      <li><b>선수 등록</b>: 시즌 중에도 3라운드까지 방출된 선수와, 프로에서 뛴 적이 있는 실업팀 선수를 데려올 수 있어요. 프로에 처음 오는 선수는 드래프트를 거쳐야 해요. 실제 규정도 4라운드가 시작되면 새 선수를 등록할 수 없어요.</li>
       <li>샐러리캡과 상한은 2026-27, 2027-28, 2028-29 시즌이 실제 발표된 규정이에요. 그 뒤는 아직 몰라서 똑같이 둬요.</li>
     </ul>`;
 }
