@@ -46,6 +46,8 @@ const DRAFT_YEAR = {
 
 // 팀을 옮긴 선수는 원래 팀과 원래 번호로 찾아요
 function draftYear(team, num) {
+  const c = leagueSquads && (leagueSquads[team] || []).find((x) => x.num === num);
+  if (c && c.dy) return c.dy; // 게임에서 드래프트로 뽑은 신인 (js/core/draft.js)
   const w = playerByNumber(team, num);
   const [t, n] = w ? w.id.split(':') : [team, num];
   return (DRAFT_YEAR[t] || {})[n];

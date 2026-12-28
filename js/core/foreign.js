@@ -158,7 +158,7 @@ const movesOff = () => season && season.year === FIRST_SEASON && book.start !== 
 // 지금 우리 팀이 외국인 선수를 바꿀 수 있는지. 안 되면 이유(글자), 되면 ''
 function swapProblem() {
   if (!book) return '아직 시즌을 시작하지 않았어요.';
-  if (book.market) return book.market.step === 'trade' ? '' : '외국인·FA 협상과 보상이 끝나면 할 수 있어요.';
+  if (book.market) return ['trade', 'draft'].includes(book.market.step) ? '' : '외국인·FA 협상과 보상이 끝나면 할 수 있어요.';
   if (!season) return '새 시즌을 시작하면 할 수 있어요.';
   if (!season.my) return '우리 팀을 고른 리그에서만 할 수 있어요.';
   if (movesOff()) return '이적시장을 두 번째 시즌부터 열기로 했어요.';

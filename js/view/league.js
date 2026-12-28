@@ -71,6 +71,7 @@ function renderLeague() {
   const past = S !== season;
   const tabs = season || leagueHistory.length || marketOpen() ? leagueTabs() : '';
   if (leagueTab === 'market') { el.innerHTML = tabs + renderMarket(); return; } // js/view/market.js
+  if (leagueTab === 'ama') { el.innerHTML = tabs + renderAmateur(); return; } // js/view/draft.js
   if (leagueTab === 'past') { el.innerHTML = tabs + renderPast(); return; }
   if (!S) {
     el.innerHTML = tabs + (leagueTab === 'table' ? (marketOpen() ? '<div class="lg-our"><b>🔁 이적시장이 열려 있어요</b><br><button class="small go" data-lg-tab="market">이적시장으로 가기</button></div>' : newSeasonForm()) : '<p class="note">새 시즌을 아직 시작하지 않았어요. 위에서 지난 시즌을 고르면 그 시즌을 볼 수 있어요.</p>');
