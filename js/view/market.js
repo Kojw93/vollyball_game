@@ -172,7 +172,9 @@ function startRow(m) {
       <button class="small" data-mk="fill">급하게 선수 구하기</button>` : '<span class="note">준비가 끝났어요</span>'}</div>`;
 }
 function openTradeView(m) {
-  const go = draftThisYear() ? '<div class="lg-ctrl"><button class="small go" data-mk="next">▶ 신인 드래프트로</button><span class="note">트레이드는 안 해도 돼요. 드래프트로 넘어가면 시즌을 시작할 때까지 트레이드를 못 해요.</span></div>' : startRow(m);
+  const go = draftThisYear() && amaLeft() ? `<div class="lg-ctrl"><span class="lg-run">⏳ 고교·대학·실업 경기 마무리 중 (<b id="amaWait">${amaLeft()}</b>경기 남음)</span><button class="link" data-dr="quick">기다리지 않고 빨리 끝내기</button></div>
+      <p class="note">끝나면 신인 드래프트로 갈 수 있어요. 그동안 트레이드를 해도 돼요. "빨리 끝내기"는 남은 경기를 랠리 없이 간단히 계산해요.</p>`
+    : draftThisYear() ? '<div class="lg-ctrl"><button class="small go" data-mk="next">▶ 신인 드래프트로</button><span class="note">트레이드는 안 해도 돼요. 드래프트로 넘어가면 시즌을 시작할 때까지 트레이드를 못 해요.</span></div>' : startRow(m);
   return `<h3>이번 이적시장 결과</h3>${newsList(m.year)}
     ${capBox(m.my)}${go}
     ${['F', 'A'].some((k) => openSlots(m.my, k) > 0) ? '<p class="note bad">⚠ 외국인·아시아쿼터 자리가 비어 있어요. 아래에서 데려올 수 있어요.</p>' : ''}
@@ -313,7 +315,7 @@ document.getElementById('league').addEventListener('click', (e) => {
     const [team, num, v] = d.mkOffer.split(':'), id = `${team}:${num}`;
     const x = book.market.list.find((y) => y.id === id);
     setOffer(id, v === 'ask' ? x.ask : v === '0' ? 0 : x.offer + Number(v));
-  } else if (d.mk === 'next') { if (!marketNext()) mkMsg = '부른 금액이 샐러리캡이나 정원을 넘어요.'; else window.scrollTo(0, 0); }
+  } else if (d.mk === 'next') { if (book.market.step === 'trade' && amaLeft()) mkMsg = '고교·대학·실업 경기가 아직 안 끝났어요.'; else if (!marketNext()) mkMsg = '부른 금액이 샐러리캡이나 정원을 넘어요.'; else window.scrollTo(0, 0); }
   else if (d.mk === 'fill') { if (!fillTeam(book.market.my)) mkMsg = roomOf(book.market.my).spots <= 0 ? '국내 선수 정원이 다 찼어요. 먼저 선수를 방출해 주세요.' : '데려올 수 있는 선수가 없어요. 외국인 교체나 트레이드로 채워 주세요.'; saveBook(); }
   else if (d.mk === 'start') { if (closeMarket()) { leagueTab = 'table'; mkTrade = { other: null, give: [], get: [], msg: '' }; awardShown = false; window.scrollTo(0, 0); } }
   else if (d.mk === 'undo') {

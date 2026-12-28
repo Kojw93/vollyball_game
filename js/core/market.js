@@ -67,7 +67,6 @@ function rollBook(s) {
       return n;
     });
   }
-  rollAma(); // 고교·대학·실업 선수도 한 학년씩 (js/core/amaleague.js)
   Object.assign(book, { year, squads, market: null, undo: null, pool: null, swaps: {} });
   saveBook();
 }
@@ -97,6 +96,7 @@ function undoBook() {
   if (!book) return;
   if (book.undo) Object.assign(book, clone(book.undo));
   book.market = null;
+  undoAma();
   saveBook();
   syncOurSquad();
 }
@@ -224,7 +224,11 @@ function marketNext() {
     if (m.step < MARKET_RULES.ROUNDS && m.list.some((x) => !x.deal)) m.step++;
     else { endFA(); m.step = 'comp'; if (!compsLeft()) finishComps(); }
   } else if (m.step === 'comp') finishComps();
-  else if (m.step === 'trade' && draftThisYear()) openDraft();
+  else if (m.step === 'trade' && draftThisYear()) {
+    if (!m.my) finishAmaQuick(); // CPU끼리 리그는 기다리지 않아요
+    if (amaLeft()) return false; // 고교·대학·실업 리그가 끝나야 드래프트를 해요 (js/view/draft.js 가 마저 돌려요)
+    openDraft();
+  }
   else if (m.step === 'draft' && !m.draft.on) runDraft();
   else return false;
   saveBook();
@@ -362,6 +366,7 @@ function closeMarket() {
   const m = book.market;
   if (!m || !marketDone() || (m.my && teamShort(m.my))) return false;
   for (const t of TEAM_IDS) if (t !== m.my) fillTeam(t);
+  if (ensureAma().year === book.year) rollAma(); // 고교·대학·실업 선수도 한 학년씩 (js/core/amaleague.js)
   makePool(); // 시즌 중 외국인 교체 후보 (js/core/foreign.js)
   book.market = null;
   saveBook();

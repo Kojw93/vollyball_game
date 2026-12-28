@@ -65,6 +65,7 @@ function renderLeague() {
   const el = document.getElementById('leagueBody');
   if (!el) return;
   if (bigError) { el.innerHTML = `<p class="note bad">⚠ ${bigError}</p>`; return; }
+  amaPump(); // 고교·대학·실업 경기도 V-리그가 진행된 만큼 뒤에서 (js/view/draft.js)
   if (awardShown === null) awardShown = !!(season && season.awards);
   if (season && season.awards && !awardShown) { awardShown = true; leaguePast = null; leagueTab = 'award'; rankSel = null; } // 우승 팀이 나오면 시상식으로
   const S = viewSeason();

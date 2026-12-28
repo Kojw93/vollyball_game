@@ -25,7 +25,7 @@ function seasonPick() {
 }
 function leagueTabs() {
   return `<div class="rec-pick wrap lg-tabs">${LG_TABS.map(([id, n]) =>
-    `<button class="small ${id === leagueTab ? 'on' : ''}" data-lg-tab="${id}">${n}</button>`).join('')}${seasonPick()}</div>`;
+    `<button class="small ${id === leagueTab ? 'on' : ''}" data-lg-tab="${id}">${n}</button>`).join('')}${leagueTab === 'ama' ? '' : seasonPick()}</div>`;
 }
 // 지난 시즌 경기 하나의 선수별 기록표. 아직 안 읽었으면 undefined 를 주고, 읽은 뒤 화면을 다시 그려요. 없으면 null
 let pastBoxes = { s: null, data: null }; // 마지막으로 본 시즌 것만 기억해요

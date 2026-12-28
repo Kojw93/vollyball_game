@@ -4,7 +4,7 @@
 //    남성여고는 2026년 1월부터 배구부를 운영하지 않아서 뺐어요 (부산일보 2026-01-07).
 //  - 선수는 모두 지어낸 선수예요. 실제 고등학생은 미성년자라서 이름을 넣지 않았어요. 프로 선수와 이름이 같아지면 건너뛰어요.
 //  - 고유 이름(id) 하나만 있으면 이름·키·능력치·겉모습이 늘 똑같이 나와요. 그래서 저장은 id 만 해요.
-//      id = 'am:hanbom.27.312.k7' → am: 아마추어 / hanbom 처음 나온 팀 / 27 = 2027년에 그 팀에 들어옴 / 312 = 이 리그에서 몇 번째 사람 (이름 순서) / k7 = 리그마다 다른 글자
+//      id = 'am:hanbom.27OH.312.k7' → am: 아마추어 / hanbom 처음 나온 팀 / 27 = 2027년에 그 팀에 들어옴 / OH 포지션 / 312 = 이 리그에서 몇 번째 사람 (이름 순서) / k7 = 리그마다 다른 글자
 //  - 능력치는 요즘 신인 선수들(2024~2026년 드래프트)의 능력치와 비슷하게 맞춘 임시값이에요.
 // =====================================================================
 
@@ -18,10 +18,8 @@ const AMATEUR = {
     ['cdaegu', '대구시청', 'C'], ['csuwon', '수원특례시청', 'C'], ['cyangsan', '양산시청', 'C'], ['cpohang', '포항시체육회', 'C'],
     ['overseas', '재외동포', 'K'], // 팀이 아니라 해외에서 온 한국계 선수 (드래프트에만 나와요, js/core/draft.js)
   ].map(([id, name, lv]) => ({ id, name, lv })),
-  POS: { OH: 38, MB: 26, S: 14, OP: 9, L: 13 }, // 포지션 비율
   // 실력(q)의 [가운데, 퍼진 정도]. 0 = 지금 프로 국내 선수의 평균 (js/core/contracts.js skillZ 와 같은 자)
   LEVEL: { H: [-1.75, 0.95], U: [-2, 0.6], C: [-1.45, 0.6], K: [-1, 0.8] },
-  TAKEN: -1.2, // 2026년 고3은 실제 드래프트가 이미 끝났으니, 이보다 잘하는 선수는 뽑혀 갔다고 봐요
   MOST: { H: 1.8, U: -0.9, C: -0.7, K: 1.5 }, // 아무리 잘해도 여기까지. 대학·실업은 드래프트에서 안 뽑혔던 선수들이라 더 낮아요
   // 능력치마다 [프로 국내 선수 평균, q 가 1 오를 때 오르는 만큼]. 서브 정확도, 서브 파워, 리시브 기술, 스텝, 반사신경, 민첩성, 궤적 예측, 토스, 공격, 블로킹 (js/core/ratings.js RATING_KEYS 순서)
   RATE: {
@@ -43,10 +41,11 @@ const AMATEUR = {
 };
 const clubInfo = (id) => AMATEUR.CLUBS.find((c) => c.id === id);
 const isAmateur = (id) => id.startsWith('am:');
-// id → { club 처음 나온 팀, year 들어온 해, no, seed }
+const amateurId = (club, year, pos, no, seed) => `am:${club}.${year % 100}${pos}.${no}.${seed}`;
+// id → { club 처음 나온 팀, year 들어온 해, pos, no, seed }
 function amateurOf(id) {
   const [club, y, no, seed] = id.slice(3).split('.');
-  return { club: clubInfo(club), year: 2000 + Number(y), no: Number(no), seed };
+  return { club: clubInfo(club), year: 2000 + parseInt(y, 10), pos: y.replace(/\d+/, ''), no: Number(no), seed };
 }
 // 종 모양 랜덤 (평균 0, 표준편차 1)
 const gauss = (rand) => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
@@ -69,13 +68,10 @@ function amateurName(no, seed) {
 const amateurCache = {};
 function amateur(id) { return (amateurCache[id] ||= makeAmateur(id)); }
 function makeAmateur(id) {
-  const { club, year, no, seed } = amateurOf(id), A = AMATEUR, rand = textRandom(id);
+  const { club, pos, no, seed } = amateurOf(id), A = AMATEUR, rand = textRandom(id);
   const pick = (list) => list[Math.floor(rand() * list.length)];
-  let r = rand() * Object.values(A.POS).reduce((a, b) => a + b, 0);
-  const pos = Object.keys(A.POS).find((k) => (r -= A.POS[k]) < 0) || 'OH';
   const [mid, sd] = A.LEVEL[club.lv];
-  let q = Math.min(A.MOST[club.lv] - ('HK'.includes(club.lv) ? 0 : rand() * 0.4), mid + sd * gauss(rand));
-  if (club.lv === 'H' && year <= FIRST_AMA_YEAR - 2 && q > A.TAKEN) q = A.TAKEN - rand() * 0.5;
+  const q = Math.min(A.MOST[club.lv] - ('HK'.includes(club.lv) ? 0 : rand() * 0.4), mid + sd * gauss(rand));
   const ratings = {};
   RATING_KEYS.forEach((k, i) => {
     const [m, up] = A.RATE[pos][i], serve = i < 2;
@@ -87,4 +83,5 @@ function makeAmateur(id) {
   return { num: 1 + Math.floor(rand() * 20), name: amateurName(no, seed), captain: null, injured: false, id, from: 'am', pos, look, ratings, ...(club.lv === 'K' ? { nat: pick(A.ABROAD) } : {}),
     height: Math.round(A.HEIGHT[pos] + gauss(rand) * 3.5) };
 }
-const FIRST_AMA_YEAR = 2026; // 게임이 시작하는 해
+// 경기 계산기(js/sim-worker.js)와 순위표가 팀 이름을 찾을 수 있게 넣어 둬요 (팀 고르기에는 안 나와요)
+EXTRA_TEAMS.push(...AMATEUR.CLUBS.map((c) => ({ id: c.id, name: c.name, coach: '', color: { home: '#3b6fb5', libero: '#f2b705' } })));

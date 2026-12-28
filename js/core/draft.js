@@ -54,10 +54,10 @@ function pickPrice(id) {
 }
 
 // ---------- 드래프트 열기 ----------
-// 재외동포 선수들: 올해 신청한 사람 (해마다 0~2명, 이름 순서 번호는 그해 고1 번호 뒤쪽을 써요)
+// 재외동포 선수들: 올해 신청한 사람 (해마다 0~2명, 이름 순서 번호는 js/core/amaleague.js amaNoBase)
 function abroadPool(year) {
   const n = Math.floor(textRandom(`abroad${year}${book.seed}`)() * (DRAFT_RULES.ABROAD.MAX + 1));
-  return Array.from({ length: n }, (_, i) => `am:overseas.${year % 100}.${200 + (year - FIRST_AMA_YEAR + 3) * 80 - 1 - i}.${book.seed}`);
+  return Array.from({ length: n }, (_, i) => amateurId('overseas', year, AMA_RULES.EXTRA_POS[Math.floor(textRandom(`abroad${i}${year}${book.seed}`)() * AMA_RULES.EXTRA_POS.length)], amaNoBase(year) + 79 - i, book.seed));
 }
 const isAbroad = (id) => isAmateur(id) && amateurOf(id).club.lv === 'K';
 // 재외동포 선수를 더 데려올 수 없는지 (한 팀에 2명까지)
@@ -107,7 +107,7 @@ function takePick(id) {
   if (id && (pickProblem(s) || abroadProblem(s.team, id) || !draftLeft().includes(id))) return false;
   s.id = id;
   if (id) {
-    const club = clubOf(id);
+    const at = amaPlace(amaNow(), id), club = at ? at.club : amateurOf(id).club.id;
     joinTeam(s.team, { id, num: personOf(id).num, k: 'D', pay: rookiePay(s), opt: 0, need: CONTRACT_RULES.FA_FIRST, dy: book.year });
     ensureAma().drafted[id] = { team: s.team, round: s.r, no: s.no };
     addNews('draft', { id, from: club, to: s.team, round: s.r, no: s.no });
@@ -116,8 +116,8 @@ function takePick(id) {
   if (d.at >= d.seq.length) endDraft();
   return true;
 }
-// 지금 있는 아마추어 팀
-const clubOf = (id) => { const a = ensureAma(); return Object.keys(a.clubs).find((c) => a.clubs[c].some((x) => x.id === id)) || amateurOf(id).club.id; };
+// 지금 있는 아마추어 팀 (재외동포는 'overseas')
+const clubOf = (id) => { const at = amaPlace(amaNow(), id); return at ? at.club : amateurOf(id).club.id; };
 // CPU 가 고르기: 스카우트 평가 + 우리 팀에 필요한 포지션인지
 function cpuPick(s) {
   if (pickProblem(s)) return null;
@@ -168,7 +168,7 @@ function makeRoom(team, n) {
   for (let guard = 0; guard < 6; guard++) {
     const room = roomOf(team);
     if (room.spots >= n && room.pay >= n * 4500) return;
-    const c = domestic(team).filter((x) => !(x.dy > book.year - 2) && skillZ(x.id) < 0.3 && !teamShort(team, { ...book.squads, [team]: book.squads[team].filter((y) => y !== x) }))
+    const c = domestic(team).filter((x) => !(x.dy > book.year - 2) && skillZ(x.id) < 0.3 && domestic(team).filter((y) => personOf(y.id).pos === personOf(x.id).pos).length > CONTRACT_RULES.MIN_POS[personOf(x.id).pos])
       .sort((a, b) => skillZ(a.id) - skillZ(b.id))[0];
     if (!c) return;
     release(team, c.id);
