@@ -79,13 +79,18 @@ function foreignView(m) {
         <div class="rec-pick wrap"><button class="small ${own.offer ? 'on' : ''}" data-fd-keep="1">재계약하기</button><button class="small ${own.offer ? '' : 'on'}" data-fd-keep="">재계약 안 하기</button></div></div>` : '<p class="note">우리 팀은 재계약할 외국인 선수가 없어요.</p>'}
       <div class="lg-ctrl"><button class="small go" data-mk="next">▶ 재계약 발표하고 구슬 추첨하기</button></div>`
     : d.step === 'order' ? `<div class="lg-ctrl"><button class="small go" data-mk="next">▶ 지명 시작</button><span class="note">우리 차례: ${no}순위${kept ? ' (재계약해서 뽑지 않아요)' : ''}</span></div>`
-      : `<div class="mk-box"><p>🎯 <b>우리 차례예요: ${no}순위</b><br>아래 목록에서 선수를 골라 주세요. 건너뛰면 나중에 "외국인 교체"에서 남은 선수를 데려올 수 있어요.</p><button class="small" data-fd-pick="">이번 차례 건너뛰기</button></div>`;
-  const rows = left.map((x) => `<li class="${x.from === m.my ? 'mine' : ''}"><div class="who">${mkWho(x.id)}<br><small>${fromText(m, x)}</small><br><small>${mkSkill(x.id)}</small></div>
-      <div class="ask"><small>정해진 연봉</small> <b>${usd(x.ask)}</b></div><div class="act">${ours ? `<button class="small" data-fd-pick="${x.id}">지명하기</button>` : ''}</div></li>`).join('');
+      : `<div class="mk-box"><p>🎯 <b>우리 차례예요: ${no}순위</b><br>아래 외국인 목록에서 선수를 골라 주세요. 건너뛰면 나중에 "외국인 교체"에서 남은 선수를 데려올 수 있어요.</p><button class="small" data-fd-pick="">이번 차례 건너뛰기</button></div>`;
+  // 외국인을 뽑기 전에도 아시아쿼터 후보를 미리 볼 수 있어요 (포지션을 맞춰 보라고)
+  const asia = m.imp.filter((x) => x.k === 'A' && !x.deal), list = mkKind === 'F' ? left : asia;
+  const chips = [['F', left], ['A', asia]].map(([k, l]) => `<button class="small ${k === mkKind ? 'on' : ''}" data-mk-kind="${k}">${KIND_NAME[k]} <small>${l.length}명</small></button>`).join('');
+  const rows = list.map((x) => `<li class="${x.from === m.my ? 'mine' : ''}"><div class="who">${mkWho(x.id)}<br><small>${fromText(m, x)}</small><br><small>${mkSkill(x.id)}</small></div>
+      <div class="ask"><small>${x.fixed ? '정해진' : '원하는'} 연봉</small> <b>${usd(x.ask)}</b></div><div class="act">${ours && x.fixed ? `<button class="small" data-fd-pick="${x.id}">지명하기</button>` : ''}</div></li>`).join('');
   return `<h3>외국인 드래프트</h3><p class="note">재계약할 팀을 먼저 정하고, 일곱 팀이 구슬로 순서를 뽑은 다음, <b>그 순서대로 한 팀씩</b> 뽑아요. 지난 시즌 순위가 낮을수록 구슬이 많아요 (모두 140개). 한국 1년차는 ${usd(usdCap('F', 1))}, 2년차부터 ${usd(usdCap('F', 2))}이고 샐러리캡에는 안 들어가요. 아시아쿼터는 그다음에 구해요.</p>
     ${act}${foreignBoard(m)}
     <details class="mk-mine" ${mkMine ? 'open' : ''}><summary>👥 지금 우리 선수단 (${squadNow(m.my).length}명)</summary>${payTable(m.my)}</details>
-    <h3>신청한 선수 ${left.length}명</h3><ul class="mk-list">${rows}</ul>`;
+    <h3>신청한 선수</h3><div class="rec-pick wrap">${chips}</div>
+    ${mkKind === 'A' ? `<p class="note">미리 보는 명단이에요. 아시아쿼터 협상은 외국인 드래프트가 끝나면 시작해요. 우리 팀은 ${importSlots('A')}명을 데려올 수 있어요.${asia.some((x) => x.lock) ? ` ${asia.filter((x) => x.lock).map((x) => `${escapeHtml(pname0(x.id))} 선수는 ${tname(x.lock)}이 먼저 협상해요.`).join(' ')}` : ''}</p>` : ''}
+    <ul class="mk-list">${rows}</ul>`;
 }
 function importView(m) {
   if (m.fd) mkKind = 'A'; // 외국인은 드래프트로 이미 뽑았어요
@@ -372,7 +377,7 @@ document.getElementById('league').addEventListener('click', (e) => {
     const [team, num, v] = d.mkOffer.split(':'), id = `${team}:${num}`;
     const x = book.market.list.find((y) => y.id === id);
     setOffer(id, v === 'ask' ? x.ask : v === '0' ? 0 : x.offer + Number(v));
-  } else if (d.mk === 'next') { if (book.market.step === 'trade' && amaLeft()) mkMsg = '고교·대학·실업 경기가 아직 안 끝났어요.'; else if (!marketNext()) mkMsg = '부른 금액이 샐러리캡이나 정원을 넘어요.'; else window.scrollTo(0, 0); }
+  } else if (d.mk === 'next') { if (foreignOn(book.market || {})) mkKind = 'F'; if (book.market.step === 'trade' && amaLeft()) mkMsg = '고교·대학·실업 경기가 아직 안 끝났어요.'; else if (!marketNext()) mkMsg = '부른 금액이 샐러리캡이나 정원을 넘어요.'; else window.scrollTo(0, 0); }
   else if (d.mk === 'fill') { if (!fillTeam(book.market.my)) mkMsg = roomOf(book.market.my).spots <= 0 ? '국내 선수 정원이 다 찼어요. 먼저 선수를 방출해 주세요.' : '데려올 수 있는 선수가 없어요. 외국인 교체나 트레이드로 채워 주세요.'; saveBook(); }
   else if (d.mk === 'start') { if (closeMarket()) { leagueTab = 'table'; mkTrade = { other: null, give: [], get: [], msg: '' }; awardShown = false; window.scrollTo(0, 0); } }
   else if (d.mk === 'undo') {
