@@ -128,7 +128,7 @@ function renderAmateur() {
   const past = amaSeasons.filter((x) => x.awards).reverse();
   return `<div class="rec-pick wrap">${chips}${years}</div>
     <h3>${S.year}년 ${AMATEUR.LEVELS[amaLv]} 리그 순위 <small class="note">${done}/${all}경기</small></h3>
-    <p class="note">${done < all ? 'V-리그가 진행되는 만큼 이 리그도 뒤에서 같이 진행돼요. ' : ''}팀 이름을 누르면 선수마다 기록이 나와요. 팀은 실제 팀이고, 선수는 게임이 지어낸 선수예요${amaLv === 'C' ? ' (프로를 떠난 선수가 들어오기도 해요)' : ''}.</p>
+    <p class="note">${done < all ? 'V-리그가 진행되는 만큼 이 리그도 뒤에서 같이 진행돼요. ' : ''}팀 이름을 누르면 선수마다 기록이 나와요. ${amaLv !== 'C' ? '팀은 실제 팀이고, 선수는 게임이 지어낸 선수예요.' : S.year === FIRST_AMA_YEAR && ensureAma().real ? '2026년 실제 선수들이에요. 능력치는 프로팀과 겨룬 단양 퓨처스 대회 기록으로 정했어요.' : '해마다 새로 들어오는 선수는 게임이 지어낸 선수예요 (프로를 떠난 선수가 들어오기도 해요).'}</p>
     <div class="scroll"><table class="rec-table lg-table"><tr><th>순위</th><th>팀</th><th>경기</th><th>승점</th><th>승</th><th>패</th><th>세트 득/실</th></tr>${rows}</table></div>
     <h3>${S.year}년 ${AMATEUR.LEVELS[amaLv]} 시상식</h3>${S.awards ? amaAwardView(S, amaLv) : '<p class="note">세 리그의 경기가 모두 끝나면 MVP, 신인상, 감독상, 베스트7을 정해요.</p>'}
     ${picked.length ? `<h3>${S.year}년 드래프트에서 뽑힌 선수</h3><ul class="mk-news">${picked.map(([id, p]) => `<li class="${p.team === my ? 'mine' : ''}">${mkName(id)} <small>${name(amaPlace(S, id).club)}</small> → ${teamDot(p.team)}${tname(p.team)} <small>${roundName(p.round)} ${p.no}순위</small></li>`).join('')}</ul>` : ''}

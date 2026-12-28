@@ -65,7 +65,7 @@ const abroadFull = (team, id) => isAbroad(id) && squadNow(team).filter((c) => c.
 // 신청한 선수들 (스카우트 평가가 좋은 순서)
 function draftPool() {
   const a = ensureAma(), byScout = (x, y) => scoutOf(y) - scoutOf(x);
-  const from = (lv, n) => amaClubs(lv).flatMap((c) => a.clubs[c.id]).map((x) => x.id).filter(isAmateur).sort(byScout).slice(0, n); // 프로에서 뛰었던 선수는 신청 못 해요
+  const from = (lv, n) => amaClubs(lv).flatMap((c) => a.clubs[c.id]).map((x) => x.id).filter((id) => !wasPro(id)).sort(byScout).slice(0, n); // 프로에서 뛰었던 선수는 신청 못 해요
   return [...Object.values(highCohort(a.year - 2, book.seed)).flat(), ...from('U', DRAFT_RULES.COLLEGE), ...from('C', DRAFT_RULES.CORP), ...abroadPool(a.year)].sort(byScout);
 }
 //  market.draft = { ranks: 지난 시즌 순위, order: 추첨으로 나온 1라운드 순서, list: 신청한 선수, seq: [{ r, no 라운드 안의 순번, from 원래 주인, team, id 뽑은 선수 | null 건너뜀 }], at: 지금 차례, on: 지명을 시작했는지, done }
