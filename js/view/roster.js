@@ -100,9 +100,9 @@ function teamCard(id, list, start) {
     <details class="tp-roster" ${rosterOpen ? 'open' : ''}><summary>📋 선수 능력치 표 (${b.roster.length}명)</summary>
       ${ROSTER_NOTE.replace(' 이름을 누르면 더 자세히 나와요.', '')}${rosterTable([['기본 선발', order(first)], ['후보', order(b.roster.filter((p) => !first.includes(p)))]])}</details>`;
 }
-// ---------- 이적시장 중의 선수단 화면 ----------
+// ---------- 이적시장 중의 우리 선수 능력치 (선수단 메뉴, 이적시장의 "지금 우리 선수단") ----------
 let signedWho = null; // 능력치를 펼친 선수 (고유 이름)
-function signedTeamView(team) {
+function signedTables(team) {
   const m = book.market, look = { name: (p, label) => `<button class="sq-who${signedWho === p.id ? ' on' : ''}" data-signed-who="${p.id}" title="능력치 보기">${label}</button>`,
     after: (p, cols) => (signedWho === p.id ? `<tr class="sq-info"><td colspan="${cols}"><div class="sq-ability ab-body">${abilityHtml('our', p)}</div></td></tr>` : '') };
   const list = buildTeam(team).roster;
@@ -110,11 +110,14 @@ function signedTeamView(team) {
   // 아직 계약을 안 한 지난 시즌 우리 선수
   const wait = [...(typeof m.step === 'number' ? m.list.filter((x) => !x.free) : []), ...(m.step === 'imp' || beforeImports(m) ? m.imp : [])]
     .filter((x) => x.from === team && !x.deal && !x.held).map((x) => makePlayer({ ...personOf(x.id), num: x.num }));
+  return `${ROSTER_NOTE}<h4>계약한 선수 ${list.length}명</h4>${rosterTable(groups(list), look)}
+    ${wait.length ? `<h4>아직 계약 안 한 지난 시즌 선수 ${wait.length}명</h4><p class="note">FA·외국인·아시아쿼터 선수예요. 계약해야 다음 시즌에 우리 팀에서 뛰어요.</p>${rosterTable(groups(wait), look)}` : ''}`;
+}
+function signedTeamView(team) {
   return `<h3>${teamDot(team)}${tname(team)} <small class="note">이적시장 중</small></h3>
     <p class="note">지금까지 우리와 계약한 선수예요. 선발·교체·작전타임은 시즌을 시작하면 여기에서 할 수 있어요.</p>
     <div class="gate-btns"><button class="small go" data-nt="market">🔁 이적시장으로</button></div>
-    ${ROSTER_NOTE}<h4>계약한 선수 ${list.length}명</h4>${rosterTable(groups(list), look)}
-    ${wait.length ? `<h4>아직 계약 안 한 지난 시즌 선수 ${wait.length}명</h4><p class="note">FA·외국인·아시아쿼터 선수예요. 계약해야 다음 시즌에 우리 팀에서 뛰어요.</p>${rosterTable(groups(wait), look)}` : ''}`;
+    ${signedTables(team)}`;
 }
 document.getElementById('league').addEventListener('click', (e) => {
   const sum = e.target.closest('.tp-roster > summary');

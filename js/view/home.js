@@ -111,7 +111,7 @@ function renderNoTeam(name) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-nt], [data-signed-who]');
   if (!b) return;
-  if (b.dataset.signedWho) { signedWho = signedWho === b.dataset.signedWho ? null : b.dataset.signedWho; renderNoTeam('squad'); return; }
+  if (b.dataset.signedWho) { signedWho = signedWho === b.dataset.signedWho ? null : b.dataset.signedWho; if (currentTab === 'league') renderLeague(); else renderNoTeam('squad'); return; }
   if (b.dataset.nt === 'market') leagueTab = 'market';
   showTab('league');
 });
