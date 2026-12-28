@@ -135,6 +135,7 @@ js/view/            ── 화면 (그래픽을 바꿀 때는 이쪽만) ──
   sprites.js        도트 선수: 뼈대와 동작(SKEL·ANIM), 코드로 그리는 도트, 화면에 붙이기
   art.js            그림 파일(img/players/)을 쓰는 선수: 동작 고르기, 팀 색, 등번호
   art-data.js       그림마다의 크기·발 위치 숫자
+  art-sheet.js      묶은 동작 그림의 칸 자리 (tools/pack-art.py 가 만들어요)
   look.js           선수마다 다른 머리·눈·눈썹·피부색을 대머리 기본 그림 위에 겹치기 (머리 그림은 img/players/look/)
   look-list.js      선수 이름 → 겉모습 목록 (실제 사진을 보고 고름). 모습을 바꾸고 싶으면 여기만 고쳐요
   look-data.js      머리·눈 그림에서 칸 자리 숫자 (자동으로 만든 파일)
@@ -170,7 +171,7 @@ js/sim-worker.js    리그 경기 계산기 (화면과 따로 돌아서 계산 �
 js/main.js          시작: 매 프레임 계산(update) → 그리기(draw)
 sw.js               늘 최신 파일로 열기 (Service Worker)
 tools/              simulate.js 화면 없이 경기 돌려보기, check-formation.js 리시브 대형 검사, make-ratings.js 선수 능력치 표 만들기,
-                    app-icon.js 앱 아이콘 만들기, three-entry.js Three.js 에서 쓰는 부분만 모으기
+                    pack-art.py 선수 동작 그림 묶기 (그림을 넣거나 고치면 꼭 다시 돌리기), app-icon.js 앱 아이콘 만들기, three-entry.js Three.js 에서 쓰는 부분만 모으기
 ```
 
 ### 화면 없이 경기 돌려보기
