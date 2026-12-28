@@ -66,6 +66,19 @@ function pressVote(cands, n, rand) {
   return list.sort((a, b) => b.votes - a.votes || b.score - a.score);
 }
 
+// 베스트7 한 포지션: 기록 점수(rec, 60점 만점)에 기자단 투표 순위(40점)를 더해서 n명. 고교·대학·실업 시상식(amaleague.js)도 써요
+const best7Step = (rank) => Math.max(0, 1 - AWARD_RULES.BEST7_STEP * (rank - 1));
+function voteBest(cands, n, rand) {
+  const voted = pressVote(cands, n, rand);
+  let rank = 0;
+  voted.forEach((c, i) => {
+    if (!i || voted[i - 1].votes !== c.votes) rank = i + 1; // 표가 같으면 같은 순위
+    c.total = c.rec + (c.votes ? AWARD_RULES.BEST7_VOTE * best7Step(rank) : 0);
+  });
+  voted.sort((a, b) => b.total - a.total || b.votes - a.votes || b.rec - a.rec);
+  return voted.slice(0, n).map((c) => ({ ...c.who, rec: Math.round(c.rec), votes: c.votes, total: Math.round(c.total) }));
+}
+
 // 시즌이 끝났을 때 상 정하기 (봄배구까지 끝난 시즌만). 돌려주는 값은 그대로 저장돼요
 function makeAwards(s, rand = Math.random) {
   const R = AWARD_RULES;
@@ -78,22 +91,14 @@ function makeAwards(s, rand = Math.random) {
   const byValue = (list, mul) => list.map((p) => ({ who: who(p), score: playerValue(p.L) * mul(p) }));
 
   // 베스트7: 같은 포지션끼리 기록 순위를 매겨 60점, 기자단 투표 순위로 40점
-  const step = (rank) => Math.max(0, 1 - R.BEST7_STEP * (rank - 1));
   const best7 = [];
   for (const [pos, n, cats] of R.BEST7) {
     const rec = new Map();
     for (const id of cats) {
-      for (const x of rankList(players, id, pos)) rec.set(x.L, (rec.get(x.L) || 0) + (R.BEST7_REC / cats.length) * step(x.rank));
+      for (const x of rankList(players, id, pos)) rec.set(x.L, (rec.get(x.L) || 0) + (R.BEST7_REC / cats.length) * best7Step(x.rank));
     }
     const cands = players.filter((p) => rec.get(p.L) > 0).map((p) => ({ who: who(p), rec: rec.get(p.L), score: rec.get(p.L) * teamMul[p.team] }));
-    const voted = pressVote(cands, n, rand);
-    let rank = 0;
-    voted.forEach((c, i) => {
-      if (!i || voted[i - 1].votes !== c.votes) rank = i + 1; // 표가 같으면 같은 순위
-      c.total = c.rec + (c.votes ? R.BEST7_VOTE * step(rank) : 0);
-    });
-    voted.sort((a, b) => b.total - a.total || b.votes - a.votes || b.rec - a.rec);
-    voted.slice(0, n).forEach((c) => best7.push({ ...c.who, rec: Math.round(c.rec), votes: c.votes, total: Math.round(c.total) }));
+    best7.push(...voteBest(cands, n, rand));
   }
 
   // 챔피언결정전 MVP: 우승 팀에서 챔프전 기록이 좋은 선수

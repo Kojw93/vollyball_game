@@ -6,10 +6,12 @@
 //   - 고3과 졸업한 선수(대학·실업)가 신청하고, 안 뽑힌 선수는 다음에 또 신청할 수 있어요.
 //   - 연봉: 1라운드 4,500만~5,500만, 2라운드 3,500만~4,500만, 3라운드 3,500만, 4라운드 3,000만, 수련선수 2,300만원
 //   - 지명권도 트레이드할 수 있어요.
+//   - 재외동포(한국계 해외 선수)도 2026-27 드래프트부터 신청할 수 있고, 뽑히면 국내 선수로 쳐요. 한 팀이 한 시즌에 1명까지 뽑고 2명까지 보유해요.
 //   - 실제 드래프트는 10월 말, 시즌 바로 전이에요. 2026년 드래프트는 이미 끝나서(지금 명단의 신인들) 게임에서는 2027-28 시즌부터예요.
 //  임시로 정한 것: 라운드 안에서 연봉이 순번대로 줄어드는 것, 3·4라운드와 수련선수의 순서(계속 번갈아 반대로), CPU 가 고르는 기준,
 //    신인도 FA 까지 6시즌, 수련선수도 다른 선수처럼 경기에 나오고 정원·샐러리캡에 들어가는 것 (실제 규정을 못 찾았어요)
-//  안 만든 것: 재외동포 선수 지명, 학교 지원금
+//    재외동포 신청자 수(해마다 0~2명)와 능력치
+//  안 만든 것: 학교 지원금
 // =====================================================================
 
 const DRAFT_RULES = {
@@ -18,10 +20,11 @@ const DRAFT_RULES = {
   ROUNDS: 5,                       // 4라운드 + 수련선수(5)
   PAY: [[5500, 4500], [4500, 3500], [3500, 3500], [3000, 3000], [2300, 2300]], // 라운드마다 [첫 순번, 마지막 순번] 연봉 (만원)
   COLLEGE: 6, CORP: 1,             // 고3 말고 신청하는 대학·실업 선수 수 (2026년: 대학 6명, 2025년: 실업 1명)
+  ABROAD: { MAX: 2, KEEP: 2, PICK: 1 }, // 재외동포: 해마다 신청하는 가장 많은 수, 한 팀 보유 한도, 한 시즌에 뽑을 수 있는 수
   SCOUT: 0.3,                      // 스카우트 평가가 실제 실력과 어긋나는 정도
   // CPU 가 라운드마다 뽑는 기준 (스카우트 평가가 이보다 좋아야 해요)와, 뽑을 마음이 있을 확률
   CPU: [[-9, 1], [-1.35, 0.92], [-1.1, 0.4], [-1, 0.2], [-1.5, 0.35]],
-  OLDER: { H: 0, U: 0.6, C: 0.8 },  // CPU 는 비슷하면 더 어린 고3을 골라요
+  OLDER: { H: 0, U: 0.6, C: 0.8, K: 0 },  // CPU 는 비슷하면 더 어린 고3을 골라요
   PICK_PRICE: { 1: [9200, 8400, 7600, 6800, 6200, 5700, 5200], 2: [4300, 4200, 4100, 4000, 3900, 3800, 3700] }, // 트레이드에서 보는 지명권 가치 (만원, 순위가 낮은 팀 것부터)
 };
 const roundName = (r) => (r > 4 ? '수련선수' : `${r}라운드`);
@@ -51,11 +54,19 @@ function pickPrice(id) {
 }
 
 // ---------- 드래프트 열기 ----------
+// 재외동포 선수들: 올해 신청한 사람 (해마다 0~2명, 이름 순서 번호는 그해 고1 번호 뒤쪽을 써요)
+function abroadPool(year) {
+  const n = Math.floor(textRandom(`abroad${year}${book.seed}`)() * (DRAFT_RULES.ABROAD.MAX + 1));
+  return Array.from({ length: n }, (_, i) => `am:overseas.${year % 100}.${200 + (year - FIRST_AMA_YEAR + 3) * 80 - 1 - i}.${book.seed}`);
+}
+const isAbroad = (id) => isAmateur(id) && amateurOf(id).club.lv === 'K';
+// 재외동포 선수를 더 데려올 수 없는지 (한 팀에 2명까지)
+const abroadFull = (team, id) => isAbroad(id) && squadNow(team).filter((c) => c.id !== id && isAbroad(c.id)).length >= DRAFT_RULES.ABROAD.KEEP;
 // 신청한 선수들 (스카우트 평가가 좋은 순서)
 function draftPool() {
   const a = ensureAma(), byScout = (x, y) => scoutOf(y) - scoutOf(x);
   const from = (lv, n) => amaClubs(lv).flatMap((c) => a.clubs[c.id]).map((x) => x.id).filter(isAmateur).sort(byScout).slice(0, n); // 프로에서 뛰었던 선수는 신청 못 해요
-  return [...Object.values(highCohort(a.year - 2, book.seed)).flat(), ...from('U', DRAFT_RULES.COLLEGE), ...from('C', DRAFT_RULES.CORP)].sort(byScout);
+  return [...Object.values(highCohort(a.year - 2, book.seed)).flat(), ...from('U', DRAFT_RULES.COLLEGE), ...from('C', DRAFT_RULES.CORP), ...abroadPool(a.year)].sort(byScout);
 }
 //  market.draft = { ranks: 지난 시즌 순위, order: 추첨으로 나온 1라운드 순서, list: 신청한 선수, seq: [{ r, no 라운드 안의 순번, from 원래 주인, team, id 뽑은 선수 | null 건너뜀 }], at: 지금 차례, on: 지명을 시작했는지, done }
 function openDraft() {
@@ -84,10 +95,16 @@ function pickProblem(s) {
   if (room.pay < rookiePay(s)) return '샐러리캡이 모자라요.';
   return '';
 }
+// 이 재외동포 선수를 뽑을 수 없는 이유 (되면 '')
+function abroadProblem(team, id) {
+  if (!isAbroad(id)) return '';
+  if (book.market.draft.seq.filter((s) => s.team === team && s.id && isAbroad(s.id)).length >= DRAFT_RULES.ABROAD.PICK) return '재외동포 선수는 한 시즌에 1명만 뽑을 수 있어요.';
+  return abroadFull(team, id) ? '재외동포 선수는 한 팀에 2명까지예요.' : '';
+}
 // 한 명 뽑기 (id 가 null 이면 건너뛰기)
 function takePick(id) {
   const d = book.market.draft, s = d.seq[d.at];
-  if (id && (pickProblem(s) || !draftLeft().includes(id))) return false;
+  if (id && (pickProblem(s) || abroadProblem(s.team, id) || !draftLeft().includes(id))) return false;
   s.id = id;
   if (id) {
     const club = clubOf(id);
@@ -106,7 +123,7 @@ function cpuPick(s) {
   if (pickProblem(s)) return null;
   const [least, will] = DRAFT_RULES.CPU[s.r - 1], mine = book.market.draft.seq.filter((x) => x.id && x.team === s.team).map((x) => personOf(x.id).pos);
   if (Math.random() > will) return null;
-  const best = draftLeft().slice(0, 25).map((id) => {
+  const best = draftLeft().filter((id) => !abroadProblem(s.team, id)).slice(0, 25).map((id) => {
     const { gain, short } = gainOf(s.team, id), pos = personOf(id).pos;
     return { id, v: scoutOf(id) - DRAFT_RULES.OLDER[clubInfo(clubOf(id)).lv] + Math.max(0, Math.min(1, gain)) * 0.4 + (short ? 0.35 : 0) - mine.filter((p) => p === pos).length * 0.5 + (Math.random() - 0.5) * 0.4 };
   }).sort((a, b) => b.v - a.v)[0];

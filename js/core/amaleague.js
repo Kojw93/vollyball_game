@@ -3,7 +3,7 @@
 //  - 경기를 랠리로 돌리지 않고, 팀 전력으로 세트마다 누가 이길지 정해서 순위표와 선수 기록을 한 번에 만들어요.
 //    같은 리그, 같은 해면 늘 같은 결과가 나와서 성적은 저장하지 않아요.
 //  - 저장하는 것 (장부 book.ama): { year, clubs: { 대학·실업 팀: [{ id, y: 들어온 해 }] }, drafted: { 이번 해에 뽑힌 선수: { team, round, no } },
-//      wait: 프로를 떠난 선수들, champs: [{ year, H, U, C }] }. 고교 명단은 해마다 정해진 대로 만들어져서 저장하지 않아요.
+//      wait: 프로를 떠난 선수들, champs: [{ year, H, U, C 1위 팀, mvp: { H, U, C } }] }. 고교 명단은 해마다 정해진 대로 만들어져서 저장하지 않아요.
 //  - 해가 바뀌면: 드래프트에서 안 뽑힌 고3은 대학·실업으로 가고(일부는 그만둬요), 대학 4학년은 졸업하고, 프로를 떠난 선수는 실업팀에 들어가요.
 //  - 실제 고교 배구는 여러 대회(토너먼트)지만, 게임에서는 한눈에 보기 쉽게 리그로 해요. 경기 수와 기록 숫자는 임시값이에요.
 // =====================================================================
@@ -77,7 +77,8 @@ function makeAmaSeason(lv, rand) {
   }
   const table = teams.sort((a, b) => b.w - a.w || b.pts - a.pts || b.sw / (b.sl || 0.5) - a.sw / (a.sl || 0.5));
   const players = table.flatMap((t) => amaStats(t, rand));
-  return { table: table.map(({ id, w, l, pts, sw, sl }, i) => ({ id, w, l, pts, sw, sl, rank: i + 1 })), players };
+  const strong = teams.map((t) => t).sort((a, b) => b.z - a.z); // 전력 순위 (감독상에 써요)
+  return { table: table.map((t, i) => ({ id: t.id, w: t.w, l: t.l, pts: t.pts, sw: t.sw, sl: t.sl, rank: i + 1, pred: strong.indexOf(t) + 1 })), players };
 }
 // 팀 한 해 세트 수를 보고 선수마다 기록 나누기 (세트당 평균 × 실력 × 조금의 랜덤)
 function amaStats(t, rand) {
@@ -103,17 +104,61 @@ function amaStats(t, rand) {
 // 선수 랭킹 항목: [이름, 값, 글자, 순위에 들어갈 기준]
 const AMA_RANKS = [
   ['득점', (L) => L.kill + L.blk + L.ace, (v) => `${v}점`],
-  ['공격 성공률', (L) => (L.kill / L.atk) * 100, (v) => `${v.toFixed(1)}%`, (L, sets) => L.atk >= sets * 4],
+  ['공격 성공률', (L) => (L.atk ? (L.kill / L.atk) * 100 : 0), (v) => `${v.toFixed(1)}%`, (L, sets) => L.atk >= sets * 4],
   ['블로킹 (세트당)', (L) => L.blk / L.sets, (v) => v.toFixed(2), (L, sets) => L.sets >= sets * 0.5],
   ['서브 (세트당)', (L) => L.ace / L.sets, (v) => v.toFixed(2), (L, sets) => L.sets >= sets * 0.5],
   ['세트 (세트당)', (L) => L.set / L.sets, (v) => v.toFixed(2), (L, sets) => L.sets >= sets * 0.5],
   ['디그 (세트당)', (L) => L.dig / L.sets, (v) => v.toFixed(2), (L, sets) => L.sets >= sets * 0.5],
+  ['리시브 정확', (L) => (L.rec ? (L.recOk / L.rec) * 100 : 0), (v) => `${v.toFixed(1)}%`, (L, sets) => L.rec >= sets * 2.5],
 ];
+
+const amaRank = (name) => AMA_RANKS.find(([n]) => n.startsWith(name));
+
+// ---------- 시상식 ----------
+//  V-리그 시상식(js/core/awards.js)과 같은 방식: 기자단 투표로 MVP·신인상·감독상, 베스트7 은 기록 60점 + 투표 40점.
+//  챔피언결정전이 없어서 챔프전 MVP 는 없고, 신인상은 올해 들어온 선수(고1·대학 1학년·실업 1년차, 프로 출신 빼고)가 받아요.
+//  감독상 = 승점 비율 + 전력 순위보다 올린 순위. 감독 이름은 없어서 팀만 적어요
+//  돌려주는 값 { mvp, young: [{ id, club, votes }], coach: [{ club, rank, pred, votes }], best7: [{ id, club, pos, votes, total }] }
+const AMA_BEST7 = { S: ['세트'], OH: ['득점', '공격', '리시브'], MB: ['블로킹', '공격', '득점'], OP: ['득점', '공격', '서브'], L: ['리시브', '디그'] };
+const amaAwardCache = {};
+function amaAwards(lv) {
+  const key = `${lv}${ensureAma().year}${book.seed}`;
+  return (amaAwardCache[key] ||= makeAmaAwards(amaSeason(lv), textRandom('awards' + key)));
+}
+function makeAmaAwards(S, rand) {
+  const R = AWARD_RULES, last = S.table.length - 1, row = Object.fromEntries(S.table.map((r) => [r.id, r]));
+  const mul = (club) => 1.2 - (0.35 * (row[club].rank - 1)) / last; // 1위 팀 1.2 ~ 꼴찌 0.85 (V-리그와 같아요)
+  const who = (L) => ({ id: L.id, club: L.club });
+  const vote = (list, n = 3) => pressVote(list, 1, rand).filter((c) => c.votes).slice(0, n).map((c) => ({ ...c.who, votes: c.votes }));
+  const main = S.players.filter((L) => L.sets >= (row[L.club].sw + row[L.club].sl) * 0.5);
+  const best7 = Object.entries(AMA_BEST7).flatMap(([pos, cats]) => {
+    const men = main.filter((L) => personOf(L.id).pos === pos), rec = new Map(men.map((L) => [L, 0]));
+    for (const cat of cats) {
+      const val = amaRank(cat)[1], sorted = [...men].sort((a, b) => val(b) - val(a));
+      sorted.forEach((L, i) => rec.set(L, rec.get(L) + (R.BEST7_REC / cats.length) * best7Step(i + 1)));
+    }
+    return voteBest(men.map((L) => ({ who: { ...who(L), pos }, rec: rec.get(L), score: rec.get(L) * mul(L.club) })), AMA_RULES.LINEUP[pos], rand);
+  });
+  return {
+    mvp: vote(main.map((L) => ({ who: who(L), score: playerValue(L) * mul(L.club) }))),
+    young: vote(S.players.filter((L) => L.grade === 1 && L.sets && isAmateur(L.id)).map((L) => ({ who: who(L), score: playerValue(L) }))),
+    coach: vote(S.table.map((r) => ({ who: { club: r.id, rank: r.rank, pred: r.pred }, score: (r.pts / ((r.w + r.l) * 3)) * 100 + ((r.pred - r.rank) / last) * 60 }))),
+    best7,
+  };
+}
+// 이 선수가 올해 받은 상 이름들
+function amaPrizes(id) {
+  const { lv } = clubInfo(clubOf(id));
+  if (!AMATEUR.LEVELS[lv]) return [];
+  const A = amaAwards(lv), first = (list) => list[0] && list[0].id === id;
+  return [first(A.mvp) && 'MVP', first(A.young) && '신인상', A.best7.some((x) => x.id === id) && '베스트7'].filter(Boolean);
+}
 
 // ---------- 해가 바뀔 때 (js/core/market.js rollBook 이 불러요) ----------
 function rollAma() {
   const a = ensureAma(), year = a.year, rand = textRandom(`roll${year}${book.seed}`);
-  a.champs = [...a.champs, { year, ...Object.fromEntries(['H', 'U', 'C'].map((lv) => [lv, amaSeason(lv).table[0].id])) }];
+  a.champs = [...a.champs, { year, ...Object.fromEntries(['H', 'U', 'C'].map((lv) => [lv, amaSeason(lv).table[0].id])),
+    mvp: Object.fromEntries(['H', 'U', 'C'].map((lv) => [lv, amaAwards(lv).mvp[0].id])) }];
   const free = (list) => list.filter((x) => !a.drafted[x.id]);
   const best = (list) => list.sort((x, y) => scoutOf(y.id) - scoutOf(x.id));
   const clubs = {}, grads = [];

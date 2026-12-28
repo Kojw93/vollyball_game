@@ -246,7 +246,7 @@ function faRound() {
     }).sort((a, b) => b.v - a.v);
     x.bids = bids.length;
     for (const b of bids) {
-      if (b.total < x.ask * MARKET_RULES.ACCEPT[m.step]) continue;
+      if (b.total < x.ask * MARKET_RULES.ACCEPT[m.step] || abroadFull(b.t, x.id)) continue;
       const room = roomOf(b.t), s = room.spots > 0 && splitPay(b.total, room);
       if (s) { signFA(x, b.t, s); break; }
     }
@@ -400,6 +400,7 @@ function checkTrade(my, other, give, get) {
     const next = move(t, out, from, into), p = payroll(t, next), old = payroll(t), who = teamInfo(t).name;
     if ((p.pay > cap.base && p.pay > old.pay) || (p.opt > cap.opt && p.opt > old.opt)) return { ok: false, why: `${who}의 샐러리캡(또는 옵션캡)을 넘어요.` };
     if (p.n > cap.roster && p.n > old.n) return { ok: false, why: `${who}의 국내 선수가 ${cap.roster}명을 넘어요.` };
+    if (squadNow(t, next).filter((c) => isAbroad(c.id)).length > DRAFT_RULES.ABROAD.KEEP) return { ok: false, why: `재외동포 선수는 한 팀에 ${DRAFT_RULES.ABROAD.KEEP}명까지예요.` };
     const s = teamShort(t, next);
     if (s) return { ok: false, why: `${who}에 ${s === 'any' ? '선수가' : POS_LABEL[s] + ' 자리가'} 모자라게 돼요.` };
   }

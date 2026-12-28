@@ -16,12 +16,13 @@ const AMATEUR = {
     ['daegu', '대구여고', 'H'], ['pohang', '포항여고', 'H'], ['gyeongnam', '경남여고', 'H'], ['sunmyung', '선명여고', 'H'],
     ['ugwangju', '광주여대', 'U'], ['ukyungil', '경일대', 'U'], ['udankook', '단국대', 'U'], ['umokpo', '목포과학대', 'U'], ['uwoosuk', '우석대', 'U'], ['uhonam', '호남대', 'U'],
     ['cdaegu', '대구시청', 'C'], ['csuwon', '수원특례시청', 'C'], ['cyangsan', '양산시청', 'C'], ['cpohang', '포항시체육회', 'C'],
+    ['overseas', '재외동포', 'K'], // 팀이 아니라 해외에서 온 한국계 선수 (드래프트에만 나와요, js/core/draft.js)
   ].map(([id, name, lv]) => ({ id, name, lv })),
   POS: { OH: 38, MB: 26, S: 14, OP: 9, L: 13 }, // 포지션 비율
   // 실력(q)의 [가운데, 퍼진 정도]. 0 = 지금 프로 국내 선수의 평균 (js/core/contracts.js skillZ 와 같은 자)
-  LEVEL: { H: [-1.75, 0.95], U: [-2, 0.6], C: [-1.45, 0.6] },
+  LEVEL: { H: [-1.75, 0.95], U: [-2, 0.6], C: [-1.45, 0.6], K: [-1, 0.8] },
   TAKEN: -1.2, // 2026년 고3은 실제 드래프트가 이미 끝났으니, 이보다 잘하는 선수는 뽑혀 갔다고 봐요
-  MOST: { H: 1.8, U: -0.9, C: -0.7 }, // 아무리 잘해도 여기까지. 대학·실업은 드래프트에서 안 뽑혔던 선수들이라 더 낮아요
+  MOST: { H: 1.8, U: -0.9, C: -0.7, K: 1.5 }, // 아무리 잘해도 여기까지. 대학·실업은 드래프트에서 안 뽑혔던 선수들이라 더 낮아요
   // 능력치마다 [프로 국내 선수 평균, q 가 1 오를 때 오르는 만큼]. 서브 정확도, 서브 파워, 리시브 기술, 스텝, 반사신경, 민첩성, 궤적 예측, 토스, 공격, 블로킹 (js/core/ratings.js RATING_KEYS 순서)
   RATE: {
     S: [[58, 3], [47, 4], [4, 0], [4.4, 0.4], [4.4, 0.4], [4.3, 0.4], [4.6, 0.3], [6.1, 1.4], [3, 0], [2.5, 0.5]],
@@ -31,6 +32,7 @@ const AMATEUR = {
     L: [[34, 2], [24, 2], [7.3, 0.8], [7.7, 0.7], [6.5, 0.7], [7.6, 0.6], [7.6, 0.6], [5, 0], [1, 0], [1, 0]],
   },
   HEIGHT: { S: 174, OH: 177, OP: 179, MB: 183, L: 166 },
+  ABROAD: ['미국', '미국', '미국', '일본', '일본', '캐나다', '호주'], // 재외동포 선수가 사는 나라 (많이 나올수록 여러 번 적어요)
   SURNAMES: { 김: 21, 이: 15, 박: 9, 최: 5, 정: 5, 강: 3, 조: 3, 윤: 3, 장: 3, 임: 3, 한: 2, 오: 2, 서: 2, 신: 2, 권: 2, 황: 2, 안: 2, 송: 2, 유: 2, 홍: 2, 전: 2, 고: 1, 문: 1, 손: 1, 양: 1, 배: 1, 백: 1, 허: 1, 남: 1, 심: 1 },
   NAMES: `가은 가인 가현 강희 경은 고은 규리 규빈 나경 나린 나연 나윤 나은 나현 다경 다연 다영 다은 다인 다현 도연 도영 도희 루아 리안 민경 민서 민선 민아 민영 민유 민정 민주 민지 민채 민희
     보경 보람 보미 보민 봄이 빛나 새봄 서경 서린 서빈 서아 서연 서영 서우 서윤 서은 서인 서정 서진 서하 서현 서희 선아 선영 선우 설아 세라 세린 세아 세연 세영 세윤 세은 세인 세진 세현 소라 소민 소연 소영 소유 소윤 소은 소이 소정 소진 소현 솔비 솔아 솔이
@@ -72,7 +74,7 @@ function makeAmateur(id) {
   let r = rand() * Object.values(A.POS).reduce((a, b) => a + b, 0);
   const pos = Object.keys(A.POS).find((k) => (r -= A.POS[k]) < 0) || 'OH';
   const [mid, sd] = A.LEVEL[club.lv];
-  let q = Math.min(A.MOST[club.lv] - (club.lv === 'H' ? 0 : rand() * 0.4), mid + sd * gauss(rand));
+  let q = Math.min(A.MOST[club.lv] - ('HK'.includes(club.lv) ? 0 : rand() * 0.4), mid + sd * gauss(rand));
   if (club.lv === 'H' && year <= FIRST_AMA_YEAR - 2 && q > A.TAKEN) q = A.TAKEN - rand() * 0.5;
   const ratings = {};
   RATING_KEYS.forEach((k, i) => {
@@ -82,7 +84,7 @@ function makeAmateur(id) {
   });
   const look = [pick(['low_pony', 'low_pony-see', 'low_pony-blunt', 'low_pony-curtain', 'low_pony-sweep', 'pony_st', 'pony_st-see', 'pony_st-blunt', 'bun_lo', 'bun_lo-see', 'bun_hi-see', 'bob_bang', 'bob_side', 'halfup-see']),
     pick([...'KKKKDDB']), pick(['round', 'almond', 'calm', 'droop', 'cat']), pick(['straight_thin', 'curve_thin', 'straight', 'curve'])].join(' ');
-  return { num: 1 + Math.floor(rand() * 20), name: amateurName(no, seed), captain: null, injured: false, id, from: 'am', pos, look, ratings,
+  return { num: 1 + Math.floor(rand() * 20), name: amateurName(no, seed), captain: null, injured: false, id, from: 'am', pos, look, ratings, ...(club.lv === 'K' ? { nat: pick(A.ABROAD) } : {}),
     height: Math.round(A.HEIGHT[pos] + gauss(rand) * 3.5) };
 }
 const FIRST_AMA_YEAR = 2026; // 게임이 시작하는 해

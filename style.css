@@ -398,6 +398,7 @@ body.wide header, body.wide main { max-width: 960px; }
 .ama-in > div { width: 0; min-width: 100%; overflow-x: auto; }
 .lg-table tr.on > td { background: rgba(255,210,63,0.12); }
 div.lg-rank { cursor: default; }
+.mk-list small.prize { color: var(--accent); }
 /* 선수 랭킹 · 시상식 */
 .lg-ranks, .lg-awards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
 .lg-awards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
