@@ -83,6 +83,10 @@ function openImports() {
   m.impRound = 1;
   if (fixedPay('F')) startForeign();
 }
+// 숨은 재미 (12/28 사용자 결정): "2026-27 오프시즌부터" 시작한 첫 이적시장에서, 실제로 그 선수와 계약한 팀이 제안하면 금액과 상관없이 그 팀으로 가요
+//  예: SOOP 이 이즈쉬에에게 제안하면 늘 SOOP. 선수 고유 이름의 앞부분이 실제 2026-27 팀이에요. 화면에는 알려 주지 않아요
+//  자스티스는 지난 시즌 팀(현대건설)이 먼저 협상하고, 거기서 계약을 못 했을 때부터 실제 팀(흥국생명)이 우선이에요 (importRound)
+const isRealMove = (x, team) => !!book.market.full && x.id.split(':')[0] === team;
 const canBid = (x, team) => !x.deal && !x.fixed && (!x.lock || x.lock === team);
 // 우리 제안 바꾸기. 안 되면 이유를 돌려줘요
 function setImportOffer(id, usd) {
@@ -195,7 +199,7 @@ fixOldForeign();
 
 // ---------- 협상 한 차수 ----------
 function importRound() {
-  const m = book.market, power = makePreviewSafe(), bids = new Map(m.imp.map((x) => [x, []]));
+  const m = book.market, bids = new Map(m.imp.map((x) => [x, []]));
   for (const t of TEAM_IDS) {
     if (t === m.my) { for (const x of m.imp) if (x.offer && canBid(x, t)) bids.get(x).push({ t, usd: x.offer }); continue; }
     for (const x of cpuImportPicks(t, m.imp)) bids.get(x).push({ t, usd: Math.min(usdCap(x.k, x.yr), Math.round(x.ask * (0.96 + 0.04 * m.impRound + Math.random() * 0.12))) });
@@ -203,12 +207,14 @@ function importRound() {
   for (const x of m.imp) {
     if (x.deal) continue;
     const R = MARKET_RULES, list = bids.get(x);
-    for (const b of list) b.v = b.usd * (b.t === x.from ? R.HOME : 1) * (1 + R.STRONG * power[b.t]) * (1 + R.NOISE * (Math.random() * 2 - 1));
+    // 국내 선수와 다르게 팀 전력은 안 봐요. 연봉 상한 때문에 제안이 같아지면 강한 팀만 좋은 선수를 데려가서요 (12/28 사용자 결정)
+    for (const b of list) b.v = b.usd * (b.t === x.from ? R.HOME : 1) * (1 + R.NOISE * (Math.random() * 2 - 1));
     list.sort((a, b) => b.v - a.v);
     x.bids = list.length;
-    const ok = list.find((b) => b.usd >= x.ask * IMPORT_RULES.ACCEPT[m.impRound] && openSlots(b.t, x.k) > 0);
+    const ok = list.find((b) => isRealMove(x, b.t) && openSlots(b.t, x.k) > 0)
+      || list.find((b) => b.usd >= x.ask * IMPORT_RULES.ACCEPT[m.impRound] && openSlots(b.t, x.k) > 0);
     if (ok) signImport(x, ok.t, ok.usd);
-    else if (x.lock && list.length) x.held = true;
+    else if (x.lock && list.length && !m.full) x.held = true; // 첫 이적시장의 자스티스는 제안을 거절해도 다른 팀과 협상해요 (실제로 흥국생명으로 갔어요)
     else if (x.lock && !x.held) x.lock = null; // 원래 팀이 안 불렀으면 다음 차수부터 다른 팀과도 협상해요
     x.offer = 0;
   }

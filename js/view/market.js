@@ -105,7 +105,7 @@ function importView(m) {
   const pct = Math.round(IMPORT_RULES.ACCEPT[m.impRound] * 100), A = importSlots('A');
   const lefts = book.log.filter((n) => n.year === m.year && n.type === 'left' && n.from === m.my);
   return `<p class="note">국내 선수 FA보다 먼저, ${m.fd ? '' : '외국인 1명과 '}아시아쿼터 ${A}명을 구해요. 계약이 한 시즌씩이라 <b>우리 선수(노란 줄)도 다시 제안해야 남아요.</b>
-      ${IMPORT_RULES.ROUNDS}번의 협상 중 <b>${m.impRound}번째</b>예요. ${m.impRound === 1 ? '원하는 연봉 이상을 부른 팀 중에서 선수가 골라요.' : `이제 원하는 연봉의 ${pct}%부터 받아들여요.`} 샐러리캡에는 안 들어가요.</p>
+      ${IMPORT_RULES.ROUNDS}번의 협상 중 <b>${m.impRound}번째</b>예요. ${m.impRound === 1 ? '원하는 연봉 이상을 부른 팀 중에서 선수가 골라요. 연봉을 가장 크게 보고, 원래 팀을 조금 더 좋아해요. 팀 전력은 안 봐요.' : `이제 원하는 연봉의 ${pct}%부터 받아들여요.`} 샐러리캡에는 안 들어가요.</p>
     ${lefts.length ? `<p class="note">✈️ 우리 팀을 떠나 해외 리그로 간 선수: ${lefts.map((n) => mkName(n.id)).join(', ')}</p>` : ''}
     ${mine.length ? `<p class="mk-ok">✅ 우리와 계약: ${mine.map((x) => `${mkName(x.id)} (${KIND_NAME[x.k]})`).join(', ')}</p>` : ''}
     ${m.fd ? `<details class="dr-lot" ${m.impRound === 1 ? 'open' : ''}><summary>🎱 외국인 드래프트 결과</summary>${foreignBoard(m)}</details>` : ''}
