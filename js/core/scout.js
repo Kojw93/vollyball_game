@@ -47,7 +47,7 @@ const tiedIn = (v, all) => all.filter((x) => Math.abs(x - v) < 1e-9).length > 1;
 function scoutTeams(ids) {
   const teams = ids.map((id) => {
     const t = buildTeam(id);
-    const starters = [...t.lineup, t.libero].map((i) => t.roster[i]);
+    const starters = startersOf(t); // js/core/preview.js
     return { id, roster: t.roster, starters };
   });
   const everyone = teams.flatMap((t) => t.roster);
@@ -69,7 +69,7 @@ function scoutTeams(ids) {
     // 기준을 넘는 게 없어도 하나는 보여줘요
     const pick = (l, ok) => { const a = l.filter(ok); return (a.length ? a : l.slice(0, 1)).slice(0, SCOUT_RULES.MAX); };
     // 키플레이어: 주포 한 명 + 같은 포지션 선발들보다 많이 앞서는 순서
-    const byZ = [...t.starters].sort((a, b) => starterZ(b) - starterZ(a));
+    const byZ = t.starters.filter((p) => !p.empty).sort((a, b) => starterZ(b) - starterZ(a));
     const ace = [...byZ].sort((a, b) => b.spike - a.spike)[0];
     const stars = [ace, ...byZ.filter((p) => p !== ace)].slice(0, SCOUT_RULES.STARS).map((p) => {
       const same = everyone.filter((q) => q.pos === p.pos);

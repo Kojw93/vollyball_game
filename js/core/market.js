@@ -122,14 +122,27 @@ function openMarket(my, rounds) {
 function startWithFA() { book.market.faFirst = true; openFA(); }
 // 아직 외국인을 안 뽑은 채로 FA 협상·보상을 하는 중인지
 const beforeImports = (m = book.market) => !!(m && m.faFirst && (typeof m.step === 'number' || m.step === 'comp'));
+// 이 해의 이적시장에서 FA 가 되는 국내 선수인지 (첫 시즌이면 실제 2026년 봄 FA 선수들)
+const isFA = (c, year) => c.k === 'D' && (year === FIRST_SEASON ? !!c.fa26 : c.need <= 0);
+const faFrom = (c, team) => (c.fa26 && OFF26.FA_FROM[c.id]) || team; // 지난 시즌 팀
+// 이적시장을 열기 전 팀 고르기 화면용 (js/view/roster.js): 다음 시즌 계약이 이미 있는 선수만 남긴 명단.
+//  외국인·아시아쿼터(한 시즌 계약), FA 선수, 아직 안 뽑힌 2026년 신인은 빼요
+function signedSquads() {
+  const all = book ? book.squads : originalSquads(), year = nextSeasonYear();
+  return Object.fromEntries(TEAM_IDS.map((t) => [t, squadNow(t, all).filter((c) => c.k === 'D' && !isFA(c, year) && !(year === FIRST_SEASON && isRookie26(c.id)))]));
+}
+// 이번에 FA 가 되는 이 팀의 지난 시즌 선수들 (선수 고유 이름)
+function teamFAs(team) {
+  const all = book ? book.squads : originalSquads(), year = nextSeasonYear();
+  return TEAM_IDS.flatMap((t) => squadNow(t, all).filter((c) => isFA(c, year) && !OFF26.FREE.includes(c.id) && faFrom(c, t) === team).map((c) => c.id));
+}
 // 국내 선수 FA 협상 열기
 function openFA() {
   const m = book.market, year = book.year;
-  const isFA = (c) => c.k === 'D' && (year === FIRST_SEASON ? c.fa26 : c.need <= 0); // 첫 시즌이면 실제 2026년 봄 FA 선수들
   const list = [], squads = {};
   for (const t of TEAM_IDS) {
-    squads[t] = squadNow(t).filter((c) => !isFA(c));
-    for (const c of squadNow(t)) if (isFA(c)) list.push({ c, from: (c.fa26 && OFF26.FA_FROM[c.id]) || t, free: !!c.fa26 && OFF26.FREE.includes(c.id) });
+    squads[t] = squadNow(t).filter((c) => !isFA(c, year));
+    for (const c of squadNow(t)) if (isFA(c, year)) list.push({ c, from: faFrom(c, t), free: !!c.fa26 && OFF26.FREE.includes(c.id) });
   }
   for (const o of book.out) list.push({ c: o.c, from: o.from, missed: true, free: o.free }); // free = 방출된 선수라 보상이 없어요
   book.squads = squads;

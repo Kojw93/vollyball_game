@@ -92,7 +92,7 @@ function draftView(m) {
       : `<div class="mk-box"><p>🎯 <b>우리 차례예요: ${roundName(turn.r)} ${turn.no}순위</b> · 연봉 ${won(rookiePay(turn))}</p>
         ${why ? `<p class="bad">⚠ ${why} 아래에서 선수를 방출하거나 건너뛰어 주세요.</p>` : '<p class="note">아래 목록에서 선수를 골라 주세요.</p>'}
         <button class="small" data-dr="pass">이번 차례 건너뛰기</button> <button class="link" data-dr="passall">남은 차례 모두 건너뛰기</button></div>`;
-  return `${act}${capBox(m.my)}${cutBox()}
+  return `${act}${mineFold(m)}${capBox(m.my)}${cutBox()}
     ${board ? `<h3>지명 결과</h3>${board}` : ''}
     <details class="dr-lot" ${d.on ? '' : 'open'}><summary>🎱 순서 추첨 결과</summary>
       <p class="note">지난 시즌 순위가 낮을수록 구슬이 많아요 (모두 100개). 2라운드는 1라운드의 반대 순서로 뽑고, 4라운드까지 한 다음 수련선수를 뽑아요.</p>

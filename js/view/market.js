@@ -15,6 +15,7 @@ let mkSignMsg = '';                      // 선수 등록이 됐을 때 보여�
 let mkMsg = '';                          // 버튼을 눌렀는데 안 됐을 때 보여줄 말
 let mkPos = '';                          // FA 목록에서 볼 포지션 ('' = 모두)
 let mkPre = false;                       // FA 협상·보상 때 외국인·아시아쿼터 후보 미리 보기를 펼쳤는지
+let mkMineView = 'ability';              // 우리 선수단에서 보는 표: 'ability' 능력치 / 'pay' 연봉·계약
 let mkMine = false;                      // FA 협상 중 우리 선수단을 펼쳤는지
 
 // 만원 → "4억 2,000만"
@@ -39,6 +40,12 @@ function capBox(team, plan = null) {
     <small class="note">국내 선수 ${n}명 / ${cap.roster}명${plan ? ' · 지금 부른 금액이 모두 성사됐을 때예요' : ''}</small></div>`;
 }
 
+// 이적시장의 "지금 우리 선수단": 능력치 표(js/view/roster.js)와 연봉·계약 표를 골라 봐요
+function mineFold(m) {
+  const tabs = [['ability', '📊 능력치'], ['pay', '💰 연봉·계약']].map(([id, n]) => `<button class="small ${id === mkMineView ? 'on' : ''}" data-mk-mine="${id}">${n}</button>`).join('');
+  return `<details class="mk-mine" ${mkMine ? 'open' : ''}><summary>👥 지금 우리 선수단 (${squadNow(m.my).length}명)</summary>
+    <div class="rec-pick">${tabs}</div>${mkMineView === 'pay' ? payTable(m.my) : signedTables(m.my)}</details>`;
+}
 // ---------- 큰 틀 ----------
 function renderMarket() {
   if (!book) return '<p class="note">새 시즌을 시작하면 팀별 연봉과 계약이 여기에 나와요.</p>';
@@ -102,7 +109,7 @@ function foreignView(m) {
   const rows = list.map((x) => impRow(m, x, ours && x.fixed ? `<button class="small" data-fd-pick="${x.id}">지명하기</button>` : '')).join('');
   return `<h3>외국인 드래프트</h3><p class="note">재계약할 팀을 먼저 정하고, 일곱 팀이 구슬로 순서를 뽑은 다음, <b>그 순서대로 한 팀씩</b> 뽑아요. 지난 시즌 순위가 낮을수록 구슬이 많아요 (모두 140개). 한국 1년차는 ${usd(usdCap('F', 1))}, 2년차부터 ${usd(usdCap('F', 2))}이고 샐러리캡에는 안 들어가요. 아시아쿼터는 그다음에 구해요.</p>
     ${act}${foreignBoard(m)}
-    <details class="mk-mine" ${mkMine ? 'open' : ''}><summary>👥 지금 우리 선수단 (${squadNow(m.my).length}명)</summary>${payTable(m.my)}</details>
+    ${mineFold(m)}
     <h3>신청한 선수</h3><div class="rec-pick wrap">${kindChips(m)}</div>
     ${mkKind === 'A' ? `<p class="note">미리 보는 명단이에요. 아시아쿼터 협상은 외국인 드래프트가 끝나면 시작해요. 우리 팀은 ${importSlots('A')}명을 데려올 수 있어요.${lockNote(asia)}</p>` : ''}
     <ul class="mk-list">${rows}</ul>`;
@@ -128,7 +135,7 @@ function importView(m) {
     ${leftNote(m)}
     ${mine.length ? `<p class="mk-ok">✅ 우리와 계약: ${mine.map((x) => `${mkName(x.id)} (${KIND_NAME[x.k]})`).join(', ')}</p>` : ''}
     ${m.fd ? `<details class="dr-lot" ${m.impRound === 1 ? 'open' : ''}><summary>🎱 외국인 드래프트 결과</summary>${foreignBoard(m)}</details>` : ''}
-    <details class="mk-mine" ${mkMine ? 'open' : ''}><summary>👥 지금 우리 선수단 (${squadNow(m.my).length}명)</summary>${payTable(m.my)}</details>
+    ${mineFold(m)}
     <div class="lg-ctrl"><button class="small go" data-mk="next">▶ 협상 ${m.impRound}차 진행</button><span class="note">제안 ${m.imp.filter((x) => x.offer).length}명</span></div>
     <div class="rec-pick wrap">${chips}</div>
     <p class="note">${mkKind === 'F' ? `외국인 연봉 상한은 ${usd(usdCap('F', 1))}예요.` : `아시아쿼터 연봉 상한은 1년차 ${usd(usdCap('A', 1))}, 2년차부터 ${usd(usdCap('A', 2))}예요. 한국에서 1년을 뛴 선수는 원래 팀이 먼저 협상하고, 그 제안을 거절하면 다른 팀에도 못 가요.`} ${room > 0 ? `빈자리가 ${room}개 있어요.` : '자리를 다 채웠어요.'}</p>
@@ -195,7 +202,7 @@ function faView(m) {
   return `<p class="note">${MARKET_RULES.ROUNDS}번의 협상 중 <b>${m.step}번째</b>예요. ${m.step === 1 ? '선수들은 원하는 총액(연봉+옵션) 이상을 부른 팀 중에서 골라요.' : `이제 원하는 총액의 ${pct}%부터 받아들여요.`}
       <b>우리 팀 FA 선수(노란 줄)도 제안해야 남아요.</b> 선수들은 금액을 가장 크게 보고, 그다음으로 <b>같은 포지션 경쟁자가 약한 팀</b>, 이미 계약된 상위 ${MARKET_RULES.TOP_N}명이 좋은 팀을 봐요. 원래 팀도 조금 더 좋아해요. 다른 팀도 같이 제안하고, 끝까지 계약을 못 한 선수는 이번 시즌에 못 뛰어요 (두 해 연속이면 프로를 떠나요).</p>
     ${capBox(m.my, plan)}
-    <details class="mk-mine" ${mkMine ? 'open' : ''}><summary>👥 지금 우리 선수단 (${squadNow(m.my).length}명)</summary>${payTable(m.my)}</details>
+    ${mineFold(m)}
     <div class="lg-ctrl"><button class="small go" data-mk="next" ${plan.bad ? 'disabled' : ''}>▶ 협상 ${m.step}차 진행</button>
       ${plan.bad ? '<span class="note bad">부른 금액이 샐러리캡이나 정원을 넘어요. 제안을 줄여 주세요.</span>' : `<span class="note">제안 ${left.filter((x) => x.offer).length}명</span>`}</div>
     ${importPreview(m)}
@@ -226,7 +233,7 @@ function compView(m) {
     const on = prot.includes(c.id);
     return `<label class="mk-pick ${on ? 'on' : ''}"><input type="checkbox" data-mk-prot="${c.id}" ${on ? 'checked' : ''} ${!on && prot.length >= CONTRACT_RULES.PROTECT ? 'disabled' : ''}> ${mkName(c.id)} <small>${mkSkill(c.id)}</small></label>`;
   }).join('')}</div></div>` : '';
-  return `${lost}${got}<div class="lg-ctrl"><button class="small go" data-mk="next">▶ 보상 확정</button></div>
+  return `${mineFold(m)}${lost}${got}<div class="lg-ctrl"><button class="small go" data-mk="next">▶ 보상 확정</button></div>
     <p class="note">보상금은 아직 구단 돈이 없어서 기록만 해 둬요.</p>${importPreview(m)}`;
 }
 
@@ -242,7 +249,7 @@ function openTradeView(m) {
   const go = draftThisYear() && amaLeft() ? `<div class="lg-ctrl"><span class="lg-run">⏳ 고교·대학·실업 경기 마무리 중 (<b id="amaWait">${amaLeft()}</b>경기 남음)</span><button class="link" data-dr="quick">기다리지 않고 빨리 끝내기</button></div>
       <p class="note">끝나면 신인 드래프트로 갈 수 있어요. 그동안 트레이드를 해도 돼요. "빨리 끝내기"는 남은 경기를 랠리 없이 간단히 계산해요.</p>`
     : draftThisYear() ? '<div class="lg-ctrl"><button class="small go" data-mk="next">▶ 신인 드래프트로</button><span class="note">트레이드는 안 해도 돼요. 드래프트로 넘어가면 시즌을 시작할 때까지 트레이드를 못 해요.</span></div>' : startRow(m);
-  return `<h3>이번 이적시장 결과</h3>${newsList(m.year)}
+  return `${mineFold(m)}<h3>이번 이적시장 결과</h3>${newsList(m.year)}
     ${capBox(m.my)}${go}
     ${['F', 'A'].some((k) => openSlots(m.my, k) > 0) ? '<p class="note bad">⚠ 외국인·아시아쿼터 자리가 비어 있어요. 아래에서 데려올 수 있어요.</p>' : ''}
     ${cutBox()}
@@ -364,7 +371,7 @@ document.getElementById('league').addEventListener('click', (e) => {
   if (sum) { mkMine = !sum.parentElement.open; return; }
   const pre = e.target.closest('.mk-pre > summary');
   if (pre) { mkPre = !pre.parentElement.open; return; }
-  const b = e.target.closest('[data-mk], [data-mk-view], [data-mk-team], [data-mk-other], [data-mk-offer], [data-mk-pos], [data-mk-imp], [data-mk-kind], [data-mk-swap], [data-mk-sign], [data-fd-keep], [data-fd-pick]');
+  const b = e.target.closest('[data-mk], [data-mk-view], [data-mk-team], [data-mk-other], [data-mk-offer], [data-mk-pos], [data-mk-imp], [data-mk-kind], [data-mk-mine], [data-mk-swap], [data-mk-sign], [data-fd-keep], [data-fd-pick]');
   if (!b || leagueRun.on) return;
   const d = b.dataset;
   mkMsg = '';
@@ -374,6 +381,7 @@ document.getElementById('league').addEventListener('click', (e) => {
   else if (d.mkTeam) mkTeam = d.mkTeam;
   else if (d.mkPos != null) mkPos = d.mkPos;
   else if (d.mkKind) mkKind = d.mkKind;
+  else if (d.mkMine) mkMineView = d.mkMine;
   else if (d.mkImp) {
     const [id, v] = d.mkImp.split('|'), x = book.market.imp.find((y) => y.id === id);
     mkMsg = setImportOffer(id, v === 'ask' ? x.ask : v === '0' ? 0 : x.offer + Number(v));

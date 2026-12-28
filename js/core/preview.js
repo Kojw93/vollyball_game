@@ -19,10 +19,24 @@ const PREVIEW_RULES = {
   BENCH: 0.15, // 후보(포지션마다 선발 다음으로 좋은 한 명)를 선발의 몇 배로 볼지
 };
 
+// 선발 6명 + 리베로. 이적시장을 열기 전이라 계약한 선수가 모자라면, 빈자리는 약한 선수(empty)가 있는 것으로 쳐요
+const STARTERS = { S: 1, OH: 2, OP: 1, MB: 2, L: 1 };
+const EMPTY_LEVEL = 4; // 빈자리의 능력치 (1~20, 임시)
+function startersOf(t) {
+  const list = [...t.lineup, t.libero].map((i) => t.roster[i]).filter(Boolean);
+  for (const pos of TEAM_POS_ORDER) {
+    const n = STARTERS[pos] - list.filter((p) => p.pos === pos).length;
+    for (let i = 0; i < n; i++) {
+      const v = EMPTY_LEVEL;
+      list.push({ pos, empty: true, height: pos === 'L' ? 168 : 178, spike: v, block: v, skill: v, step: v, reflex: v, agility: v, predict: v, teamwork: v, toss: v, acc: v, pow: v });
+    }
+  }
+  return list;
+}
 // 팀 하나의 부문별 점수와 전력 { id, score, parts: { attack, … } } (모두 100점 만점, 소수 한 자리)
 function teamPower(id) {
   const t = buildTeam(id);
-  const starters = [...t.lineup, t.libero].map((i) => t.roster[i]);
+  const starters = startersOf(t);
   const bench = TEAM_POS_ORDER.map((pos) => t.roster.filter((p) => p.pos === pos && !p.injured && !starters.includes(p))
     .sort((a, b) => starterScore(b) - starterScore(a))[0]).filter(Boolean);
   const parts = {};

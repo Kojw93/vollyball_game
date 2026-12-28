@@ -85,7 +85,7 @@ function previewBox(s) {
     <div class="scroll"><table class="rec-table lg-table"><tr><th>예상</th><th>팀</th><th>전력</th>${now ? '<th>지금 순위</th>' : ''}${parts.map(([, [n]]) => `<th>${n}</th>`).join('')}</tr>
       ${list.map((r) => `<tr class="${s && r.id === s.my ? 'mine' : ''}"><td>${r.rank}위</td><td class="nm">${teamDot(r.id)}${tname(r.id)}</td><td><b>${r.score.toFixed(1)}</b></td>
         ${now ? `<td>${now[r.id]}위${move(r)}</td>` : ''}${parts.map(([k]) => `<td>${r.parts[k] === best[k] ? `<b>${Math.round(r.parts[k])}</b>` : Math.round(r.parts[k])}</td>`).join('')}</tr>`).join('')}</table></div>
-    <p class="note">선발과 후보 선수의 능력치로 계산했어요 (100점 만점, 굵은 숫자는 부문 1위). 예상보다 순위를 많이 올린 감독이 감독상에 유리해요.</p></details>`;
+    <p class="note">${!s && marketThisYear(startPick()) ? SIGNED_NOTE + ' ' : ''}선발과 후보 선수의 능력치로 계산했어요 (100점 만점, 굵은 숫자는 부문 1위). 예상보다 순위를 많이 올린 감독이 감독상에 유리해요.</p></details>`;
 }
 document.getElementById('league').addEventListener('click', (e) => {
   const sum = e.target.closest('.lg-preview > summary');
