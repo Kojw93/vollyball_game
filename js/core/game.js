@@ -948,7 +948,7 @@ function chooseTeam(team, id, keep = false) {
   const t = buildTeam(id);
   const old = keep ? game.roster[team] : [];
   game.roster[team] = t.roster.map((p) => {
-    const o = old.find((q) => q.name === p.name && q.pos === p.pos);
+    const o = old.find((q) => q.name === p.name && q.pos === p.pos && q.look === p.look);
     return o ? { ...o, num: p.num, face: p.face, stamina: staminaMax(o) } : p;
   });
   DEFAULT_LINEUP[team] = t.lineup;

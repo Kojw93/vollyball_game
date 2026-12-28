@@ -12,11 +12,11 @@
 
 const CONTRACT_RULES = {
   // 시즌마다 바뀌는 돈 규칙 (만원). 없는 해는 그 전 해와 같아요
-  //  base 팀 샐러리캡(연봉 합), opt 팀 옵션캡, pBase·pOpt 선수 한 명의 연봉·옵션 상한, roster 국내 선수 정원
+  //  base 팀 샐러리캡(연봉 합), opt 팀 옵션캡, pBase·pOpt 선수 한 명의 연봉·옵션 상한, roster 국내 선수 정원, asia 아시아쿼터 보유 수 (외국인은 1명)
   //  출처: KOVO 이사회 2025-12-10 (2026-27), 2026-12-14 (2027-28 · 2028-29). 2029년부터는 아직 몰라서 2028-29 와 같게 둬요
   CAPS: {
-    2026: { base: 210000, opt: 60000, pBase: 42000, pOpt: 12000, roster: 20 },
-    2027: { base: 180000, opt: 60000, pBase: 36000, pOpt: 12000, roster: 21 },
+    2026: { base: 210000, opt: 60000, pBase: 42000, pOpt: 12000, roster: 20, asia: 1 },
+    2027: { base: 180000, opt: 60000, pBase: 36000, pOpt: 12000, roster: 21, asia: 2 },
   },
   FA_FIRST: 6, FA_AGAIN: 3,   // 처음 FA 가 되기까지 / FA 계약 뒤 다시 FA 가 되기까지 채워야 하는 시즌 수
   FA_SETS: 0.4,               // 팀 전체 세트의 40% 이상 뛰어야 그 시즌을 채운 거예요 (2026-12-14 이사회)
@@ -68,7 +68,7 @@ const gradeOf = (pay) => CONTRACT_RULES.GRADES.find((g) => pay > g.over);
 
 // 원래 명단의 계약: { 팀 id: [선수 계약] }
 //  선수 계약 = { id: 선수 고유 이름('hk:4' = 원래 팀:등번호), num: 지금 등번호, k: 'D' 국내 | 'F' 외국인 | 'A' 아시아쿼터,
-//    pay 연봉, opt 옵션 (만원, 외국인은 usd 만 달러), need: FA 까지 남은 시즌, est: 금액이 임시값인지, fa26: 2026 봄에 FA 계약,
+//    pay 연봉, opt 옵션 (만원, 외국인은 usd 만 달러, yr 한국 몇 번째 시즌인지: 상한보다 많이 받으면 2년차부터로 봐요), need: FA 까지 남은 시즌, est: 금액이 임시값인지, fa26: 2026 봄에 FA 계약,
 //    gone: 시즌 중에 떠난 선수 (이번 시즌 기록에 이름을 보여주려고 남겨 둬요) }
 function originalSquads() {
   const out = {};
@@ -79,7 +79,7 @@ function originalSquads() {
       if (!personOf(id) || personOf(id).name !== name) throw new Error('계약표와 명단이 달라요: ' + s);
       const est = money.includes('~') ? { est: true } : {};
       const m = money.replace('~', '');
-      if (/^[FA]/.test(m)) return { id, num: +num, k: m[0], usd: +m.slice(1), ...est };
+      if (/^[FA]/.test(m)) return { id, num: +num, k: m[0], usd: +m.slice(1), yr: +m.slice(1) > (m[0] === 'F' ? 25 : 15) ? 2 : 1, ...est };
       const [, pay, opt, need, fa] = m.match(/^(\d+)\+(\d+)\/(\d)(\*?)$/);
       return { id, num: +num, k: 'D', pay: +pay, opt: +opt, need: +need, ...est, ...(fa ? { fa26: true } : {}) };
     });
@@ -90,11 +90,13 @@ function originalSquads() {
 // ---------- 장부 (리그 슬롯마다 하나) ----------
 //  { year: 어느 시즌 계약인지, squads, start: 이적시장을 첫 시즌('first')부터 할지 두 번째 시즌('second')부터 할지,
 //    out: 이번 시즌에 계약을 못 한 선수들, cash: { 팀: FA 보상금 받은 것 - 준 것 }, log: [소식],
-//    market: 열려 있는 이적시장 (js/core/market.js), undo: 이적시장을 열기 전 모습 (시즌을 다시 시작하면 되돌려요) }
+//    market: 열려 있는 이적시장 (js/core/market.js), undo: 이적시장을 열기 전 모습 (시즌을 다시 시작하면 되돌려요),
+//    pool: 외국인 교체 후보, swaps: { 팀: { F, A } } 이번 시즌에 쓴 교체 횟수, swapRound: CPU 교체를 확인한 라운드, made: 지어낸 선수 수, seed: 리그마다 다른 글자 }
 const FIRST_BOOK_YEAR = 2026;
 let book = null;
 function newBook(year = FIRST_BOOK_YEAR, start = 'second') {
-  return { year, start, squads: originalSquads(), out: [], cash: {}, log: [], market: null, undo: null };
+  return { year, start, squads: originalSquads(), out: [], cash: {}, log: [], market: null, undo: null,
+    pool: null, swaps: {}, swapRound: 1, made: { F: 0, A: 0 }, seed: Math.random().toString(36).slice(2, 6) };
 }
 // 장부를 바꾼 뒤에는 꼭 불러요: 저장하고, 팀 만들기가 새 명단을 보게 해요
 function saveBook() {

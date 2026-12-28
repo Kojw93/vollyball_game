@@ -102,7 +102,8 @@ function originalPeople(team) {
     return { ...p, id: `${team}:${p.num}`, from: team, pos };
   })));
 }
-const personOf = (id) => originalPeople(id.split(':')[0]).find((p) => p.id === id);
+//  리그에 새로 온 외국인 선수는 'new:…' (js/core/newcomers.js 가 만들어요)
+const personOf = (id) => (isNewcomer(id) ? newcomer(id) : originalPeople(id.split(':')[0]).find((p) => p.id === id));
 // 팀의 지금 선수들 [{ id, from, pos, num, name, height, captain, … }]
 function teamPeople(team) {
   const list = leagueSquads && leagueSquads[team];
@@ -127,7 +128,8 @@ function playerByNumber(team, num, squads = leagueSquads) {
 function makePlayer(m) {
   return benchPlayer(m.num, m.name, m.pos, 0, {
     ...(m.height ? bodyOf(m.pos, m.height) : {}),
-    ...ratingOf(m.from, m.name), rated: true,
+    ...(m.ratings || ratingOf(m.from, m.name)), rated: true,
+    ...(m.look ? { look: m.look } : {}), // 새로 온 외국인 선수의 겉모습
     ...(m.captain ? { captain: m.captain } : {}),
     ...(m.injured ? { injured: true } : {}),
     ...(m.face != null ? { face: m.face } : {}), // 등번호가 바뀐 선수의 원래 번호 (겉모습 찾기용, js/view/look.js)

@@ -140,6 +140,7 @@ function leagueMatchDone() {
   };
   season.pending = null;
   advancePost(season);
+  if (typeof cpuSwaps === 'function') cpuSwaps();
   match.leagueDone = true; // 경기 화면의 "다음" 버튼이 새 연습 경기 대신 리그로 돌아가요
   saveMatch();
   saveSeason();
@@ -171,6 +172,7 @@ function dayInRound(s, d) {
 function recordGame(s, day, gi, res) {
   s.days[day].games[gi].res = res;
   advancePost(s);
+  if (typeof cpuSwaps === 'function') cpuSwaps(); // 라운드가 바뀌면 CPU 팀의 외국인 선수 교체 (js/core/foreign.js, 계산기에는 없어요)
   saveSeason();
 }
 
