@@ -70,9 +70,9 @@ function draftPool() {
   const from = (lv, n) => amaClubs(lv).flatMap((c) => a.clubs[c.id]).map((x) => x.id).filter((id) => !wasPro(id)).sort(byScout).slice(0, n); // 프로에서 뛰었던 선수는 신청 못 해요
   return [...Object.values(highCohort(a.year - 2, book.seed)).flat(), ...from('U', DRAFT_RULES.COLLEGE), ...from('C', DRAFT_RULES.CORP), ...abroadPool(a.year)].sort(byScout);
 }
-// 구슬 추첨: 지난 시즌 순위(ranks)가 낮을수록 구슬이 많아요. 돌려주는 값 = 뽑는 순서
-function drawOrder(ranks) {
-  const balls = Object.fromEntries(ranks.map((t, i) => [t, DRAFT_RULES.BALLS[i]])), order = [];
+// 구슬 추첨: 지난 시즌 순위(ranks)가 낮을수록 구슬이 많아요. 돌려주는 값 = 뽑는 순서. count = 1위부터 7위까지 구슬 수
+function drawOrder(ranks, count = DRAFT_RULES.BALLS) {
+  const balls = Object.fromEntries(ranks.map((t, i) => [t, count[i]])), order = [];
   while (order.length < ranks.length) {
     const left = ranks.filter((t) => !order.includes(t));
     let x = Math.random() * left.reduce((s, t) => s + balls[t], 0);

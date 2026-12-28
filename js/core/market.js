@@ -228,7 +228,8 @@ const addNews = (type, o) => { book.log.push({ year: book.year, type, ...o }); i
 // ---------- 다음 단계로 ----------
 function marketNext() {
   const m = book.market;
-  if (m.step === 'imp') importRound();
+  if (m.step === 'imp' && foreignOn()) { if (!nextForeign()) return false; }
+  else if (m.step === 'imp') importRound();
   else if (typeof m.step === 'number') {
     if (m.my && ourPlan().bad) return false;
     faRound();
