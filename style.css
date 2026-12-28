@@ -453,9 +453,10 @@ button.small.danger { color: var(--bad); border-color: var(--bad); }
 .lg-post b.mine { color: var(--accent); }
 .lg-dno.wide { width: auto; min-width: 5.5em; }
 /* 리그: 지금 할 우리 경기가 없을 때 경기 메뉴 */
-.tab-page.gated > :not(#leagueGate) { display: none !important; }
+.tab-page.gated > :not(#leagueGate):not(.no-team) { display: none !important; }
 #leagueGate { line-height: 1.7; margin-top: 8px; }
 #leagueGate p { margin: 0 0 6px; }
+.tp-card section > p { margin: 4px 0 8px; font-size: 14px; }
 .gate-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 button.small.go { color: #1b1300; background: var(--accent); border-color: var(--accent); font-weight: 700; }
 .slot-card.off { opacity: 0.5; }

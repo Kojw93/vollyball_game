@@ -566,6 +566,7 @@ function showTab(name, back = false) {
   if (name === 'league') renderLeague();
   if (name === 'scenario') renderScenario();
   if (name === 'game') renderGate();
+  renderNoTeam(name);
   window.scrollTo(0, 0);
 }
 

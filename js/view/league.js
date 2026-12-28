@@ -200,8 +200,7 @@ function newSeasonForm() {
       <span class="note" style="display:inline-block">시즌을 시작하면 그 시즌 동안은 못 바꿔요.</span></p>
     ${marketStartPick()}
     <h3>우리 팀 고르기</h3>
-    ${teamPickBox(my)}
-    ${previewBox(null)}`;
+    ${withSigned(() => teamPickBox(my) + previewBox(null))}`;
 }
 // 우리 경기 차례
 function ourGameBox(n, where) {

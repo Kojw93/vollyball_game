@@ -59,7 +59,8 @@ function renderGate() {
   if (appMode === 'scenario') {
     body = scenarioGateBody(); // js/view/scenario.js
   } else if (!season) {
-    body = `<p>리그 시즌이 아직 없어요.</p><p class="note">리그 메뉴에서 우리 팀을 고르고 새 시즌을 시작하세요.</p>${toLeague}`;
+    body = book && book.market && book.market.my ? `<p>지금은 이적시장 중이에요.</p><p class="note">이적시장을 마치고 시즌을 시작하면 경기를 할 수 있어요.</p>${toLeague}`
+      : `<p>리그 시즌이 아직 없어요.</p><p class="note">리그 메뉴에서 우리 팀을 고르고 새 시즌을 시작하세요.</p>${toLeague}`;
   } else {
     const n = nextGame();
     if (isOurGame(n)) {
@@ -87,6 +88,32 @@ document.getElementById('leagueGate').addEventListener('click', (e) => {
   if (!(appMode === 'scenario' ? startScenarioGame() : startOurGame())) return; // 다음 우리 경기를 경기 메뉴에 열어요 (js/view/scenario.js, js/view/league.js)
   if (act === 'quick') startAutoPlay('match', true);
   showTab('game');
+});
+
+// ---------- 리그에 우리 팀 경기가 아직 없을 때의 선수단·서브·능력치 메뉴 ----------
+//  이 메뉴들은 경기에 나갈 두 팀(game.roster)을 보여줘요. 시즌을 시작하기 전이나 CPU끼리 리그에서는 고른 팀이 아닌 기본 팀이 들어 있어서,
+//  그대로 보여주지 않고 안내를 보여줘요. 이적시장 중의 선수단 메뉴에는 우리가 계약한 선수들이 나와요 (js/view/roster.js)
+const NO_TEAM_TABS = ['squad', 'serve', 'stat'];
+function renderNoTeam(name) {
+  if (!NO_TEAM_TABS.includes(name)) return;
+  const page = document.querySelector(`.tab-page[data-page="${name}"]`), on = appMode === 'league' && !(season && season.my);
+  let el = page.querySelector('.no-team');
+  if (!el) { el = document.createElement('div'); el.className = 'panel no-team'; page.prepend(el); }
+  page.classList.toggle('gated', on);
+  el.hidden = !on;
+  if (!on) return;
+  const m = book && book.market, toLeague = '<div class="gate-btns"><button class="small" data-nt="league">🗓️ 리그 메뉴로</button></div>';
+  el.innerHTML = m && m.my ? (name === 'squad' ? signedTeamView(m.my)
+    : `<p>지금은 이적시장 중이에요.</p><p class="note">시즌을 시작하면 ${tname(m.my)} 선수들이 여기에 나와요.</p><div class="gate-btns"><button class="small go" data-nt="market">🔁 이적시장으로</button></div>`)
+    : season ? `<p>CPU끼리 리그라서 우리 팀이 없어요.</p>${toLeague}`
+      : `<p>아직 우리 팀이 없어요.</p><p class="note">리그 메뉴에서 우리 팀을 고르고 새 시즌을 시작하세요.</p>${toLeague}`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-nt], [data-signed-who]');
+  if (!b) return;
+  if (b.dataset.signedWho) { signedWho = signedWho === b.dataset.signedWho ? null : b.dataset.signedWho; renderNoTeam('squad'); return; }
+  if (b.dataset.nt === 'market') leagueTab = 'market';
+  showTab('league');
 });
 
 // 🏠 처음: 시작 화면 페이지로 (저장은 랠리가 끝날 때마다 돼 있어요)
