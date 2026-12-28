@@ -367,8 +367,8 @@ body.wide header, body.wide main { max-width: 960px; }
 .mk-cap small { color: var(--muted); font-weight: 400; }
 .mk-cap.over u { background: var(--bad); }
 .mk-cap.over b { color: var(--bad); }
-.mk-mine { margin: 6px 0; }
-.mk-mine summary { cursor: pointer; padding: 4px 0; }
+.mk-mine, .mk-pre { margin: 6px 0; }
+.mk-mine summary, .mk-pre summary { cursor: pointer; padding: 4px 0; }
 .mk-list, .mk-news { list-style: none; margin: 0; padding: 0; font-size: 13px; }
 .mk-list small, .mk-news small, .mk-pick small { color: var(--muted); }
 .mk-list li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.08); line-height: 1.5; }

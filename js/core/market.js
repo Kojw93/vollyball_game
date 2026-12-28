@@ -1,12 +1,14 @@
 // =====================================================================
 //  이적시장 파일 (계산만 해요. 화면은 js/view/market.js, 연봉·샐러리캡 규칙은 js/core/contracts.js)
 //  순서 (새 시즌을 시작할 때):
-//   0) 외국인·아시아쿼터 (step 'imp'): js/core/foreign.js
 //   1) FA 협상 3번 (step 1 → 2 → 3): FA 선수에게 팀마다 금액을 제안하고, 선수가 가장 마음에 드는 팀과 계약해요.
 //      실제 규정처럼 원래 팀의 우선권은 없고, 모든 팀이 한꺼번에 협상해요. 3번 안에 계약을 못 하면 그 시즌은 못 뛰어요.
 //   2) 보상 (step 'comp'): 팀을 옮긴 선수의 등급(A·B·C)대로 보상금을 주고, A등급이면 원래 팀이 보상선수를 데려올 수 있어요.
-//   3) 트레이드 (step 'trade'): 시즌 중에도 3라운드까지 할 수 있어요 (tradeProblem). 1·2라운드 신인 지명권도 바꿀 수 있어요.
-//   4) 신인 드래프트 (step 'draft'): js/core/draft.js. 그다음 시즌을 시작해요.
+//   3) 외국인·아시아쿼터 (step 'imp'): js/core/foreign.js. 명단(m.imp)은 처음부터 만들어 둬서 FA 협상을 하면서 미리 볼 수 있어요
+//   4) 트레이드 (step 'trade'): 시즌 중에도 3라운드까지 할 수 있어요 (tradeProblem). 1·2라운드 신인 지명권도 바꿀 수 있어요.
+//   5) 신인 드래프트 (step 'draft'): js/core/draft.js. 그다음 시즌을 시작해요.
+//  - 실제 2026년 순서대로예요 (12/28 사용자 결정): FA 4월 8일부터 2주(세계일보 20260408511269) → 외국인 드래프트 5월 10일 → 아시아쿼터(4~5월에 팀마다) → 신인 드래프트 10월 28일
+//    m.faFirst 가 없는 예전 저장은 그때 순서대로(외국인·아시아쿼터 → FA) 마저 해요
 //  - 첫 시즌: "2026-27 오프시즌부터"(book.start 'first')면 이 순서를 모두 하고(js/core/offseason26.js), "바로 1라운드부터"('second')면 이적시장 없이 시작해요.
 //  - 시즌 중(3라운드까지): 트레이드와 선수 등록(signPlayer)을 해요.
 //  - 외국인·아시아쿼터 선수는 트레이드할 수 없어요.
@@ -18,7 +20,9 @@ const MARKET_RULES = {
   ROUNDS: 3,
   ACCEPT: { 1: 1, 2: 0.9, 3: 0.75 }, // 협상 차수마다 원하는 금액의 몇 배부터 도장을 찍는지 (늦을수록 눈을 낮춰요)
   HOME: 1.08,       // 원래 팀이 부른 돈은 이만큼 더 좋게 봐요
-  STRONG: 0.05,     // 전력 1위 팀은 이만큼 더, 꼴찌 팀은 이만큼 덜 좋게 봐요
+  RIVAL: 0.1,       // 1순위: 같은 포지션 경쟁자가 약한 팀을 이만큼까지 더, 센 팀을 이만큼까지 덜 좋게 봐요 (12/28 사용자 결정. 크기는 임시)
+  TOP: 0.04,        // 2순위: 이미 계약된 국내 선수 상위 TOP_N 명이 좋은 팀을 이만큼까지 더 좋게 봐요
+  TOP_N: 5,         // 보호선수 6명 중 한 자리는 새로 온 FA 선수가 쓰니까, 보상선수로 안 나가고 확실히 같이 뛸 5명이에요
   NOISE: 0.06,      // 선수 마음의 흔들림 (±)
   MISSED: 0.7,      // 계약을 못 하고 한 시즌 쉬면 원하는 금액이 줄어요
   OPT_SHARE: 0.2,   // 새 계약에서 옵션이 차지하는 몫
@@ -111,9 +115,13 @@ function openMarket(my, rounds) {
   book.market = { year: book.year, my, rounds, step: 1, list: [], comps: [] };
   book.pool = [];
   if (book.year === FIRST_SEASON) { book.market.full = true; removeRookies26(); } // 첫 시즌은 실제 2026년 오프시즌처럼 (js/core/offseason26.js)
-  openImports(); // 외국인·아시아쿼터부터 (js/core/foreign.js)
+  openImports(); // 외국인·아시아쿼터 명단 만들기 (js/core/foreign.js). 협상은 FA와 보상이 끝난 다음에 해요
+  startWithFA();
   saveBook();
 }
+function startWithFA() { book.market.faFirst = true; openFA(); }
+// 아직 외국인을 안 뽑은 채로 FA 협상·보상을 하는 중인지
+const beforeImports = (m = book.market) => !!(m && m.faFirst && (typeof m.step === 'number' || m.step === 'comp'));
 // 국내 선수 FA 협상 열기
 function openFA() {
   const m = book.market, year = book.year;
@@ -173,10 +181,25 @@ function setOffer(id, total) {
 
 // 같은 포지션에서 이 선수가 얼마나 도움이 되는지: 지금 주전 중 가장 약한 선수보다 얼마나 좋은지 (표준편차), 자리가 비면 크게
 function gainOf(team, id) {
+  const { rival, n } = rivalOf(team, id);
+  return { gain: skillZ(id) - rival, short: n < MARKET_RULES.DEPTH[personOf(id).pos] };
+}
+// 이 선수가 그 팀에서 주전이 되려면 넘어야 하는 경쟁자(지금 주전 중 가장 약한 선수)의 실력. n = 같은 포지션 선수 수
+function rivalOf(team, id) {
   const pos = personOf(id).pos;
   const z = squadNow(team).filter((c) => c.id !== id && personOf(c.id).pos === pos).map((c) => skillZ(c.id)).sort((a, b) => b - a);
+  // 외국인을 아직 안 뽑았으면, 아포짓 한 자리는 외국인이 온다고 생각해요 (실제로도 거의 아포짓이에요)
+  if (pos === 'OP' && beforeImports()) { z.push(IMPORT_RULES.MID.F.OP[0]); z.sort((a, b) => b - a); }
   const k = MARKET_RULES.NEED[pos];
-  return { gain: skillZ(id) - (z.length >= k ? z[k - 1] : -2), short: z.length < MARKET_RULES.DEPTH[pos] };
+  return { rival: z.length >= k ? z[k - 1] : -2, n: z.length };
+}
+// FA 선수가 돈 말고 보는 것 → { 팀: 금액에 곱할 값 }. 일곱 팀의 평균과 견줘요
+function faTaste(id) {
+  const R = MARKET_RULES, clamp1 = (v) => Math.max(-1, Math.min(1, v)), avg = (l) => l.reduce((a, b) => a + b, 0) / l.length;
+  const rival = TEAM_IDS.map((t) => rivalOf(t, id).rival);
+  const top = TEAM_IDS.map((t) => avg([...domestic(t).map((c) => skillZ(c.id)).sort((a, b) => b - a), ...Array(R.TOP_N).fill(-2)].slice(0, R.TOP_N))); // 5명이 안 되면 빈자리는 약한 선수로 쳐요
+  const r0 = avg(rival), t0 = avg(top);
+  return Object.fromEntries(TEAM_IDS.map((t, i) => [t, (1 + R.RIVAL * clamp1(r0 - rival[i])) * (1 + R.TOP * clamp1((top[i] - t0) * 2))]));
 }
 // CPU 팀이 이 선수에게 최대 얼마까지 부를지 (0 = 관심 없음)
 function cpuLimit(team, x) {
@@ -252,12 +275,12 @@ const marketDone = () => { const m = book.market; return m.step === 'draft' ? m.
 function faRound() {
   const m = book.market;
   const offers = Object.fromEntries(TEAM_IDS.map((t) => [t, t === m.my ? Object.fromEntries(m.list.filter((x) => x.offer && !x.deal).map((x) => [x.id, x.offer])) : cpuOffers(t)]));
-  const power = makePreviewSafe();
+  const taste = new Map(m.list.filter((x) => !x.deal).map((x) => [x, faTaste(x.id)])); // 이번 차수를 시작할 때의 선수단을 봐요
   for (const x of m.list) {
     if (x.deal) continue;
     const bids = TEAM_IDS.filter((t) => offers[t][x.id]).map((t) => {
       const total = offers[t][x.id];
-      const like = (t === x.from ? MARKET_RULES.HOME : 1) * (1 + MARKET_RULES.STRONG * power[t]) * (1 + MARKET_RULES.NOISE * (Math.random() * 2 - 1));
+      const like = (t === x.from ? MARKET_RULES.HOME : 1) * taste.get(x)[t] * (1 + MARKET_RULES.NOISE * (Math.random() * 2 - 1));
       return { t, total, v: total * like };
     }).sort((a, b) => b.v - a.v);
     x.bids = bids.length;
@@ -337,7 +360,7 @@ function finishComps() {
     }
     payComp(k);
   }
-  m.step = 'trade';
+  m.step = m.faFirst ? 'imp' : 'trade';
 }
 
 // ---------- 팀 채우기와 시즌 시작 ----------
@@ -391,7 +414,7 @@ function closeMarket() {
 // 지금 우리 팀이 트레이드할 수 있는지. 안 되면 이유(글자), 되면 ''
 function tradeProblem() {
   if (!book) return '아직 시즌을 시작하지 않았어요.';
-  if (book.market) return book.market.step === 'trade' ? '' : book.market.step === 'draft' ? '이적시장 트레이드는 끝났어요. 시즌을 시작하면 다시 할 수 있어요.' : '외국인·FA 협상과 보상이 끝나면 할 수 있어요.';
+  if (book.market) return book.market.step === 'trade' ? '' : book.market.step === 'draft' ? '이적시장 트레이드는 끝났어요. 시즌을 시작하면 다시 할 수 있어요.' : 'FA·외국인·아시아쿼터 계약이 모두 끝나면 할 수 있어요.';
   return seasonMoveProblem('트레이드는', lastTradeRound);
 }
 // 시즌 중에 선수를 옮길 수 있는지 (트레이드와 외국인 선수 교체 js/core/foreign.js 가 같이 써요). lastRound(라운드 수) = 몇 라운드까지 되는지
