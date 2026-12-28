@@ -17,11 +17,11 @@ const AMA_RULES = {
   // 고교는 해마다 3명씩 꼭 들어오고(세 가지를 번갈아), EXTRA 확률로 한 명 더 와요. 그래서 세 학년을 합치면 늘 선발을 채울 수 있어요
   COHORT: [['S', 'OH', 'MB'], ['OH', 'L', 'MB'], ['OH', 'OP', 'MB']],
   EXTRA: 0.45, EXTRA_POS: ['OH', 'OH', 'OH', 'S', 'S', 'L', 'L', 'MB'],
-  SCOUTS: ['csuwon'], // 해마다 빈자리를 제 실력(AMATEUR.CLUB_LEVEL)에 맞는 새 선수로 채우는 실업팀
+  CORP_GAP: 0.3, // 실업팀은 제 평균 실력(corpLevel)보다 이만큼 아래인 선수까지 받아요
   LINEUP: { S: 1, OH: 2, OP: 1, MB: 2, L: 1 },
 };
-// 프로에서 뛰었던 선수인지 (수원특례시청이 데려온 선수들도 프로 출신으로 봐요). 드래프트 신청과 실업 신인상은 못 해요
-const wasPro = (id) => !isAmateur(id) || AMA_RULES.SCOUTS.includes(amateurOf(id).club.id);
+// 프로에서 뛰었던 선수인지 (실업팀이 데려온 경력 선수도 프로 출신으로 봐요). 드래프트 신청과 실업 신인상은 못 해요
+const wasPro = (id) => !isAmateur(id) || amateurOf(id).club.lv === 'C';
 const amaClubs = (lv) => AMATEUR.CLUBS.filter((c) => c.lv === lv);
 const FIRST_AMA_YEAR = 2027;  // 게임에서 처음 하는 해
 const amaNoBase = (year) => 200 + (year - FIRST_AMA_YEAR + 3) * 80; // 그해에 처음 나오는 선수들의 이름 순서 번호 (0~63 고1, 64~77 대학·실업 빈자리, 78~79 재외동포)
@@ -216,6 +216,9 @@ function amaPrizes(S, id) {
   return A ? [first(A.mvp) && 'MVP', first(A.young) && '신인상', A.best7.some((x) => x.id === id) && '베스트7'].filter(Boolean) : [];
 }
 
+// 실업팀의 포지션별 평균 실력 (js/core/contracts.js skillZ 와 같은 자): 그 팀에 처음부터 있던 선수 12명쯤의 평균
+const corpLevels = {};
+const corpLevel = (club, pos) => (corpLevels[club + pos] ??= Array.from({ length: 12 }, (_, i) => skillZ(amateurId(club, FIRST_AMA_YEAR, pos, i, 'level'))).reduce((a, b) => a + b, 0) / 12);
 // ---------- 해가 바뀔 때 (드래프트가 끝나고 새 V-리그 시즌을 시작할 때, js/core/market.js closeMarket) ----------
 function rollAma() {
   const a = ensureAma(), old = amaNow(), { year } = a, rand = textRandom(`roll${year}${book.seed}`);
@@ -231,25 +234,26 @@ function rollAma() {
   }
   for (const c of amaClubs('C')) clubs[c.id] = free(a.clubs[c.id]).filter((x) => rand() > (year - x.y >= 6 ? 0.45 : 0.15)); // 은퇴하거나 그만둬요
   const count = (club, pos) => clubs[club].filter((x) => personOf(x.id).pos === pos).length;
-  // 같은 포지션 자리가 가장 많이 빈 팀으로
+  // 같은 포지션 자리가 가장 많이 빈 팀으로. 실업은 제 실력에 맞는 선수만 받고, 여러 팀이 받아 주면 센 팀으로 가요
+  const level = (lv, club, pos) => (lv === 'C' ? corpLevel(club, pos) : 0);
   const enter = (lv, x) => {
-    const { pos } = personOf(x.id), c = amaClubs(lv).map((k) => ({ k, lack: AMA_RULES.SQUAD[lv][pos] - count(k.id, pos) })).filter((q) => q.lack > 0).sort((p, q) => q.lack - p.lack)[0];
+    const { pos } = personOf(x.id), c = amaClubs(lv).map((k) => ({ k, lack: AMA_RULES.SQUAD[lv][pos] - count(k.id, pos), lvl: level(lv, k.id, pos) }))
+      .filter((q) => q.lack > 0 && (lv !== 'C' || scoutOf(x.id) >= q.lvl - AMA_RULES.CORP_GAP)).sort((p, q) => q.lvl - p.lvl || q.lack - p.lack)[0];
     if (c) clubs[c.k.id].push({ id: x.id, y: year + 1 });
     return !!c;
   };
-  // 선발을 못 채우거나 실력을 지켜야 하는 팀에 새로 오는 선수의 이름 순서 번호
-  let no = amaNoBase(year + 1) + 64;
-  const recruit = (club, pos) => clubs[club].push({ id: amateurId(club, year + 1, pos, no++, book.seed), y: year + 1 });
-  // 수원특례시청은 해마다 프로 경력이 있는 선수들을 데려와서 센 팀을 지켜요 (안 그러면 몇 해 만에 다른 실업팀과 똑같아져요)
-  for (const club of AMA_RULES.SCOUTS) for (const [pos, n] of Object.entries(AMA_RULES.SQUAD.C)) while (count(club, pos) < n && no < amaNoBase(year + 1) + 74) recruit(club, pos);
   for (const x of best(a.wait.map((id) => ({ id })))) enter('C', x); // 프로를 떠난 선수가 먼저
   const seniors = best(free(Object.values(highCohort(year - 2, book.seed)).flat().map((id) => ({ id }))));
   const rest = seniors.filter((x, i) => !(i < 8 && rand() < 0.35 && enter('C', x))); // 고3 몇 명은 바로 실업팀으로
   for (const x of best(grads)) enter('C', x);
   for (const x of rest) enter('U', x);
-  // 선발을 못 채우는 팀은 새 선수를 한 명씩 받아요 (드문 일이에요)
+  // 실업팀은 남은 자리를 프로나 다른 팀에서 뛰던 새 경력 선수로 채워요 (안 그러면 몇 해 만에 네 팀 실력이 똑같아져요). 대학은 선발을 못 채울 때만 한 명씩 받아요 (드문 일이에요)
+  let corpNo = 3000 + (year + 1 - FIRST_AMA_YEAR) * 40, no = amaNoBase(year + 1) + 64;
   for (const club of Object.keys(clubs)) {
-    for (const [pos, n] of Object.entries(AMA_RULES.LINEUP)) while (count(club, pos) < n) recruit(club, pos);
+    const corp = clubInfo(club).lv === 'C';
+    for (const [pos, n] of Object.entries(corp ? AMA_RULES.SQUAD.C : AMA_RULES.LINEUP)) {
+      while (count(club, pos) < n) clubs[club].push({ id: amateurId(club, year + 1, pos, corp ? corpNo++ : no++, book.seed), y: year + 1 });
+    }
   }
   book.ama = { year: year + 1, clubs, drafted: {}, wait: [] };
 }
