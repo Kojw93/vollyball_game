@@ -195,7 +195,7 @@ fixOldForeign();
 
 // ---------- 협상 한 차수 ----------
 function importRound() {
-  const m = book.market, power = makePreviewSafe(), bids = new Map(m.imp.map((x) => [x, []]));
+  const m = book.market, bids = new Map(m.imp.map((x) => [x, []]));
   for (const t of TEAM_IDS) {
     if (t === m.my) { for (const x of m.imp) if (x.offer && canBid(x, t)) bids.get(x).push({ t, usd: x.offer }); continue; }
     for (const x of cpuImportPicks(t, m.imp)) bids.get(x).push({ t, usd: Math.min(usdCap(x.k, x.yr), Math.round(x.ask * (0.96 + 0.04 * m.impRound + Math.random() * 0.12))) });
@@ -203,7 +203,8 @@ function importRound() {
   for (const x of m.imp) {
     if (x.deal) continue;
     const R = MARKET_RULES, list = bids.get(x);
-    for (const b of list) b.v = b.usd * (b.t === x.from ? R.HOME : 1) * (1 + R.STRONG * power[b.t]) * (1 + R.NOISE * (Math.random() * 2 - 1));
+    // 국내 선수와 다르게 팀 전력은 안 봐요. 연봉 상한 때문에 제안이 같아지면 강한 팀만 좋은 선수를 데려가서요 (12/28 사용자 결정)
+    for (const b of list) b.v = b.usd * (b.t === x.from ? R.HOME : 1) * (1 + R.NOISE * (Math.random() * 2 - 1));
     list.sort((a, b) => b.v - a.v);
     x.bids = list.length;
     const ok = list.find((b) => b.usd >= x.ask * IMPORT_RULES.ACCEPT[m.impRound] && openSlots(b.t, x.k) > 0);
