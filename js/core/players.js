@@ -35,7 +35,7 @@ const ABILITY_KEYS = ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork
 
 // ---------- 포지션별 임시 능력치 ----------
 //  리그 7개 팀 선수는 이 값 위에 실제 기록으로 정한 능력치(js/core/ratings.js)를 덮어써요.
-//  시나리오 팀 선수와, 팀워크·점프력은 아직 이 기본값을 써요 (선수에게는 반올림해서 넣어요).
+//  시나리오 팀 선수의 능력치는 js/core/scenario-ratings.js. 팀워크·점프력은 아직 이 기본값을 써요 (선수에게는 반올림해서 넣어요).
 //  소수인 이유: 리그에서 자주 뛰는 선수들의 평균이라서요 (tools/make-ratings.js 가 이 평균에 맞춰요)
 const POS_LABEL = { S: '세터', OH: '아웃사이드 히터', OP: '아포짓', MB: '미들 블로커', L: '리베로' };
 const POS_SHORT = { S: 'S', OH: 'OH', OP: 'OP', MB: 'MB', L: 'L' };
