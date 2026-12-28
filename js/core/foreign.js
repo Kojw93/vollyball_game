@@ -7,9 +7,8 @@
 //   - 보유: 2026-27은 외국인 1 + 아시아쿼터 1, 2027-28부터 외국인 1 + 아시아쿼터 2명
 //   - 시즌 중 교체: 외국인·아시아쿼터 각각 2번, 5라운드까지. 개막 전 교체는 세지 않아요.
 //   - 외국인·아시아쿼터는 트레이드할 수 없어요 (12/28 사용자 확인).
-//   - 2026-27 시즌 외국인은 자유계약이 아니라 드래프트였어요: 지난 시즌 팀이 먼저 재계약하고, 나머지는 순위 역순 구슬 추첨 순서대로 뽑아요.
-//     "2026-27 오프시즌부터" 시작한 리그에서만 해요 (js/core/offseason26.js). 연봉은 정해져 있고, 여러 팀이 부르면 추첨 순서가 빠른 팀이 데려가요.
-//  순서: 이적시장의 맨 처음(step 'imp')에 3번 협상하고, 남은 선수는 시즌 중 교체 후보(book.pool)가 돼요.
+//   - 2026-27 시즌 외국인은 자유계약이 아니라 드래프트였어요 (아래 "2026년 외국인 드래프트"). "2026-27 오프시즌부터" 시작한 리그에서만 해요.
+//  순서: 이적시장의 맨 처음(step 'imp')에 (2026년이면 외국인 드래프트를 먼저 하고) 3번 협상해요. 남은 선수는 시즌 중 교체 후보(book.pool)가 돼요.
 //  임시로 정한 것: 원하는 금액, CPU 가 고르는 기준, 해외로 떠날 확률, 교체를 결정하는 기준 (IMPORT_RULES)
 // =====================================================================
 
@@ -37,7 +36,7 @@ const importsOf = (team, k, squads) => squadNow(team, squads).filter((c) => c.k 
 const openSlots = (team, k) => importSlots(k) - importsOf(team, k).length;
 // 연봉 상한 (yr = 한국에서 몇 번째 시즌인지)
 const usdCap = (k, yr, year = book.year) => (k === 'F' && year >= IMPORT_RULES.F_FREE ? IMPORT_RULES.CAP.F[1] : IMPORT_RULES.CAP[k][yr > 1 ? 1 : 0]);
-// 외국인 드래프트로 뽑던 마지막 해(2026)인지: 연봉이 정해져 있고(한국 1년차 25만, 2년차부터 30만), 여러 팀이 부르면 추첨 순서로 정해요
+// 외국인을 드래프트로 뽑던 마지막 해(2026)인지: 연봉이 정해져 있어요 (한국 1년차 25만, 2년차부터 30만)
 const fixedPay = (k, year = book.year) => k === 'F' && year < IMPORT_RULES.F_FREE;
 function usdAsk(id, k, yr) {
   if (fixedPay(k)) return usdCap(k, yr);
@@ -66,7 +65,7 @@ function importGain(team, id, { without = null, extra = [] } = {}) {
 
 // ---------- 시즌 사이: 자유계약 협상 (book.market.imp) ----------
 //  한 줄 = { id, num, k, from: 지난 시즌 팀(새 선수는 null), yr: 다음 시즌이 한국 몇 번째 시즌인지, ask, offer: 우리 제안,
-//    fixed: 연봉이 정해져 있는지(2026년 외국인), lock: 이 팀만 협상할 수 있어요, held: 원래 팀 제안을 거절했는지, bids, deal: { team, usd } }  금액은 만 달러
+//    fixed: 협상하지 않고 드래프트로 뽑는 선수인지(2026년 외국인, 연봉이 정해져 있어요), lock: 이 팀만 협상할 수 있어요, held: 원래 팀 제안을 거절했는지, bids, deal: { team, usd } }  금액은 만 달러
 function openImports() {
   const m = book.market, list = m.full ? takeImports26() : [];
   for (const t of TEAM_IDS) {
@@ -79,19 +78,19 @@ function openImports() {
     book.squads[t] = squadNow(t).filter((c) => c.k === 'D');
   }
   for (const k of ['F', 'A']) for (const id of newImports(k, (m.full ? OFF26 : IMPORT_RULES).NEW[k], false, list.map((x) => x.id))) list.push({ id, num: personOf(id).num, k, from: null, yr: 1, lock: null });
-  if (fixedPay('F')) m.fOrder = drawOrder(finalRanks()); // 외국인을 뽑는 순서 추첨
   m.imp = list.map((x) => ({ ...x, fixed: fixedPay(x.k), ask: usdAsk(x.id, x.k, x.yr), offer: 0, held: false, bids: 0, deal: null })).sort((a, b) => b.ask - a.ask || (a.fixed && b.fixed ? skillZ(b.id) - skillZ(a.id) : 0));
   m.step = 'imp';
   m.impRound = 1;
+  if (fixedPay('F')) startForeign();
 }
-const canBid = (x, team) => !x.deal && (!x.lock || x.lock === team);
+const canBid = (x, team) => !x.deal && !x.fixed && (!x.lock || x.lock === team);
 // 우리 제안 바꾸기. 안 되면 이유를 돌려줘요
 function setImportOffer(id, usd) {
   const m = book.market, x = m.imp.find((y) => y.id === id);
   if (m.step !== 'imp' || !x || !canBid(x, m.my)) return '지금은 제안할 수 없는 선수예요.';
   const others = m.imp.filter((y) => y !== x && y.k === x.k && y.offer && !y.deal).length;
   if (usd > 0 && others >= openSlots(m.my, x.k)) return `${KIND_NAME[x.k]} 자리가 ${openSlots(m.my, x.k)}개 남아서 한 번에 그만큼만 제안할 수 있어요.`;
-  x.offer = usd <= 0 ? 0 : x.fixed ? x.ask : Math.max(IMPORT_RULES.ASK[x.k][2], Math.min(usdCap(x.k, x.yr), Math.round(usd)));
+  x.offer = usd <= 0 ? 0 : Math.max(IMPORT_RULES.ASK[x.k][2], Math.min(usdCap(x.k, x.yr), Math.round(usd)));
   saveBook();
   return '';
 }
@@ -108,21 +107,103 @@ function cpuImportPicks(team, list) {
   }
   return out;
 }
-function signImport(x, team, usd) {
+// no = 2026년 외국인 드래프트에서 몇 순위로 뽑혔는지
+function signImport(x, team, usd, no) {
   x.deal = { team, usd };
   joinTeam(team, { id: x.id, num: x.num, k: x.k, usd, yr: x.yr });
-  addNews(x.from === team ? 'impstay' : 'imp', { id: x.id, from: x.from, to: team, usd });
+  addNews(x.from === team && !no ? 'impstay' : 'imp', { id: x.id, from: x.from, to: team, usd, ...(no ? { no } : {}) });
 }
+
+// ---------- 2026년 외국인 드래프트 (book.market.fd) ----------
+//  실제 순서 (세계일보 20250509516421, 스타뉴스 2026051110125373478): 재계약할 팀이 먼저 알리고 → 일곱 팀이 모두 구슬 추첨을 하고 → 그 순서대로 한 팀씩 뽑아요.
+//    재계약한 팀도 추첨에 들어가고, 그 팀 차례에는 재계약한 선수를 뽑은 것으로 쳐요 (2025년 1순위 IBK기업은행 = 빅토리아 재계약).
+//  { step: 'keep' 재계약 정하기 → 'order' 추첨이 끝남 → 'pick' 지명 중 → 'done', ranks: 지난 시즌 순위, order: 추첨 순서, picks: [{ team, id | null 건너뜀, keep: 재계약 }] }
+function startForeign() {
+  const m = book.market, own = m.my && ownForeign(m.my);
+  m.fd = { step: 'keep', ranks: [], order: [], picks: [] };
+  if (own) own.offer = own.ask; // 처음에는 재계약으로 골라 둬요 (js/view/market.js 에서 바꿀 수 있어요)
+}
+const foreignOn = (m = book.market) => !!(m.fd && m.fd.step !== 'done');
+const foreignLeft = () => book.market.imp.filter((x) => x.fixed && !x.deal);
+const ownForeign = (team) => foreignLeft().find((x) => x.from === team); // 재계약할 수 있는 선수
+const foreignTurn = () => { const d = book.market.fd; return d && d.step === 'pick' ? d.order[d.picks.length] : null; };
+// CPU 가 보는 순서 (가장 데려오고 싶은 선수부터). 팀마다 보는 눈이 조금씩 달라요
+const foreignTaste = (team) => foreignLeft().map((x) => ({ x, v: importGain(team, x.id) + Math.random() * 1.2 + (x.from === team ? 0.4 : 0) })).sort((a, b) => b.v - a.v).map(({ x }) => x);
+// 우리 팀이 재계약할지 고르기
+function setForeignKeep(on) {
+  const m = book.market, x = m.fd && m.fd.step === 'keep' && m.my && ownForeign(m.my);
+  if (!x) return false;
+  x.offer = on ? x.ask : 0;
+  saveBook();
+  return true;
+}
+// 재계약 발표와 구슬 추첨
+function drawForeign() {
+  const m = book.market, d = m.fd;
+  const keep = TEAM_IDS.map((t) => ({ t, x: ownForeign(t) })).filter(({ t, x }) => x && (t === m.my ? x.offer : foreignTaste(t).indexOf(x) < OFF26.KEEP_TOP));
+  for (const { t, x } of keep) signImport(x, t, x.ask);
+  for (const x of m.imp) if (x.fixed) x.offer = 0;
+  d.ranks = finalRanks();
+  d.order = drawOrder(d.ranks, OFF26.BALLS);
+  d.step = 'order';
+}
+// 지금 차례 팀이 뽑기 (id 가 null 이면 건너뛰기)
+function takeForeign(id) {
+  const m = book.market, d = m.fd, team = foreignTurn(), own = importsOf(team, 'F')[0];
+  if (own) d.picks.push({ team, id: own.id, keep: true });
+  else {
+    const x = id && foreignLeft().find((y) => y.id === id);
+    if (id && !x) return false;
+    if (x) signImport(x, team, x.ask, d.picks.length + 1);
+    d.picks.push({ team, id: id || null });
+  }
+  if (d.picks.length >= d.order.length) d.step = 'done';
+  return true;
+}
+// 우리가 고를 차례가 올 때까지 (또는 끝까지) CPU 가 뽑아요
+function runForeign() {
+  const m = book.market;
+  while (foreignTurn() && (foreignTurn() !== m.my || importsOf(m.my, 'F').length)) takeForeign((foreignTaste(foreignTurn())[0] || { id: null }).id);
+}
+function ourForeign(id) {
+  if (book.market.step !== 'imp' || !foreignTurn() || foreignTurn() !== book.market.my || !takeForeign(id)) return false;
+  runForeign();
+  saveBook();
+  return true;
+}
+// "다음" 단추: 재계약 발표와 추첨 → 지명 시작. 우리 차례면 선수를 골라야 넘어가요
+function nextForeign() {
+  const d = book.market.fd;
+  if (d.step === 'keep') drawForeign();
+  else if (d.step === 'order') { d.step = 'pick'; runForeign(); }
+  else return false;
+  return true;
+}
+// 예전 저장: 순서 없이 한꺼번에 신청하던 때(12/28)의 협상 중이면, 외국인만 드래프트 처음으로 되돌려요 (아시아쿼터 계약은 그대로)
+function fixOldForeign() {
+  const m = book && book.market;
+  if (!m || m.step !== 'imp' || m.fd || !fixedPay('F')) return;
+  const ids = new Set(m.imp.filter((x) => x.fixed).map((x) => x.id));
+  for (const t of TEAM_IDS) book.squads[t] = book.squads[t].filter((c) => !ids.has(c.id));
+  for (const x of m.imp) if (x.fixed) Object.assign(x, { deal: null, offer: 0, bids: 0, held: false, lock: null });
+  book.log = book.log.filter((n) => !(n.year === book.year && ids.has(n.id)));
+  delete m.fOrder;
+  startForeign();
+  saveBook();
+}
+fixOldForeign();
+
+// ---------- 협상 한 차수 ----------
 function importRound() {
   const m = book.market, power = makePreviewSafe(), bids = new Map(m.imp.map((x) => [x, []]));
   for (const t of TEAM_IDS) {
     if (t === m.my) { for (const x of m.imp) if (x.offer && canBid(x, t)) bids.get(x).push({ t, usd: x.offer }); continue; }
-    for (const x of cpuImportPicks(t, m.imp)) bids.get(x).push({ t, usd: x.fixed ? x.ask : Math.min(usdCap(x.k, x.yr), Math.round(x.ask * (0.96 + 0.04 * m.impRound + Math.random() * 0.12))) });
+    for (const x of cpuImportPicks(t, m.imp)) bids.get(x).push({ t, usd: Math.min(usdCap(x.k, x.yr), Math.round(x.ask * (0.96 + 0.04 * m.impRound + Math.random() * 0.12))) });
   }
   for (const x of m.imp) {
     if (x.deal) continue;
     const R = MARKET_RULES, list = bids.get(x);
-    for (const b of list) b.v = x.fixed ? -m.fOrder.indexOf(b.t) : b.usd * (b.t === x.from ? R.HOME : 1) * (1 + R.STRONG * power[b.t]) * (1 + R.NOISE * (Math.random() * 2 - 1));
+    for (const b of list) b.v = b.usd * (b.t === x.from ? R.HOME : 1) * (1 + R.STRONG * power[b.t]) * (1 + R.NOISE * (Math.random() * 2 - 1));
     list.sort((a, b) => b.v - a.v);
     x.bids = list.length;
     const ok = list.find((b) => b.usd >= x.ask * IMPORT_RULES.ACCEPT[m.impRound] && openSlots(b.t, x.k) > 0);
