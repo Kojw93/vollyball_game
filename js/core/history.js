@@ -3,6 +3,7 @@
 //  - 큰 저장소(js/core/bigstore.js)에 세이브 슬롯마다 따로 넣어요. 저장 이름은 "슬롯 번호/…"
 //      …/a/season      지금 시즌 (경기마다 선수별 기록표도 들어 있어요)
 //      …/a/hist/0001   지난 시즌 (경기별 기록표 대신 선수별 시즌 합계 stats, 약 34KB). 게임을 열 때 모두 읽어요
+//      …/a/ama/2027    고교·대학·실업 리그의 한 해 (js/core/amaleague.js)
 //      …/box/0001      그 시즌 정규리그의 경기별 기록표 (약 150KB). 그 시즌 경기를 눌러 볼 때만 읽어요
 //  - 지난 시즌은 시즌과 똑같은 모양이라 순위표·대진·랭킹 계산을 그대로 쓸 수 있어요.
 //  - 시작 화면의 슬롯 목록에 보여줄 짧은 요약(vb_seasoninfo_v1)은 작은 저장소에 같이 적어요.
@@ -38,6 +39,7 @@ async function loadLeague() {
   try {
     [season = null] = await bigList(seasonKey());
     leagueHistory = await bigList(`${bigId()}/a/hist/`);
+    amaSeasons = await bigList(`${bigId()}/a/ama/`); // 고교·대학·실업 리그 (js/core/amaleague.js)
   } catch (e) {
     bigError = '리그 저장을 불러오지 못했어요. 페이지를 새로 고쳐 주세요. (저장된 리그는 지워지지 않았어요)';
     return;

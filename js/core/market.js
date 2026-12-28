@@ -5,7 +5,8 @@
 //   1) FA 협상 3번 (step 1 → 2 → 3): FA 선수에게 팀마다 금액을 제안하고, 선수가 가장 마음에 드는 팀과 계약해요.
 //      실제 규정처럼 원래 팀의 우선권은 없고, 모든 팀이 한꺼번에 협상해요. 3번 안에 계약을 못 하면 그 시즌은 못 뛰어요.
 //   2) 보상 (step 'comp'): 팀을 옮긴 선수의 등급(A·B·C)대로 보상금을 주고, A등급이면 원래 팀이 보상선수를 데려올 수 있어요.
-//   3) 트레이드 (step 'trade'): 시즌을 시작하기 전까지. 시즌 중에도 3라운드까지 할 수 있어요 (tradeProblem).
+//   3) 트레이드 (step 'trade'): 시즌 중에도 3라운드까지 할 수 있어요 (tradeProblem). 1·2라운드 신인 지명권도 바꿀 수 있어요.
+//   4) 신인 드래프트 (step 'draft', 2027-28 시즌부터): js/core/draft.js. 그다음 시즌을 시작해요.
 //  - 외국인·아시아쿼터 선수는 트레이드할 수 없어요.
 //  - CPU 가 얼마를 부르고 선수가 어떤 팀을 좋아하는지는 임시값이에요 (MARKET_RULES).
 //  - 구단 돈은 아직 없어서 보상금은 장부(book.cash)에 적기만 해요.
@@ -79,12 +80,14 @@ const marketThisYear = (start = book ? book.start : 'second') => nextSeasonYear(
 // 새 시즌 시작 버튼: 이적시장이 열리는 해면 이적시장부터, 아니면 바로 시즌을 시작해요. 돌려주는 값: 이적시장을 열었는지
 function beginSeason(my, rounds, start) {
   ensureBook(start);
-  book.undo = clone({ squads: book.squads, out: book.out, cash: book.cash, log: book.log, pool: book.pool, made: book.made });
+  ensureAma();
+  book.picks ||= {};
+  book.undo = clone({ squads: book.squads, out: book.out, cash: book.cash, log: book.log, pool: book.pool, made: book.made, ama: book.ama, picks: book.picks });
   book.swaps = {}; book.swapRound = 1;
   if (!marketThisYear()) { book.market = null; saveBook(); startSeason(my, rounds); syncOurSquad(); return false; }
   openMarket(my, rounds);
   if (my) return true;
-  while (book.market.step !== 'trade') marketNext(); // CPU끼리 리그는 저절로 끝내요
+  while (!marketDone()) marketNext(); // CPU끼리 리그는 저절로 끝내요
   closeMarket();
   return false;
 }
@@ -93,6 +96,7 @@ function undoBook() {
   if (!book) return;
   if (book.undo) Object.assign(book, clone(book.undo));
   book.market = null;
+  undoAma();
   saveBook();
   syncOurSquad();
 }
@@ -112,15 +116,15 @@ function openFA() {
   const list = [], squads = {};
   for (const t of TEAM_IDS) {
     squads[t] = squadNow(t).filter((c) => !isFA(c));
-    for (const c of squadNow(t)) if (isFA(c)) list.push({ c, from: t, missed: false });
+    for (const c of squadNow(t)) if (isFA(c)) list.push({ c, from: t });
   }
-  for (const o of book.out) list.push({ c: o.c, from: o.from, missed: true });
+  for (const o of book.out) list.push({ c: o.c, from: o.from, missed: true, free: o.free }); // free = 방출된 선수라 보상이 없어요
   book.squads = squads;
   book.out = [];
   m.step = 1;
-  m.list = list.map(({ c, from, missed }) => {
+  m.list = list.map(({ c, from, missed = false, free = false }) => {
     const last = c.last != null ? c.last : c.pay;
-    return { id: c.id, num: c.num, from, last, grade: gradeOf(last).id, ask: askOf(c, missed), offer: 0, bids: 0, deal: null };
+    return { id: c.id, num: c.num, from, missed, free, last, grade: free ? 'C' : gradeOf(last).id, ask: askOf(c, missed), offer: 0, bids: 0, deal: null };
   }).sort((a, b) => b.ask - a.ask);
 }
 // 선수가 원하는 총 보수: 능력치로 본 몸값과 지금 보수의 중간. 개인 상한을 넘지 않아요
@@ -220,10 +224,18 @@ function marketNext() {
     if (m.step < MARKET_RULES.ROUNDS && m.list.some((x) => !x.deal)) m.step++;
     else { endFA(); m.step = 'comp'; if (!compsLeft()) finishComps(); }
   } else if (m.step === 'comp') finishComps();
+  else if (m.step === 'trade' && draftThisYear()) {
+    if (!m.my) finishAmaQuick(); // CPU끼리 리그는 기다리지 않아요
+    if (amaLeft()) return false; // 고교·대학·실업 리그가 끝나야 드래프트를 해요 (js/view/draft.js 가 마저 돌려요)
+    openDraft();
+  }
+  else if (m.step === 'draft' && !m.draft.on) runDraft();
   else return false;
   saveBook();
   return true;
 }
+// 할 일이 다 끝나서 시즌을 시작할 수 있는지
+const marketDone = () => { const m = book.market; return m.step === 'draft' ? m.draft.done : m.step === 'trade' && !draftThisYear(); };
 // 협상 한 차수: 모든 팀의 제안을 모아서 선수마다 고르게 해요 (원하는 금액이 큰 선수부터)
 function faRound() {
   const m = book.market;
@@ -238,7 +250,7 @@ function faRound() {
     }).sort((a, b) => b.v - a.v);
     x.bids = bids.length;
     for (const b of bids) {
-      if (b.total < x.ask * MARKET_RULES.ACCEPT[m.step]) continue;
+      if (b.total < x.ask * MARKET_RULES.ACCEPT[m.step] || abroadFull(b.t, x.id)) continue;
       const room = roomOf(b.t), s = room.spots > 0 && splitPay(b.total, room);
       if (s) { signFA(x, b.t, s); break; }
     }
@@ -257,16 +269,21 @@ function endFA() {
   const m = book.market;
   for (const x of m.list) {
     if (x.deal) continue;
-    const room = roomOf(x.from), s = x.from !== m.my && room.spots > 0 && gainOf(x.from, x.id).short
+    const room = roomOf(x.from), s = x.from !== m.my && !x.free && room.spots > 0 && gainOf(x.from, x.id).short
       && splitPay(Math.max(CONTRACT_RULES.MIN_PAY, to100(x.ask * 0.6)), room);
     if (s) { signFA(x, x.from, s); continue; }
+    if (x.missed) { // 두 해 연속 계약을 못 하면 프로를 떠나요 (다음 해에 실업팀에 들어갈 수 있어요)
+      ensureAma().wait.push(x.id);
+      addNews('leave', { id: x.id, from: x.from });
+      continue;
+    }
     const c = { id: x.id, num: x.num, k: 'D', pay: x.ask, opt: 0, need: 0, last: x.last };
     book.out.push({ c, from: x.from });
     addNews('out', { id: x.id, from: x.from });
   }
   // 보상할 것 모으기
   for (const x of m.list) {
-    if (!x.deal || x.deal.team === x.from) continue;
+    if (!x.deal || x.deal.team === x.from || x.free) continue;
     m.comps.push({ id: x.id, from: x.from, to: x.deal.team, last: x.last, grade: x.grade, pick: null, done: false });
   }
   for (const k of m.comps) if (k.grade !== 'A') payComp(k);
@@ -324,6 +341,10 @@ function fillTeam(team) {
   for (let pos = teamShort(team), guard = 0; pos && guard < 20; pos = teamShort(team), guard++) {
     const ok = (id) => pos === 'any' || personOf(id).pos === pos;
     const deal = { pay: CONTRACT_RULES.MIN_PAY, opt: 0 };
+    if (roomOf(team).spots <= 0) { // 정원이 찼으면 CPU 는 가장 약한 선수를 내보내요. 우리 팀은 직접 골라서 방출해야 해요
+      if (team === (book.market && book.market.my)) return false;
+      makeRoom(team, 1);
+    }
     const o = book.out.filter((x) => ok(x.c.id)).sort((a, b) => skillZ(b.c.id) - skillZ(a.c.id))[0];
     if (o) {
       book.out = book.out.filter((x) => x !== o);
@@ -340,11 +361,12 @@ function fillTeam(team) {
   }
   return !teamShort(team);
 }
-// 이적시장을 닫고 시즌 시작 (트레이드 단계에서만). 우리 팀이 모자라면 안 닫고 false
+// 이적시장을 닫고 시즌 시작 (트레이드와 드래프트까지 끝났을 때만). 우리 팀이 모자라면 안 닫고 false
 function closeMarket() {
   const m = book.market;
-  if (!m || m.step !== 'trade' || (m.my && teamShort(m.my))) return false;
+  if (!m || !marketDone() || (m.my && teamShort(m.my))) return false;
   for (const t of TEAM_IDS) if (t !== m.my) fillTeam(t);
+  if (ensureAma().year === book.year) rollAma(); // 고교·대학·실업 선수도 한 학년씩 (js/core/amaleague.js)
   makePool(); // 시즌 중 외국인 교체 후보 (js/core/foreign.js)
   book.market = null;
   saveBook();
@@ -357,7 +379,7 @@ function closeMarket() {
 // 지금 우리 팀이 트레이드할 수 있는지. 안 되면 이유(글자), 되면 ''
 function tradeProblem() {
   if (!book) return '아직 시즌을 시작하지 않았어요.';
-  if (book.market) return book.market.step === 'trade' ? '' : '외국인·FA 협상과 보상이 끝나면 할 수 있어요.';
+  if (book.market) return book.market.step === 'trade' ? '' : book.market.step === 'draft' ? '이적시장 트레이드는 끝났어요. 시즌을 시작하면 다시 할 수 있어요.' : '외국인·FA 협상과 보상이 끝나면 할 수 있어요.';
   if (!season) return '새 시즌을 시작하면 할 수 있어요.';
   if (!season.my) return '우리 팀을 고른 리그에서만 할 수 있어요.';
   if (movesOff()) return '이적시장을 두 번째 시즌부터 열기로 했어요.';
@@ -369,24 +391,26 @@ function tradeProblem() {
 const lastTradeRound = (rounds) => Math.max(1, Math.floor(rounds * MARKET_RULES.TRADE_ROUNDS));
 const tradeTeam = () => (book && book.market ? book.market.my : season && season.my);
 // 트레이드에서 보는 가치: 좋은 선수일수록 훨씬 크게 쳐요 (후보 둘로 에이스 하나를 못 데려오게)
-const tradeValue = (list) => list.reduce((s, id) => s + (priceOf(id) / 1000) ** 1.4, 0);
-// give = 우리가 주는 선수들, get = 받는 선수들. 돌려주는 값 { ok, why: 규정에 걸린 이유, mood: 상대 마음(1 이상이면 좋아요) }
+const tradeValue = (list) => list.reduce((s, id) => s + ((isPick(id) ? pickPrice(id) : priceOf(id)) / 1000) ** 1.4, 0);
+// give = 우리가 주는 선수와 지명권, get = 받는 것. 돌려주는 값 { ok, why: 규정에 걸린 이유, mood: 상대 마음(1 이상이면 좋아요) }
 function checkTrade(my, other, give, get) {
   const max = MARKET_RULES.TRADE_MAX;
-  if (!give.length || !get.length) return { ok: false, why: '주는 선수와 받는 선수를 한 명 이상 골라 주세요.' };
-  if (give.length > max || get.length > max) return { ok: false, why: `한 번에 ${max}명까지 바꿀 수 있어요.` };
-  if (give.some((id) => !domestic(my).some((c) => c.id === id)) || get.some((id) => !domestic(other).some((c) => c.id === id))) return { ok: false, why: '외국인·아시아쿼터 선수는 트레이드할 수 없어요.' };
+  if (!give.length || !get.length) return { ok: false, why: '주는 쪽과 받는 쪽에서 하나 이상 골라 주세요.' };
+  if (give.length > max || get.length > max) return { ok: false, why: `한 번에 ${max}개(선수와 지명권을 합쳐서)까지 바꿀 수 있어요.` };
+  const has = (team, id) => (isPick(id) ? pickOwner(id) === team : domestic(team).some((c) => c.id === id));
+  if (give.some((id) => !has(my, id)) || get.some((id) => !has(other, id))) return { ok: false, why: '외국인·아시아쿼터 선수는 트레이드할 수 없어요.' };
   const move = (team, out, from, into) => ({ ...book.squads, [team]: [...book.squads[team].filter((c) => c.gone || !out.includes(c.id)), ...book.squads[from].filter((c) => !c.gone && into.includes(c.id))] });
   const cap = capOf(book.year);
   for (const [t, out, from, into] of [[my, give, other, get], [other, get, my, give]]) {
     const next = move(t, out, from, into), p = payroll(t, next), old = payroll(t), who = teamInfo(t).name;
     if ((p.pay > cap.base && p.pay > old.pay) || (p.opt > cap.opt && p.opt > old.opt)) return { ok: false, why: `${who}의 샐러리캡(또는 옵션캡)을 넘어요.` };
     if (p.n > cap.roster && p.n > old.n) return { ok: false, why: `${who}의 국내 선수가 ${cap.roster}명을 넘어요.` };
+    if (squadNow(t, next).filter((c) => isAbroad(c.id)).length > DRAFT_RULES.ABROAD.KEEP) return { ok: false, why: `재외동포 선수는 한 팀에 ${DRAFT_RULES.ABROAD.KEEP}명까지예요.` };
     const s = teamShort(t, next);
     if (s) return { ok: false, why: `${who}에 ${s === 'any' ? '선수가' : POS_LABEL[s] + ' 자리가'} 모자라게 돼요.` };
   }
   // 상대는 자기 팀에 필요한 포지션이면 조금 더 좋게 봐요
-  const need = give.reduce((s, id) => s + Math.max(0, Math.min(1, gainOf(other, id).gain)), 0) * 0.08;
+  const need = give.filter((id) => !isPick(id)).reduce((s, id) => s + Math.max(0, Math.min(1, gainOf(other, id).gain)), 0) * 0.08;
   const mood = (tradeValue(give) * (1 + need)) / (tradeValue(get) * MARKET_RULES.TRADE_GAIN);
   return { ok: mood >= 1, why: '', mood };
 }
@@ -407,6 +431,8 @@ function doTrade(other, give, get) {
     else book.squads[team] = book.squads[team].map((x, k) => (k === i ? { ...c, num: x.num } : x));
   };
   a.forEach((c) => back(other, c)); b.forEach((c) => back(my, c));
+  for (const id of give) if (isPick(id)) (book.picks ||= {})[id] = other;
+  for (const id of get) if (isPick(id)) (book.picks ||= {})[id] = my;
   addNews('trade', { from: my, to: other, give, get });
   saveBook();
   if (inSeason) syncOurSquad();

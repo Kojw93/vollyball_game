@@ -2,9 +2,10 @@
 //  리그 경기 계산기 (Web Worker: 화면과 따로 돌아서, 계산하는 동안 화면이 멈추지 않아요)
 //  - 계산 파일(js/core/)만 불러와서 경기 하나를 랠리 시뮬레이션으로 끝까지 돌리고 결과를 돌려줘요.
 //  - 여기는 브라우저 저장소가 없어서, 저장은 하지 않아요 (화면 쪽 게임에는 영향이 없어요).
+//  - 고교·대학·실업 경기도 이 계산기를 하나 더 띄워서 해요 (js/view/draft.js amaPump).
 //  받는 값: { id, home, away, format(경기 방식), squads(팀별 명단) }  돌려주는 값: { id, res } 또는 { id, error }
 // =====================================================================
-importScripts(...['storage', 'formats', 'rules', 'serves', 'tosses', 'attacks', 'cast', 'referee', 'rally', 'match', 'formation', 'coach', 'players', 'ratings', 'newcomers', 'teams',
+importScripts(...['storage', 'formats', 'rules', 'serves', 'tosses', 'attacks', 'cast', 'referee', 'rally', 'match', 'formation', 'coach', 'players', 'ratings', 'newcomers', 'teams', 'amateur',
   'squad', 'stats', 'scene', 'replay', 'game', 'lineup', 'autoplay', 'league'].map((f) => `core/${f}.js`));
 
 onmessage = (e) => {

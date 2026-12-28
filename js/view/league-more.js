@@ -1,11 +1,11 @@
 // =====================================================================
 //  리그 화면의 나머지 메뉴: 선수 랭킹 · 시상식 · 역대 시즌
-//  - 리그 메뉴 위쪽 버튼(순위·일정 / 선수 랭킹 / 시상식 / 역대 시즌)과 시즌 고르기도 여기예요.
+//  - 리그 메뉴 위쪽 버튼(순위·일정 / 선수 랭킹 / 시상식 / 계약·이적 / 고교·대학·실업 / 역대 시즌)과 시즌 고르기도 여기예요.
 //  - 지난 시즌을 고르면 네 메뉴와 기록 메뉴의 "시즌"이 모두 그 시즌 것을 보여줘요.
 //  - 계산은 js/core/ranking.js, awards.js, history.js
 // =====================================================================
 
-const LG_TABS = [['table', '순위·일정'], ['rank', '선수 랭킹'], ['award', '시상식'], ['market', '계약·이적'], ['past', '역대 시즌']];
+const LG_TABS = [['table', '순위·일정'], ['rank', '선수 랭킹'], ['award', '시상식'], ['market', '계약·이적'], ['ama', '고교·대학·실업'], ['past', '역대 시즌']];
 let leagueTab = 'table';
 let leaguePast = null; // 보고 있는 지난 시즌 (leagueHistory 의 번호, null = 지금 시즌)
 let rankSel = null;    // 전체 순위를 보고 있는 항목 (null = 항목마다 5위까지)
@@ -25,7 +25,7 @@ function seasonPick() {
 }
 function leagueTabs() {
   return `<div class="rec-pick wrap lg-tabs">${LG_TABS.map(([id, n]) =>
-    `<button class="small ${id === leagueTab ? 'on' : ''}" data-lg-tab="${id}">${n}</button>`).join('')}${seasonPick()}</div>`;
+    `<button class="small ${id === leagueTab ? 'on' : ''}" data-lg-tab="${id}">${n}</button>`).join('')}${leagueTab === 'ama' ? '' : seasonPick()}</div>`;
 }
 // 지난 시즌 경기 하나의 선수별 기록표. 아직 안 읽었으면 undefined 를 주고, 읽은 뒤 화면을 다시 그려요. 없으면 null
 let pastBoxes = { s: null, data: null }; // 마지막으로 본 시즌 것만 기억해요

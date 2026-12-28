@@ -353,8 +353,8 @@ body.wide header, body.wide main { max-width: 960px; }
 .lg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; border: 1px solid rgba(255,255,255,0.35); }
 /* 계약 · 이적시장 (js/view/market.js) */
 .mk-title { color: var(--text); font-size: 16px; }
-.mk-steps { list-style: none; display: flex; gap: 6px; margin: 0 0 10px; padding: 0; font-size: 13px; }
-.mk-steps li { flex: 1; text-align: center; padding: 5px 4px; border-radius: 8px; border: 1px solid #2d4262; color: var(--muted); }
+.mk-steps { list-style: none; display: flex; gap: 4px; margin: 0 0 10px; padding: 0; font-size: 13px; }
+.mk-steps li { flex: 1 1 auto; text-align: center; white-space: nowrap; padding: 5px 4px; border-radius: 8px; border: 1px solid #2d4262; color: var(--muted); }
 .mk-steps li.on { color: #1b1300; background: var(--accent); border-color: var(--accent); font-weight: 700; }
 .mk-steps li.done { color: var(--good); border-color: var(--good); }
 .mk-caps { margin: 8px 0; padding: 8px 10px; border: 1px solid #2d4262; border-radius: 10px; font-size: 13px; }
@@ -390,6 +390,15 @@ body.wide header, body.wide main { max-width: 960px; }
 .mk-deal button:disabled, .mk-list button:disabled { opacity: 0.45; cursor: default; }
 .mk-ok { color: var(--good); font-size: 13px; }
 .mk-rules { font-size: 13px; line-height: 1.7; padding-left: 18px; }
+/* 신인 드래프트 · 고교·대학·실업 (js/view/draft.js) */
+.dr-lot, .dr-cut { margin: 8px 0; }
+.dr-lot summary, .dr-cut summary { cursor: pointer; padding: 4px 0; }
+.mk-box .bad { color: var(--bad); }
+.lg-table td.ama-in { padding: 4px 0 10px; }
+.ama-in > div { width: 0; min-width: 100%; overflow-x: auto; }
+.lg-table tr.on > td { background: rgba(255,210,63,0.12); }
+div.lg-rank { cursor: default; }
+.mk-list small.prize { color: var(--accent); }
 /* 선수 랭킹 · 시상식 */
 .lg-ranks, .lg-awards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
 .lg-awards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
