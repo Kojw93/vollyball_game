@@ -155,7 +155,7 @@ function clubTable(S, club, p) {
     .sort((x, y) => TEAM_POS_ORDER.indexOf(x.m.pos) - TEAM_POS_ORDER.indexOf(y.m.pos) || (p[y.c.num] ? y.L.sets : 0) - (p[x.c.num] ? x.L.sets : 0));
   const rate = (x, y) => (y ? `${Math.round((x / y) * 100)}%` : '-');
   return `<table class="rec-table lg-table"><tr><th>선수</th><th>${lv === 'C' ? '연차' : '학년'}</th><th>나이</th><th>키</th><th>뛴 세트</th><th>득점</th><th>공격</th><th>블로킹</th><th>서브</th><th>리시브 정확</th><th>디그</th><th>세트</th></tr>
-    ${list.map(({ c, m, L }) => `<tr><td class="nm">${posTag(m)} ${escapeHtml(m.name)}${drafted[c.id] ? ` ${teamDot(drafted[c.id].team)}` : ''}${wasPro(c.id) && !drafted[c.id] ? ' <small>프로 출신</small>' : ''}${c.gone ? ' <small>프로로 감</small>' : ''}</td><td>${gradeText(lv, c.grade)}</td><td>${ageText(c.id, Math.min(S.year, ageYear())).replace('세', '')}</td><td>${m.height || '-'}</td><td>${p[c.num] ? L.sets : 0}</td>
+    ${list.map(({ c, m, L }) => `<tr><td class="nm">${posTag(m)} ${escapeHtml(m.name)}${drafted[c.id] ? ` ${teamDot(drafted[c.id].team)}` : ''}${wasPro(c.id) && !drafted[c.id] ? ' <small>프로 출신</small>' : ''}${c.gone ? ' <small>프로로 감</small>' : ''}</td><td>${gradeText(lv, c.grade)}</td><td>${ageOf(c.id, Math.min(S.year, ageYear()))}</td><td>${m.height || '-'}</td><td>${p[c.num] ? L.sets : 0}</td>
       <td>${L.kill + L.blk + L.ace}</td><td>${rate(L.kill, L.atk)}</td><td>${L.blk}</td><td>${L.ace}</td><td>${L.rec >= 20 ? rate(L.recOk, L.rec) : '-'}</td><td>${L.dig}</td><td>${L.set}</td></tr>`).join('')}</table>`;
 }
 document.getElementById('league').addEventListener('change', (e) => {

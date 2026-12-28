@@ -46,7 +46,7 @@ function makeBirth(id, year, [lo, hi]) {
   const rand = textRandom('birth' + id);
   return { y: year - lo - Math.floor(rand() * (hi - lo + 1)), m: 1 + Math.floor(rand() * 12), d: 1 + Math.floor(rand() * 28) };
 }
-// 선수 고유 이름 → 생일 { y, m, d, guess: 자료가 없어서 짐작한 실제 선수인지 }. 모르면 null (시나리오에만 나오는 선수)
+// 선수 고유 이름 → 생일 { y, m, d }. 모르면 null (시나리오에만 나오는 선수)
 const birthCache = {};
 function birthOf(id) {
   if (!id) return null;
@@ -60,7 +60,7 @@ function findBirth(id) {
     const { club, year } = amateurOf(id);
     if (id.endsWith('.real')) {
       const text = birthCorp[club.id].get(personOf(id).name);
-      return text ? readBirth(text) : { ...makeBirth(id, FIRST_SEASON, R.GUESS), guess: true };
+      return text ? readBirth(text) : makeBirth(id, FIRST_SEASON, R.GUESS);
     }
     const at = R.SCHOOL[club.lv];
     return makeBirth(id, year, at ? [at, at] : R.NEW[club.lv]);
@@ -74,9 +74,9 @@ function ageOf(id, year = ageYear()) {
   const b = birthOf(id), [m, d] = AGE_RULES.OPENING;
   return b && year - b.y - (b.m > m || (b.m === m && b.d > d) ? 1 : 0);
 }
-// 화면에 쓰는 글자: "24세", 짐작한 나이는 "약 24세", 모르면 ''
+// 화면에 쓰는 글자: "24세", 모르면 ''
 function ageText(id, year) {
   const age = ageOf(id, year);
-  return age == null ? '' : `${birthOf(id).guess ? '약 ' : ''}${age}세`;
+  return age == null ? '' : `${age}세`;
 }
 if (typeof module !== 'undefined') module.exports = { AGE_RULES, birthOf, ageOf, ageText };
