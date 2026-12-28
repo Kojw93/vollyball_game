@@ -940,12 +940,17 @@ function loadGameState() {
 // ---------- 명령: 팀 고르기 ----------
 // team = 'our' | 'opp', id = 팀 id (js/core/teams.js). 명단이 통째로 바뀌어서 경기는 1세트 0:0 부터 새로 해요.
 // 서브·랠리 중에는 못 바꿔요 (false)
-function chooseTeam(team, id) {
+//  keep = 같은 팀 명단을 새로 만들 때, 그대로 있는 선수는 고친 능력치를 남겨요 (리그에서 선수가 오갔을 때)
+function chooseTeam(team, id, keep = false) {
   if (!canChangeMode() || teamLocked()) return false; // 리그 경기 중에는 못 바꿔요
   game.teams[team] = id;
   save('vb_teams_v1', game.teams);
   const t = buildTeam(id);
-  game.roster[team] = t.roster;
+  const old = keep ? game.roster[team] : [];
+  game.roster[team] = t.roster.map((p) => {
+    const o = old.find((q) => q.name === p.name && q.pos === p.pos && q.look === p.look);
+    return o ? { ...o, num: p.num, face: p.face, stamina: staminaMax(o) } : p;
+  });
   DEFAULT_LINEUP[team] = t.lineup;
   DEFAULT_LIBERO[team] = t.libero;
   applyTeamNames(game.teams);

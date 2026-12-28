@@ -42,6 +42,8 @@ async function loadLeague() {
     bigError = '리그 저장을 불러오지 못했어요. 페이지를 새로 고쳐 주세요. (저장된 리그는 지워지지 않았어요)';
     return;
   }
+  if (!book && (season || leagueHistory.length)) ensureBook('second'); // 이적시장이 생기기 전에 시작한 리그 (js/core/market.js)
+  catchUpBook();
   // 우리 경기가 끝나자마자 창이 닫혀서 결과가 시즌에 못 들어갔으면 지금 넣어요 (경기는 작은 저장소에 바로 저장돼요)
   const p = leaguePending();
   if (p && match.matchOver) {
@@ -57,7 +59,7 @@ function packSeason(s, no) {
   return {
     no, name: s.name, year: seasonYear(s), teams: s.teams, my: s.my, rounds: s.rounds, pending: null, post: s.post, awards: s.awards, preview: s.preview,
     days: s.days.map((d) => (d.post ? d : { ...d, games: d.games.map((g) => ({ ...g, res: { ...g.res, box: null } })) })),
-    stats: packStats(seasonStats(s)),
+    stats: packStats(seasonStats(s)), squads: leagueSquads, // squads = 그 시즌의 팀별 명단과 계약 (js/core/contracts.js)
   };
 }
 // 끝난 시즌을 보관하고 지금 시즌 자리를 비워요. 저장에 실패하면 아무것도 안 바꾸고 false
@@ -74,6 +76,7 @@ async function archiveSeason() {
   leagueHistory.push(old);
   season = null;
   saveSeason();
+  if (book) rollBook(old); // 계약도 다음 시즌으로 (js/core/market.js)
   return true;
 }
 // 지난 시즌 정규리그의 경기별 기록표 [경기일][경기] (없으면 null)

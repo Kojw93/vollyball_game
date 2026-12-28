@@ -51,10 +51,10 @@ function randomLook(name) {
 }
 const styleCache = new Map();
 function styleOf(p) {
-  const b = baseOf(p) || {}, id = b.name + '#' + b.num;
+  const b = baseOf(p) || {}, id = b.look || b.name + '#' + (b.face != null ? b.face : b.num); // look = 새로 온 외국인 선수의 모습, face = 등번호를 바꾼 선수의 원래 번호
   let s = styleCache.get(id);
   if (!s) {
-    s = readLook(PLAYER_LOOKS[id] || PLAYER_LOOKS[b.name] || randomLook(b.name || id));
+    s = readLook(b.look || PLAYER_LOOKS[id] || PLAYER_LOOKS[b.name] || randomLook(b.name || id));
     styleCache.set(id, s);
   }
   return s;

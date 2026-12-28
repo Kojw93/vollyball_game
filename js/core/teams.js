@@ -92,25 +92,64 @@ const starterScore = (p) => ({
   L: p.skill * 2 + p.step + p.reflex,
 }[p.pos]);
 
+// ---------- 선수 한 명 찾기 ----------
+//  선수마다 고유 이름(id)이 있어요: '원래 팀:원래 등번호' (예: 'hk:4'). 리그에서 팀을 옮겨도 그대로예요
+let leagueSquads = null; // 리그의 지금 명단 { 팀 id: [{ id, num, gone }] } (js/core/contracts.js 장부가 넣어요. null = 원래 명단)
+const originalCache = {};
+function originalPeople(team) {
+  return (originalCache[team] ||= TEAM_POS_ORDER.flatMap((pos) => teamInfo(team)[pos].split(',').map((txt) => {
+    const p = parsePlayer(txt);
+    return { ...p, id: `${team}:${p.num}`, from: team, pos };
+  })));
+}
+//  리그에 새로 온 외국인 선수는 'new:…' (js/core/newcomers.js 가 만들어요)
+const personOf = (id) => (isNewcomer(id) ? newcomer(id) : originalPeople(id.split(':')[0]).find((p) => p.id === id));
+// 팀의 지금 선수들 [{ id, from, pos, num, name, height, captain, … }]
+function teamPeople(team) {
+  const list = leagueSquads && leagueSquads[team];
+  if (!list) return originalPeople(team);
+  return list.filter((c) => !c.gone).map((c) => {
+    const p = personOf(c.id);
+    return { ...p, num: c.num, captain: p.from === team ? p.captain : null, ...(c.num !== p.num ? { face: p.num } : {}) };
+  });
+}
+// 등번호로 선수 찾기 (기록표용, 시즌 중에 떠난 선수도 찾아요). squads = 그 시즌의 명단 (null = 원래 명단)
+const numberMaps = new WeakMap();
+function playerByNumber(team, num, squads = leagueSquads) {
+  const list = (squads && squads[team]) || originalPeople(team);
+  let map = numberMaps.get(list);
+  if (!map) {
+    map = new Map(list.map((c) => { const p = personOf(c.id); return [c.num, { id: c.id, num: c.num, name: p.name, pos: p.pos, gone: !!c.gone }]; }));
+    numberMaps.set(list, map);
+  }
+  return map.get(num);
+}
+// 선수 정보 → 능력치가 있는 선수
+function makePlayer(m) {
+  return benchPlayer(m.num, m.name, m.pos, 0, {
+    ...(m.height ? bodyOf(m.pos, m.height) : {}),
+    ...(m.ratings || ratingOf(m.from, m.name)), rated: true,
+    ...(m.look ? { look: m.look } : {}), // 새로 온 외국인 선수의 겉모습
+    ...(m.captain ? { captain: m.captain } : {}),
+    ...(m.injured ? { injured: true } : {}),
+    ...(m.face != null ? { face: m.face } : {}), // 등번호가 바뀐 선수의 원래 번호 (겉모습 찾기용, js/view/look.js)
+  });
+}
+
 // 팀 하나의 명단과 기본 선발 만들기
 //  roster = 선수 전체 (포지션 순서: 세터 → 아웃사이드 히터 → 아포짓 → 미들 블로커 → 리베로)
 //  lineup = 경기장 6자리(slot)에 들어갈 명단 순서 번호, libero = 리베로 명단 순서 번호
+//  리그에서 선수가 팀을 옮겼으면 그 명단(leagueSquads)으로 만들어요
 function buildTeam(id) {
-  const t = teamInfo(id);
   const roster = [];
   const byPos = {};
+  const list = teamPeople(id);
   for (const pos of TEAM_POS_ORDER) {
     byPos[pos] = [];
-    for (const txt of t[pos].split(',')) {
-      const p = parsePlayer(txt);
-      const i = roster.length;
-      roster.push(benchPlayer(p.num, p.name, pos, 0, {
-        ...(p.height ? bodyOf(pos, p.height) : {}),
-        ...ratingOf(id, p.name), rated: true,
-        ...(p.captain ? { captain: p.captain } : {}),
-        ...(p.injured ? { injured: true } : {}),
-      }));
-      byPos[pos].push(i);
+    for (const m of list) {
+      if (m.pos !== pos) continue;
+      byPos[pos].push(roster.length);
+      roster.push(makePlayer(m));
     }
   }
   // 기본 선발: 포지션마다 능력치 좋은 순 (부상 선수는 빼요. 다 부상이면 그래도 넣어요)

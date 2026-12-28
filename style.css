@@ -351,6 +351,45 @@ body.wide header, body.wide main { max-width: 960px; }
 .lg-tabs button.small { padding-left: 9px; padding-right: 9px; }
 .lg-tabs .lg-pick { margin: 0 0 0 auto; font-size: 13px; }
 .lg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; border: 1px solid rgba(255,255,255,0.35); }
+/* 계약 · 이적시장 (js/view/market.js) */
+.mk-title { color: var(--text); font-size: 16px; }
+.mk-steps { list-style: none; display: flex; gap: 6px; margin: 0 0 10px; padding: 0; font-size: 13px; }
+.mk-steps li { flex: 1; text-align: center; padding: 5px 4px; border-radius: 8px; border: 1px solid #2d4262; color: var(--muted); }
+.mk-steps li.on { color: #1b1300; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.mk-steps li.done { color: var(--good); border-color: var(--good); }
+.mk-caps { margin: 8px 0; padding: 8px 10px; border: 1px solid #2d4262; border-radius: 10px; font-size: 13px; }
+.mk-cap { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.mk-cap span { width: 2.4em; color: var(--muted); }
+.mk-cap i { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.mk-cap u { display: block; height: 100%; background: var(--good); }
+.mk-cap b { white-space: nowrap; }
+.mk-cap small { color: var(--muted); font-weight: 400; }
+.mk-cap.over u { background: var(--bad); }
+.mk-cap.over b { color: var(--bad); }
+.mk-mine { margin: 6px 0; }
+.mk-mine summary { cursor: pointer; padding: 4px 0; }
+.mk-list, .mk-news { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.mk-list small, .mk-news small, .mk-pick small { color: var(--muted); }
+.mk-list li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.08); line-height: 1.5; }
+.mk-list .who { flex: 1 1 210px; }
+.mk-list .ask { flex: 0 1 150px; }
+.mk-list .act { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.mk-list li.mine, .mk-news li.mine { background: rgba(255,210,63,0.12); }
+.mk-list li.offer { outline: 1px solid var(--accent); outline-offset: -1px; border-radius: 8px; }
+.mk-off { min-width: 5.6em; text-align: center; }
+.mk-news { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); column-gap: 16px; }
+.mk-news li { padding: 4px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.mk-box { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 10px; font-size: 13px; }
+.mk-box p { margin: 0 0 6px; line-height: 1.6; }
+.mk-pick { display: block; padding: 5px 6px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+.mk-pick.on { background: rgba(255,210,63,0.14); }
+.mk-prot, .mk-two { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 0 14px; }
+.mk-two h4 { margin: 8px 0 4px; }
+.mk-deal { position: sticky; top: 52px; z-index: 2; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--bg); border: 1px solid #2d4262; font-size: 13px; }
+.mk-deal .bad { color: var(--bad); }
+.mk-deal button:disabled, .mk-list button:disabled { opacity: 0.45; cursor: default; }
+.mk-ok { color: var(--good); font-size: 13px; }
+.mk-rules { font-size: 13px; line-height: 1.7; padding-left: 18px; }
 /* 선수 랭킹 · 시상식 */
 .lg-ranks, .lg-awards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
 .lg-awards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }

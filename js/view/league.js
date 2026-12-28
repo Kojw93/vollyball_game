@@ -1,5 +1,6 @@
 // =====================================================================
 //  리그 화면 (순위표 · 일정 · 결과 · 경기별 기록)
+//  - 연봉 · 계약 · 이적시장은 js/view/market.js
 //  - 선수 랭킹 · 시상식 · 역대 시즌 · 시즌 고르기는 js/view/league-more.js
 //  - 계산은 js/core/league.js, 경기 하나 계산은 따로 도는 계산기(js/sim-worker.js)가 해요.
 //    그래서 경기를 계산하는 동안에도 화면은 멈추지 않아요.
@@ -42,7 +43,7 @@ function leagueStep() {
   leagueRun.cur = n;
   renderLeague();
   try {
-    getSimWorker().postMessage({ id: `${n.day}:${n.gi}`, home: n.game.home, away: n.game.away, format: matchFormat });
+    getSimWorker().postMessage({ id: `${n.day}:${n.gi}`, home: n.game.home, away: n.game.away, format: matchFormat, squads: leagueSquads });
   } catch (e) { leagueFail(String(e.message || e)); }
 }
 function onSimDone(e) {
@@ -68,10 +69,11 @@ function renderLeague() {
   if (season && season.awards && !awardShown) { awardShown = true; leaguePast = null; leagueTab = 'award'; rankSel = null; } // 우승 팀이 나오면 시상식으로
   const S = viewSeason();
   const past = S !== season;
-  const tabs = season || leagueHistory.length ? leagueTabs() : '';
+  const tabs = season || leagueHistory.length || marketOpen() ? leagueTabs() : '';
+  if (leagueTab === 'market') { el.innerHTML = tabs + renderMarket(); return; } // js/view/market.js
   if (leagueTab === 'past') { el.innerHTML = tabs + renderPast(); return; }
   if (!S) {
-    el.innerHTML = tabs + (leagueTab === 'table' ? newSeasonForm() : '<p class="note">새 시즌을 아직 시작하지 않았어요. 위에서 지난 시즌을 고르면 그 시즌을 볼 수 있어요.</p>');
+    el.innerHTML = tabs + (leagueTab === 'table' ? (marketOpen() ? '<div class="lg-our"><b>🔁 이적시장이 열려 있어요</b><br><button class="small go" data-lg-tab="market">이적시장으로 가기</button></div>' : newSeasonForm()) : '<p class="note">새 시즌을 아직 시작하지 않았어요. 위에서 지난 시즌을 고르면 그 시즌을 볼 수 있어요.</p>');
     return;
   }
   const head = leagueHead(S);
@@ -137,7 +139,7 @@ function leagueTable(S) {
     const bx = r.box || pastBox(S, leagueSel.day, leagueSel.gi); // 지난 시즌 정규리그 기록표는 그때 불러와요
     box = `<div class="lg-box"><h3>${where(leagueSel.day)} · ${tname(sg.home)} ${r.sets.h} : ${r.sets.a} ${tname(sg.away)}
       <button class="link" data-lg="close">닫기</button></h3>
-      ${bx ? recMatch(unpackBox(bx), `세트 ${setsText(r.hist)}`, { our: '🏠 홈', opp: '✈️ 원정' })
+      ${bx ? recMatch(unpackBox(bx, S === season ? leagueSquads : S.squads || null), `세트 ${setsText(r.hist)}`, { our: '🏠 홈', opp: '✈️ 원정' })
     : `<p class="note">세트 ${setsText(r.hist)}<br>${bx === undefined ? '⏳ 선수별 기록을 불러오는 중…' : '선수별 기록을 찾을 수 없어요.'}</p>`}</div>`;
   }
 
@@ -182,6 +184,7 @@ function postBracket(S) {
 // 새 시즌: 리그 규칙(라운드 수)과 우리 팀 고르기 (없으면 CPU끼리)
 let pickMy;            // 고르는 중인 우리 팀 ('' = 없음, undefined = 아직 안 눌렀어요)
 let pickRounds = null; // 고르는 중인 라운드 수
+let pickMarket = null; // 고르는 중인 이적시장 시작 시즌 (js/view/market.js)
 function newSeasonForm() {
   const last = leagueHistory.length ? leagueHistory[leagueHistory.length - 1].my : game.teams.our; // 지난 시즌에 고른 팀
   const my = pickMy === undefined ? last || '' : pickMy;
@@ -193,6 +196,7 @@ function newSeasonForm() {
     <p><label class="lg-pick">정규리그 <select id="lgRounds">
       ${LEAGUE_RULES.ROUND_CHOICES.map((r) => `<option value="${r}" ${r === lastRounds ? 'selected' : ''}>${r}라운드 · 팀당 ${r * (n - 1)}경기${r === LEAGUE_RULES.ROUNDS ? ' (실제)' : ''}</option>`).join('')}</select></label>
       <span class="note" style="display:inline-block">시즌을 시작하면 그 시즌 동안은 못 바꿔요.</span></p>
+    ${marketStartPick()}
     <h3>우리 팀 고르기</h3>
     ${teamPickBox(my)}
     ${previewBox(null)}`;
@@ -246,14 +250,16 @@ document.getElementById('league').addEventListener('click', async (e) => {
       b.disabled = true; // 보관하는 동안 두 번 누르지 않게
       if (!await archiveSeason()) { alert('이번 시즌을 보관하지 못했어요. 시즌은 그대로 있어요. 기기의 저장 공간을 비우고 다시 눌러 주세요.'); renderLeague(); return; }
     } else {
-      if (!confirm('시즌을 처음부터 다시 시작할까요? 아직 안 끝난 이번 시즌 결과는 지워지고, 역대 시즌에도 안 남아요.')) return;
-      season = null; saveSeason();
+      if (!confirm('시즌을 처음부터 다시 시작할까요? 아직 안 끝난 이번 시즌 결과와 이적은 지워지고, 역대 시즌에도 안 남아요.')) return;
+      season = null; saveSeason(); undoBook(); // 이적시장도 열기 전으로
     }
     pickSeason(null); leagueTab = 'table'; awardShown = false; leagueRun.error = '';
     renderLeague();
   } else if (act === 'start') {
-    startSeason(b.dataset.my || null, +document.getElementById('lgRounds').value);
-    pickMy = undefined; pickRounds = null;
+    const first = document.getElementById('lgMarket');
+    if (beginSeason(b.dataset.my || null, +document.getElementById('lgRounds').value, first ? first.value : undefined)) leagueTab = 'market';
+    mkMsg = ''; mkPos = '';
+    pickMy = undefined; pickRounds = null; pickMarket = null;
     pickSeason(null); awardShown = false; leagueRun.error = '';
     renderLeague();
   } else if (act === 'play') { if (startOurGame()) showTab('game'); }

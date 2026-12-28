@@ -35,13 +35,40 @@ const RANKS = [
 const rankInfo = (id) => RANKS.find((r) => r.id === id);
 
 // 시즌 기록(seasonStats)을 선수 한 줄씩으로 펴기 [{ team, L(기록 줄), tm(팀 합계) }]
-function rankPlayers(ss) {
+//  시즌 중에 팀을 옮긴 선수는 두 팀 기록을 더해서 지금 팀 선수로 넣어요 (점유율은 지금 팀 합계와 비교). squads = 그 시즌의 명단
+function rankPlayers(ss, squads = leagueSquads) {
+  ss = joinMoved(ss, squads);
   const out = [];
   for (const [team, x] of Object.entries(ss)) {
     const lines = Object.values(x.p);
-    const tm = lines.reduce((t, L) => addLine(t, L), {});
+    const tm = x.total || lines.reduce((t, L) => addLine(t, L), {});
     for (const L of lines) if (L.sets) out.push({ team, L, tm });
   }
+  return out;
+}
+// 떠난 팀의 기록 줄을 새 팀의 줄에 더하기 (원래 ss 는 안 바꿔요)
+function joinMoved(ss, squads) {
+  if (!squads) return ss;
+  const out = {}, moved = [];
+  for (const [team, x] of Object.entries(ss)) {
+    out[team] = { ...x, p: { ...x.p } };
+    for (const [num, L] of Object.entries(x.p)) {
+      const w = playerByNumber(team, L.num, squads);
+      if (!w || !w.gone) continue;
+      const to = Object.keys(squads).find((t) => squads[t].some((c) => c.id === w.id && !c.gone));
+      const c = to && squads[to].find((y) => y.id === w.id && !y.gone);
+      if (c) moved.push({ team, num, L, to, now: c.num });
+    }
+  }
+  const total = {}; // 점유율을 재는 팀 합계는 옮기기 전 그대로
+  for (const [team, x] of Object.entries(ss)) total[team] = Object.values(x.p).reduce((t, L) => addLine(t, L), {});
+  for (const m of moved) {
+    if (!out[m.to]) continue;
+    delete out[m.team].p[m.num];
+    const L = addLine(addLine({}, m.L), out[m.to].p[m.now] || {});
+    out[m.to].p[m.now] = { ...L, num: m.now, name: m.L.name, pos: m.L.pos };
+  }
+  for (const t of Object.keys(out)) out[t].total = total[t];
   return out;
 }
 // 항목 하나의 순위 [{ rank, team, L, v(값) }]. players = rankPlayers(...), pos 를 주면 그 포지션끼리만

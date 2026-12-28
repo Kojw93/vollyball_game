@@ -102,7 +102,7 @@ const leaguePending = () => (season && season.pending) || null;
 const inLeagueCtx = () => storeCtx === 'league';
 
 // 우리 경기를 경기 메뉴에 열기: 우리 팀 vs 상대 팀, 1세트 0:0 부터 (두 팀 다 체력 다 회복)
-//  우리 팀은 능력치를 고친 게 있으면 그대로 써요 (같은 팀이면 다시 불러오지 않아요)
+//  우리 팀은 능력치를 고친 게 있으면 그대로 써요 (이적으로 바뀐 명단만 새로 맞춰요)
 let leagueSetup = false; // 리그 경기를 여는 중 (이때만 팀을 바꿀 수 있어요)
 function openLeagueGame() {
   const n = nextGame();
@@ -111,8 +111,7 @@ function openLeagueGame() {
   const other = n.game.home === season.my ? n.game.away : n.game.home;
   leagueSetup = true;
   try {
-    if (game.teams.our !== season.my) chooseTeam('our', season.my);
-    else restAll('our', 1e9);
+    chooseTeam('our', season.my, game.teams.our === season.my);
     chooseTeam('opp', other); // 경기도 1세트 0:0 으로 새로
   } finally { leagueSetup = false; }
   season.pending = { day: n.day, gi: n.gi };
@@ -141,6 +140,7 @@ function leagueMatchDone() {
   };
   season.pending = null;
   advancePost(season);
+  if (typeof cpuSwaps === 'function') cpuSwaps();
   match.leagueDone = true; // 경기 화면의 "다음" 버튼이 새 연습 경기 대신 리그로 돌아가요
   saveMatch();
   saveSeason();
@@ -172,6 +172,7 @@ function dayInRound(s, d) {
 function recordGame(s, day, gi, res) {
   s.days[day].games[gi].res = res;
   advancePost(s);
+  if (typeof cpuSwaps === 'function') cpuSwaps(); // 라운드가 바뀌면 CPU 팀의 외국인 선수 교체 (js/core/foreign.js, 계산기에는 없어요)
   saveSeason();
 }
 
@@ -289,6 +290,7 @@ function statsOfDays(s, pick) {
 //  js/sim-worker.js(따로 도는 계산기)나 tools/ 의 Node 시뮬레이터에서만 불러요.
 //  홈 팀이 화면의 "우리 팀" 쪽, 원정 팀이 "상대 팀" 쪽이에요. 두 팀 다 CPU 규칙(선발·선수 자율 서브·교체·작전타임)으로 해요.
 //  선수 체력은 경기마다 다 회복한 채로 시작해요 (팀을 새로 불러와서).
+//  선수가 팀을 옮긴 리그면 먼저 leagueSquads (js/core/teams.js) 에 지금 명단을 넣어 줘요.
 function simMatchNow(home, away) {
   game.play = 'coach';
   game.autoNext = false;

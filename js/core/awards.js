@@ -44,6 +44,13 @@ const DRAFT_YEAR = {
   soop: { 12: 2024, 18: 2025, 6: 2026, 7: 2026, 3: 2026 },
 };
 
+// 팀을 옮긴 선수는 원래 팀과 원래 번호로 찾아요
+function draftYear(team, num) {
+  const w = playerByNumber(team, num);
+  const [t, n] = w ? w.id.split(':') : [team, num];
+  return (DRAFT_YEAR[t] || {})[n];
+}
+
 const playerValue = (L) => Object.entries(AWARD_RULES.VALUE).reduce((s, [k, w]) => s + (L[k] || 0) * w, 0);
 // 평균 0 의 종 모양 랜덤 (대부분 -2 ~ 2)
 const bell = (rand) => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
@@ -91,7 +98,7 @@ function makeAwards(s, rand = Math.random) {
   const champ = s.post.champion;
   const finals = rankPlayers(statsOfDays(s, (d) => d.post === 'final')).filter((p) => p.team === champ);
   const year = seasonYear(s);
-  const young = players.filter((p) => { const y = (DRAFT_YEAR[p.team] || {})[p.L.num]; return y && y <= year && y > year - R.YOUNG_YEARS; });
+  const young = players.filter((p) => { const y = draftYear(p.team, p.L.num); return y && y <= year && y > year - R.YOUNG_YEARS; });
   const coaches = st.map((r) => {
     const pred = previewRank(s, r.id); // 예측이 없는 시즌이면 승점만 봐요
     const rise = pred ? pred - r.rank : 0;
