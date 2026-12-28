@@ -375,6 +375,7 @@ function checkTrade(my, other, give, get) {
   const max = MARKET_RULES.TRADE_MAX;
   if (!give.length || !get.length) return { ok: false, why: '주는 선수와 받는 선수를 한 명 이상 골라 주세요.' };
   if (give.length > max || get.length > max) return { ok: false, why: `한 번에 ${max}명까지 바꿀 수 있어요.` };
+  if (give.some((id) => !domestic(my).some((c) => c.id === id)) || get.some((id) => !domestic(other).some((c) => c.id === id))) return { ok: false, why: '외국인·아시아쿼터 선수는 트레이드할 수 없어요.' };
   const move = (team, out, from, into) => ({ ...book.squads, [team]: [...book.squads[team].filter((c) => c.gone || !out.includes(c.id)), ...book.squads[from].filter((c) => !c.gone && into.includes(c.id))] });
   const cap = capOf(book.year);
   for (const [t, out, from, into] of [[my, give, other, get], [other, get, my, give]]) {
@@ -382,7 +383,7 @@ function checkTrade(my, other, give, get) {
     if ((p.pay > cap.base && p.pay > old.pay) || (p.opt > cap.opt && p.opt > old.opt)) return { ok: false, why: `${who}의 샐러리캡(또는 옵션캡)을 넘어요.` };
     if (p.n > cap.roster && p.n > old.n) return { ok: false, why: `${who}의 국내 선수가 ${cap.roster}명을 넘어요.` };
     const s = teamShort(t, next);
-    if (s) return { ok: false, why: `${who}에 ${s === 'any' ? '선수' : POS_LABEL[s]}가 모자라게 돼요.` };
+    if (s) return { ok: false, why: `${who}에 ${s === 'any' ? '선수가' : POS_LABEL[s] + ' 자리가'} 모자라게 돼요.` };
   }
   // 상대는 자기 팀에 필요한 포지션이면 조금 더 좋게 봐요
   const need = give.reduce((s, id) => s + Math.max(0, Math.min(1, gainOf(other, id).gain)), 0) * 0.08;

@@ -169,7 +169,7 @@ function openTradeView(m) {
   return `<h3>이번 이적시장 결과</h3>${newsList(m.year)}
     ${capBox(m.my)}
     <div class="lg-ctrl"><button class="small go" data-mk="start" ${short ? 'disabled' : ''}>▶ 시즌 시작</button>
-      ${short ? `<span class="note bad">${short === 'any' ? `선수가 ${CONTRACT_RULES.MIN_TEAM}명보다 적어요.` : `${POS_LABEL[short]}가 모자라요.`}</span>
+      ${short ? `<span class="note bad">${short === 'any' ? `선수가 ${CONTRACT_RULES.MIN_TEAM}명보다 적어요.` : `${POS_LABEL[short]} 자리가 모자라요.`}</span>
       <button class="small" data-mk="fill">급하게 선수 구하기</button>` : '<span class="note">트레이드는 안 해도 돼요</span>'}</div>
     ${['F', 'A'].some((k) => openSlots(m.my, k) > 0) ? '<p class="note bad">⚠ 외국인·아시아쿼터 자리가 비어 있어요. 아래에서 데려올 수 있어요.</p>' : ''}
     ${book.pool.length ? swapView() : ''}

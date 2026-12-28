@@ -177,7 +177,7 @@ function checkSwap(team, k, outId, inId) {
   if (swapsLeft(team, k) <= 0) return `이번 시즌 ${KIND_NAME[k]} 교체 ${IMPORT_RULES.SWAPS}번을 다 썼어요.`;
   if (!book.market) {
     const s = teamShort(team, { ...book.squads, [team]: [...book.squads[team].filter((c) => c.id !== outId), { id: inId, k }] });
-    if (s) return s === 'any' ? '선수가 모자라게 돼요.' : `${POS_LABEL[s]}가 없는 팀이 돼요.`;
+    if (s) return s === 'any' ? '선수가 모자라게 돼요.' : `${POS_LABEL[s]} 자리가 모자라게 돼요.`;
   }
   return '';
 }
