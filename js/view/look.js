@@ -97,11 +97,11 @@ function lookKeep(key, make) {
 // 이 모습의 동작 그림 한 장. 그림 파일을 아직 불러오는 중이면 null
 function lookArt(style, folder, key, kitColor) {
   return lookKeep(style.id + ' ' + key + ' ' + kitColor, () => {
-    const body = artImage('img/players/' + folder + '/' + key + '.png'), kit = kitMask(folder, key);
+    const body = artBody(folder, key), kit = kitMask(folder, key);
     const hair = lookSheet(style.hair), face = lookSheet('face'), skin = lookSheet('skin');
     if (!body || !kit || !hair || !face || !skin) return null;
     const c = document.createElement('canvas');
-    c.width = body.naturalWidth; c.height = body.naturalHeight;
+    c.width = body.width; c.height = body.height;
     const g = c.getContext('2d');
     g.drawImage(kitColor ? tintedArt(body, folder, key, kitColor) : body, 0, 0);
     const n = lookKeyNo[key], len = LOOK_DATA.KEYS.length, hairCell = (k) => cellsOf(style.hair)[n * 3 + k];
@@ -133,7 +133,7 @@ function lookKit(style, folder, key) {
   if (!near.length) return kit;
   return lookKeep('kit ' + style.hair + ' ' + key, () => {
     const c = document.createElement('canvas');
-    c.width = kit.naturalWidth; c.height = kit.naturalHeight;
+    c.width = kit.width; c.height = kit.height;
     const g = c.getContext('2d');
     g.drawImage(kit, 0, 0);
     g.globalCompositeOperation = 'destination-out';

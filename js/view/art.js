@@ -1,6 +1,7 @@
 // =====================================================================
 //  그림 파일을 쓰는 선수: img/players/ 의 동작 그림 고르기, 팀 색 칠하기, 등번호 찍기
 //  - 그림마다의 크기·발 위치 숫자는 js/view/art-data.js
+//  - 기본 선수 그림은 큰 그림 두 장으로 묶어 둬요 (tools/pack-art.py, 자리는 js/view/art-sheet.js). 동작 그림을 넣거나 고치면 다시 묶기!
 //  - 화면에 붙이는 곳은 js/view/sprites.js blitSprite, js/view/hd2d.js
 // =====================================================================
 
@@ -36,12 +37,12 @@ let realBody = load('vb_realbody_v1', false);
 const artSetOf = (p) => (realBody ? 'real' : ART_PLAYERS[baseOf(p).name] || ART_DEFAULT);
 const tintCache = new Map();
 function tintedArt(im, folder, key, color) {
-  const mask = artImage('img/players/' + folder + '/kit/' + key + '.png');
+  const mask = kitMask(folder, key);
   if (!mask) return im; // 옷 그림을 아직 불러오는 중이면 원래 색으로
   const ck = folder + key + color;
   let c = tintCache.get(ck);
   if (c) return c;
-  const w = im.naturalWidth, h = im.naturalHeight;
+  const w = im.width, h = im.height;
   const k = document.createElement('canvas');
   k.width = w; k.height = h;
   let g = k.getContext('2d');
@@ -91,12 +92,29 @@ function artImage(src) {
   }
   return im.complete && im.naturalWidth ? im : null;
 }
+// 동작 그림 한 장: kind 'body' = 몸, 'kit' = 옷 칸. 불러오는 중이면 null
+//  묶은 그림이 있으면 거기서 그 칸만 잘라서(처음 쓸 때 한 번) 쓰고, 없으면 파일을 따로 받아요
+const artCuts = new Map();
+function artPart(folder, key, kind) {
+  const sheet = ART_SHEETS[folder], cell = sheet && sheet[key], kit = kind === 'kit';
+  if (!cell) return artImage('img/players/' + folder + (kit ? '/kit/' : '/') + key + '.png');
+  const ck = folder + kind + key;
+  let c = artCuts.get(ck);
+  if (c) return c;
+  const im = artImage('img/players/' + folder + (kit ? '/sheet-kit.webp' : '/sheet.webp'));
+  if (!im) return null;
+  const [x, y, w, h] = cell;
+  c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  c.getContext('2d').drawImage(im, x, y, w, h, 0, 0, w, h);
+  artCuts.set(ck, c);
+  return c;
+}
+const artBody = (folder, key) => artPart(folder, key, 'body');
+const kitMask = (folder, key) => artPart(folder, key, 'kit');
 // 페이지를 열 때 그림을 전부 미리 불러와요 (처음 쓰는 동작에서 코드 도트가 잠깐 튀어나오지 않게)
 function loadArtSet(folder) {
-  for (const key of Object.keys(ART_SETS[folder].man)) {
-    artImage('img/players/' + folder + '/' + key + '.png');
-    artImage('img/players/' + folder + '/kit/' + key + '.png'); // 옷 칸 그림 (팀 색 칠하기·등번호)
-  }
+  for (const key of Object.keys(ART_SETS[folder].man)) { artBody(folder, key); kitMask(folder, key); } // 옷 칸 그림은 팀 색 칠하기·등번호에 써요
 }
 for (const folder of new Set([ART_DEFAULT, ...Object.values(ART_PLAYERS)])) loadArtSet(folder);
 if (realBody) loadArtSet('real'); // 시험 그림은 켰을 때만
@@ -125,7 +143,7 @@ function artFrame(p, d, fr, kit, left = false, back = false) {
   // 동작 그림 한 장 (아직 불러오는 중이면 null)
   const paint = (k) => {
     if (style) return lookArt(style, folder, k, kit && kit.fill);
-    const im = artImage('img/players/' + folder + '/' + k + '.png');
+    const im = artBody(folder, k);
     return im && ART_TINT[folder] && kit ? tintedArt(im, folder, k, kit.fill) : im;
   };
   const lastKey = baseOf(p);
@@ -202,7 +220,6 @@ function numStamp(art, num, color) {
   }
   return { im, x: Math.round(art.jx - tw / 2) - 1, y: Math.round(art.jy - th / 2) - 1 };
 }
-const kitMask = (folder, key) => artImage('img/players/' + folder + '/kit/' + key + '.png');
 const artKit = (art) => (art.style ? lookKit(art.style, art.folder, art.key) : kitMask(art.folder, art.key)); // 번호를 찍을 수 있는 옷 칸
 function numberedArt(art, num, color, flipX) {
   const mask = artKit(art);
@@ -247,7 +264,7 @@ const artKeys = (p) => Object.keys(ART_SETS[artSetOf(p)].man).filter((k) => p.po
 const artId = (p, kit) => { const f = artSetOf(p); return f + (f === ART_DEFAULT ? styleOf(p).id : '') + (ART_TINT[f] ? kit.fill : ''); };
 function artReady(p, kit, key) {
   const folder = artSetOf(p), style = folder === ART_DEFAULT ? styleOf(p) : null;
-  const file = artImage('img/players/' + folder + '/' + key + '.png'), mask = artKit({ style, folder, key });
+  const file = artBody(folder, key), mask = artKit({ style, folder, key });
   if (!file || !mask) return null;
   const im = style ? lookArt(style, folder, key, kit.fill) : ART_TINT[folder] ? tintedArt(file, folder, key, kit.fill) : file;
   return im ? [im, mask] : null;

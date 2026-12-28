@@ -82,7 +82,7 @@ function load(key, fallback) {
     return v ? JSON.parse(v) : fallback;
   } catch (e) { return fallback; }
 }
-let savesOff = false; // 빈 슬롯이면 켜져요 (파일 맨 아래): 저장하지 않아요
+let savesOff = false; // 빈 슬롯이거나 저장소가 없으면 켜져요 (파일 맨 아래): 저장하지 않아요
 function save(key, value) {
   if (savesOff) return;
   try {
@@ -183,4 +183,5 @@ function migrateSlotTypes() {
 migrateSlotTypes();
 setStoreCtx(slotType(activeSlot) || 'practice');
 // 빈 슬롯(종류를 아직 안 고름)에는 저장하지 않아요. 처음 화면에서 고르면 종류를 붙이고 다시 불러와요 (js/view/slots.js)
-if (typeof localStorage !== 'undefined' && !slotType(activeSlot)) savesOff = true;
+// 저장소가 없는 곳(리그 경기 계산기, tools/)에서도 꺼요. 저장할 글자로 바꾸는 시간을 아껴요
+if (typeof localStorage === 'undefined' || !slotType(activeSlot)) savesOff = true;

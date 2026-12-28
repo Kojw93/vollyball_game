@@ -107,6 +107,15 @@ function renderSquad() {
         ${spots.map((s) => `<button class="small" data-libin="${s.slot}" ${can ? '' : 'disabled'}>${s.pos}번 자리 ${pname(r[s.ri])}${s.mb ? ' (미들)' : ''} ↔ 리베로</button>`).join(' ')}</div>` : '';
     }
   }
+  // 리베로를 꼭 빼야 할 때는 경기 화면에도 알림 (안 빼면 다음 랠리로 못 가요). 선수단 메뉴에도 빨간 점
+  const must = lib.slot != null && liberoMustLeave('our');
+  const alertEl = document.getElementById('squadAlert');
+  if (alertEl) alertEl.innerHTML = must ? libBox : '';
+  const badge = document.querySelector('#tabs [data-tab="squad"] .badge');
+  if (badge) badge.hidden = !must;
+  const mb = document.querySelector('#menuBtn .badge'); // 메뉴가 닫혀 있어도 알 수 있게 ☰ 버튼에도 빨간 점
+  if (mb) mb.hidden = !must;
+  if (currentTab !== 'squad') return; // 안 보이는 화면은 만들지 않아요 (선수단 메뉴를 열 때 js/view/panels.js showTab 이 다시 불러요)
   // 경기장 6자리 (앞줄 4·3·2, 뒷줄 5·6·1)
   const bySlotPos = (n) => match.rot.our[n - 1];
   const rows = [4, 3, 2, 5, 6, 1].map((n) => {
@@ -137,14 +146,6 @@ function renderSquad() {
   }).join('');
   const oppWho = ro.includes(squadWho) ? `<b>${pname(squadWho)}</b>${whoBox('opp', squadWho)}` : '';
   const newsLines = (match.news || []).map((n) => `<li class="${n.team}">${n.team === 'both' ? '' : `${n.team === 'our' ? '🔵' : '🔴'} ${escapeHtml(TEAM_NAME[n.team])} `}${escapeHtml(n.text)}</li>`).join('');
-  // 리베로를 꼭 빼야 할 때는 경기 화면에도 알림 (안 빼면 다음 랠리로 못 가요). 선수단 메뉴에도 빨간 점
-  const must = lib.slot != null && liberoMustLeave('our');
-  const alertEl = document.getElementById('squadAlert');
-  if (alertEl) alertEl.innerHTML = must ? libBox : '';
-  const badge = document.querySelector('#tabs [data-tab="squad"] .badge');
-  if (badge) badge.hidden = !must;
-  const mb = document.querySelector('#menuBtn .badge'); // 메뉴가 닫혀 있어도 알 수 있게 ☰ 버튼에도 빨간 점
-  if (mb) mb.hidden = !must;
   squadEl.innerHTML = `
     <div class="sq-head"><b>🔵 ${escapeHtml(TEAM_NAME.our)}</b> 교체 ${sq.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.our}/${SQUAD_RULES.TIMEOUTS_PER_SET}
       <button class="small" data-to="1" ${can && !toErr ? '' : 'disabled'} title="${escapeHtml(toErr)}">⏸ 작전타임</button></div>

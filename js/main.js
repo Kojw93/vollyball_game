@@ -6,7 +6,7 @@
 
 function loop() {
   // 결과만 보기: 한 프레임에 30ms 정도씩 시간을 빨리 넘겨요 (화면이 멈추지 않게)
-  if (game.autoPlay && game.autoPlay.fast) autoFastForward(30);
+  if (game.autoPlay && game.autoPlay.fast) holdUi(() => autoFastForward(30));
   update();
   draw();
   updateHover(); // 마우스를 올린 선수의 작은 카드 (js/view/hover.js)
