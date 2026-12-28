@@ -83,7 +83,11 @@ function openImports() {
   m.impRound = 1;
   if (fixedPay('F')) startForeign();
 }
-const canBid = (x, team) => !x.deal && !x.fixed && (!x.lock || x.lock === team);
+// 숨은 재미 (12/28 사용자 결정): "2026-27 오프시즌부터" 시작한 첫 이적시장에서, 실제로 그 선수와 계약한 팀이 제안하면 금액과 상관없이 그 팀으로 가요
+//  예: SOOP 이 이즈쉬에에게 제안하면 늘 SOOP. 선수 고유 이름의 앞부분이 실제 2026-27 팀이에요. 화면에는 알려 주지 않아요
+const isRealMove = (x, team) => !!book.market.full && x.id.split(':')[0] === team;
+// 우리 팀이 실제 팀이면 원래 팀이 먼저 협상하는 선수(자스티스)에게도 바로 제안할 수 있어요
+const canBid = (x, team) => !x.deal && !x.fixed && (!x.lock || x.lock === team || (team === book.market.my && isRealMove(x, team)));
 // 우리 제안 바꾸기. 안 되면 이유를 돌려줘요
 function setImportOffer(id, usd) {
   const m = book.market, x = m.imp.find((y) => y.id === id);
@@ -207,7 +211,8 @@ function importRound() {
     for (const b of list) b.v = b.usd * (b.t === x.from ? R.HOME : 1) * (1 + R.NOISE * (Math.random() * 2 - 1));
     list.sort((a, b) => b.v - a.v);
     x.bids = list.length;
-    const ok = list.find((b) => b.usd >= x.ask * IMPORT_RULES.ACCEPT[m.impRound] && openSlots(b.t, x.k) > 0);
+    const ok = list.find((b) => isRealMove(x, b.t) && openSlots(b.t, x.k) > 0)
+      || list.find((b) => b.usd >= x.ask * IMPORT_RULES.ACCEPT[m.impRound] && openSlots(b.t, x.k) > 0);
     if (ok) signImport(x, ok.t, ok.usd);
     else if (x.lock && list.length) x.held = true;
     else if (x.lock && !x.held) x.lock = null; // 원래 팀이 안 불렀으면 다음 차수부터 다른 팀과도 협상해요
