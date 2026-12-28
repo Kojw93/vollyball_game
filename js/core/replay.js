@@ -12,6 +12,7 @@
 const replay = {
   mark: null, // 지금 하는 랠리: 서브하는 순간의 상태 (아직 안 끝남)
   last: null, // 마지막으로 끝난 랠리
+  off: false, // 다시 볼 일이 없는 곳(리그 경기 계산기)에서는 켜서, 랠리마다 베껴 두는 시간을 아껴요
   on: null,   // 다시 보는 중이면 { rec, segs, end, cast, said, t, live }
 };
 
@@ -23,6 +24,7 @@ const REPLAY_EMPTY = { autoPlay: null, pending: null, announce: null, oppWait: f
 
 // 서브가 맞은 순간 (js/core/game.js hit, js/core/match.js runOppServe)
 function replayMark() {
+  if (replay.off) return;
   const g = {};
   for (const k of REPLAY_FIELDS) g[k] = game[k];
   replay.mark = clone({ game: g, match: { ...match, box: null, news: [] } });

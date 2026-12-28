@@ -215,21 +215,8 @@ function buildOppServe(o) {
   const { def, radius, target, si } = o;
   const prof = { ...o.prof };
   const auto = RULES.autoTiming(prof.acc);
-  if (auto.timing === 'miss') {
-    prof.speed *= RULES.MISS_POWER.speed;
-    prof.spin *= RULES.MISS_POWER.spin;
-    prof.move *= RULES.MISS_POWER.move;
-  }
-  let landing = RULES.landingPoint(target, radius, auto.timing, auto.e);
-  let outcome = null;
-  if (Math.random() < RULES.netChance(prof, target)) {
-    outcome = 'net'; landing = { x: landing.x, y: RULES.NET_Y + 0.15 };
-  } else {
-    const fx = RULES.fixLanding(landing, prof.minGap);
-    landing = fx.landing;
-    if (fx.net) outcome = 'net';
-    else if (!RULES.isIn(landing)) outcome = 'out'; // 아웃 공도 우리 리시버가 잘못 보고 받을 수 있어요
-  }
+  if (auto.timing === 'miss') weakenServe(prof);
+  const { landing, outcome } = serveLanding(prof, target, radius, auto.timing, auto.e); // 아웃 공도 우리 리시버가 잘못 보고 받을 수 있어요
   const effects = [];
   if (auto.timing === 'miss') effects.push('상대 서버가 타이밍을 못 맞췄어요 (miss) → 서브 파괴력·정확도 ↓');
   if (auto.timing === 'perfect') effects.push('상대 서버 퍼펙트 타이밍!');
@@ -276,14 +263,10 @@ function buildOppServe(o) {
       { t: flight + 0.5, team: 'our', who: '', act: `${TEAM_NAME.our} 득점!`, word: '서브 범실', mood: 'point' });
     tl.end = flight + 0.5 + RALLY_RULES.END_SHOW;
   } else {
-    const teams = {
-      opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp, guess: oppGuess() },
-      our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: match.atkPlan.first ? match.atkPlan : null, defSys: match.defSys.our, guess: guessNow() },
-    };
     // 우리 리시버들의 서브 전 예측 범위 (우리 팀 기준 좌표)
     const early = game.form.our.early;
     const pres = game.our.map((r, i) => early[i] ? null : RULES.preServePrediction({ ...r, ...flip('our', game.ourRecv[i]) }, target, radius));
-    rallyBuilder(teams, tl).incoming('our', {
+    rallyBuilder(rallyTeams(), tl).incoming('our', {
       t0: 0, from: path(0), land: flip('our', landing), dur: flight, arc: 0, path,
       power: prof.speed, kind: 'serve', early, pres, descent: descentOf(prof.id, prof.mode),
       recv: { timing: auto.timing, move: prof.move, spin: prof.spin, floaty: FLOATY.includes(prof.id), penalty, failAt: RULES.SERVE_FAIL },

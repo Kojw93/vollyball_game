@@ -100,7 +100,9 @@ js/core/            ── 계산 (화면을 몰라요) ──
   formation.js      공격 시스템(5-1·6-2·4-2)과 로테이션별 리시브 대형, 수비 대형, 서브 때 자리 규칙
   cast.js           중계 멘트
   players.js        포지션별 임시 능력치로 선수 만들기 (benchPlayer)
+  formats.js        경기 방식 (정식 경기 / 스피드 매치)
   preview.js        시즌 전 팀 전력 예측 (감독상도 이 예상과 비교해요)
+  scout.js          팀 분석: 장점·단점·키플레이어 (선수 능력치에서 바로 계산)
   ratings.js        실제 V-리그 기록으로 정한 선수 능력치 표 (tools/make-ratings.js 가 만들어요)
   looks.js          선수 외형 번호 (피부색·머리)
   teams.js          V-리그 여자부 7개 팀 실제 선수 명단 (2026-27), 팀 고르기
@@ -150,9 +152,12 @@ js/view/            ── 화면 (그래픽을 바꿀 때는 이쪽만) ──
   records.js        선수별 기록 표
   defpic.js         수비 대형 그림
   hover.js          선수 능력 카드
+  ability.js        선수를 누르면 뜨는 모든 능력치 창
+  roster.js         선수단 능력치 표, 리그 팀 고르기의 팀 분석 카드
   layout.js         ☰ 메뉴, 가로 화면, 전체 화면
   home.js           시작 화면에서 고른 종류로 들어가기, 리그 안내
   start.js          시작 화면 (start.html)
+  fresh.js          업데이트 뒤에 예전 파일과 새 파일이 섞이지 않게 (sw.js 를 켜요)
   input.js          터치, 클릭, 키보드, 메뉴(탭) → 계산 쪽 명령 함수
   league.js         리그 메뉴: 순위표, 일정·결과, 경기별 기록, 경기일 넘기기
   market.js         리그 메뉴의 "계약·이적" 화면
@@ -163,7 +168,9 @@ js/view/            ── 화면 (그래픽을 바꿀 때는 이쪽만) ──
   replay.js         🎬 다시 보기 막대, 복사·파일로 공유하는 글
 js/sim-worker.js    리그 경기 계산기 (화면과 따로 돌아서 계산 중에도 화면이 안 멈춰요)
 js/main.js          시작: 매 프레임 계산(update) → 그리기(draw)
-tools/simulate.js   화면 없이 계산만으로 경기 돌려보기
+sw.js               늘 최신 파일로 열기 (Service Worker)
+tools/              simulate.js 화면 없이 경기 돌려보기, check-formation.js 리시브 대형 검사, make-ratings.js 선수 능력치 표 만들기,
+                    app-icon.js 앱 아이콘 만들기, three-entry.js Three.js 에서 쓰는 부분만 모으기
 ```
 
 ### 화면 없이 경기 돌려보기

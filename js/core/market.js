@@ -380,12 +380,16 @@ function closeMarket() {
 function tradeProblem() {
   if (!book) return '아직 시즌을 시작하지 않았어요.';
   if (book.market) return book.market.step === 'trade' ? '' : book.market.step === 'draft' ? '이적시장 트레이드는 끝났어요. 시즌을 시작하면 다시 할 수 있어요.' : '외국인·FA 협상과 보상이 끝나면 할 수 있어요.';
+  return seasonMoveProblem('트레이드는', lastTradeRound);
+}
+// 시즌 중에 선수를 옮길 수 있는지 (트레이드와 외국인 선수 교체 js/core/foreign.js 가 같이 써요). lastRound(라운드 수) = 몇 라운드까지 되는지
+function seasonMoveProblem(what, lastRound) {
   if (!season) return '새 시즌을 시작하면 할 수 있어요.';
   if (!season.my) return '우리 팀을 고른 리그에서만 할 수 있어요.';
   if (movesOff()) return '이적시장을 두 번째 시즌부터 열기로 했어요.';
   if (leaguePending()) return '하고 있는 우리 경기가 끝나면 할 수 있어요.';
-  const n = nextGame(), last = lastTradeRound(season.rounds);
-  if (season.post || !n || season.days[n.day].round > last) return `이번 시즌 트레이드는 끝났어요 (${last}라운드까지).`;
+  const n = nextGame(), last = lastRound(season.rounds);
+  if (season.post || !n || season.days[n.day].round > last) return `이번 시즌 ${what} 끝났어요 (${last}라운드까지).`;
   return '';
 }
 const lastTradeRound = (rounds) => Math.max(1, Math.floor(rounds * MARKET_RULES.TRADE_ROUNDS));

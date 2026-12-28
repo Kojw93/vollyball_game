@@ -129,9 +129,13 @@ const flat = { ox: 0, oy: 0 }; // 탑뷰: 코트 그림이 시작하는 곳 (가
 //  카메라는 (4.5, 18 + DIST) 위 HEIGHT m 에서 코트 가운데 바닥을 내려다봐요
 //  중계(side) 카메라는 (-DIST, 9) 위 HEIGHT m 에서 코트 가운데를 봐요 (앞 = +x, 화면 오른쪽 = 상대 코트 쪽 -y)
 function camPitch(C = CAMS[display.cam]) { return Math.atan2(C.HEIGHT, (C.side ? 4.5 : 9) + C.DIST); }
+const pitch = { C: null, H: 0, D: 0, c: 1, s: 0 }; // tiltRaw 가 기억해 두는 내려다보는 각도
 function tiltRaw(x, y, hw = 0, C = CAMS[display.cam]) {
-  const phi = camPitch(C);
-  const c = Math.cos(phi), s = Math.sin(phi);
+  if (C !== pitch.C || C.HEIGHT !== pitch.H || C.DIST !== pitch.D) { // 카메라가 움직였을 때만 각도를 다시 계산 (한 화면에 수천 번 불려요)
+    const phi = camPitch(C);
+    Object.assign(pitch, { C, H: C.HEIGHT, D: C.DIST, c: Math.cos(phi), s: Math.sin(phi) });
+  }
+  const { c, s } = pitch;
   let rf = C.side ? 9 - x + C.DIST : 18 + C.DIST - y; // 카메라에서 앞으로 떨어진 거리
   let lat = C.side ? 9 - y : x - 4.5; // 화면 오른쪽으로 떨어진 거리
   if (C.pan) lat -= C.pan; // 카메라가 옆으로 미끄러졌으면

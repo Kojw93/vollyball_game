@@ -111,20 +111,23 @@ const setterIndex = () => game.opp.findIndex((r) => r.setter);
 //  경기장에 세터가 없어서 표를 못 쓰면 예전처럼 자동 위치 잡기로 서요.
 //  runner = 상대 서버가 서브 동작을 시작하면 토스 자리로 뛰어가는 세터 (없으면 null)
 function teamSpots(team, players, rot) {
-  const ord = lineupOrder(rot);
-  const ap = RULES.autoPosition(ord.map((i) => players[i])).map((q) => flip(team, q));
-  const recv = [], def = [];
-  ord.forEach((pi, k) => { recv[pi] = { x: ap[k].x, y: ap[k].y }; def[pi] = { x: ap[k].x, y: ap[k].y }; });
+  const front = frontRow(rot);
   const fm = receiveFormation(match.system[team], players, rot);
-  if (fm.recv) fm.recv.forEach((q, pi) => { recv[pi] = flip(team, q); });
-  const netY = team === 'opp' ? RULES.NET_Y - RALLY_RULES.NET_GAP : RULES.NET_Y + RALLY_RULES.NET_GAP;
-  frontRow(rot).slice().sort((i, j) => recv[i].x - recv[j].x)
-    .forEach((i, k) => { def[i] = { x: RALLY_RULES.BLOCK_X[k], y: netY }; });
-  // def = 서브 넣는 팀이 서는 자리이자 수비 베이스 자리 (전문 자리, js/core/formation.js)
-  const base = defBase(fm.roles, frontRow(rot));
-  const defOut = base ? base.map((q) => flip(team, q)) : def;
+  let recv, def;
+  if (fm.recv) {
+    recv = fm.recv.map((q) => flip(team, q));
+    // def = 서브 넣는 팀이 서는 자리이자 수비 베이스 자리 (전문 자리, js/core/formation.js)
+    def = defBase(fm.roles, front).map((q) => flip(team, q));
+  } else { // 자동 위치 잡기는 계산이 오래 걸려서, 표를 못 쓸 때만 해요
+    const ord = lineupOrder(rot);
+    recv = [];
+    RULES.autoPosition(ord.map((i) => players[i])).forEach((q, k) => { recv[ord[k]] = flip(team, q); });
+    def = recv.map((q) => ({ ...q }));
+    const netY = team === 'opp' ? RULES.NET_Y - RALLY_RULES.NET_GAP : RULES.NET_Y + RALLY_RULES.NET_GAP;
+    front.slice().sort((i, j) => recv[i].x - recv[j].x).forEach((i, k) => { def[i] = { x: RALLY_RULES.BLOCK_X[k], y: netY }; });
+  }
   // stand = 서브 넣기 전 자리: 서브 팀은 좌우 순서가 자유라서 처음부터 전문 자리에 서요 (formation.js "서브 때 자리 규칙")
-  return { recv, def: defOut, stand: defOut, runner: fm.runner, rotNo: fm.rotNo, roles: fm.roles };
+  return { recv, def, stand: def, runner: fm.runner, rotNo: fm.rotNo, roles: fm.roles };
 }
 function placeOpp() {
   const o = teamSpots('opp', game.opp, match.rot.opp);
@@ -268,30 +271,27 @@ function startToss() {
   ui.hint('바깥 링이 노란 원과 겹칠 때 누르세요!');
 }
 
+// 서브 계산 중 두 팀이 똑같은 부분 (우리 서브 = 아래 hit, 상대 서브 = js/core/match.js buildOppServe)
+//  타이밍을 못 맞추면 속도·회전·볼 변화가 크게 줄어요 (정확도는 넓은 원으로 이미 나빠짐)
+function weakenServe(prof) {
+  for (const k of ['speed', 'spin', 'move']) prof[k] *= RULES.MISS_POWER[k];
+}
+//  떨어지는 곳과 판정: outcome = 'out' | 'net' | null(인)
+function serveLanding(prof, target, radius, timing, e) {
+  const landing = RULES.landingPoint(target, radius, timing, e);
+  if (Math.random() < RULES.netChance(prof, target)) return { landing: { x: landing.x, y: RULES.NET_Y + 0.15 }, outcome: 'net' };
+  const fx = RULES.fixLanding(landing, prof.minGap);
+  return { landing: fx.landing, outcome: fx.net ? 'net' : RULES.isIn(fx.landing) ? null : 'out' };
+}
+
 function hit() {
   const r = game.radius;
   const e = (game.ring - r) / r;          // +면 빠름, -면 늦음
   const timing = RULES.judgeTiming(e);
   const def = SERVES[game.profile.id];
-  // 타이밍을 못 맞추면 속도·회전·볼 변화가 크게 줄어요 (정확도는 넓은 원으로 이미 나빠짐)
   const prof = { ...game.profile };
-  if (timing === 'miss') {
-    prof.speed *= RULES.MISS_POWER.speed;
-    prof.spin *= RULES.MISS_POWER.spin;
-    prof.move *= RULES.MISS_POWER.move;
-  }
-  let landing = RULES.landingPoint(game.target, r, timing, e);
-
-  // 네트 / 아웃 판정
-  let outcome = null; // 'out' | 'net' | null(인)
-  if (Math.random() < RULES.netChance(prof, game.target)) {
-    outcome = 'net'; landing = { x: landing.x, y: RULES.NET_Y + 0.15 };
-  } else {
-    const fx = RULES.fixLanding(landing, prof.minGap);
-    landing = fx.landing;
-    if (fx.net) outcome = 'net';
-    else if (!RULES.isIn(landing)) outcome = 'out';
-  }
+  if (timing === 'miss') weakenServe(prof);
+  let { landing, outcome } = serveLanding(prof, game.target, r, timing, e);
   // 네트를 맞고 상대 코트로 넘어가는 공
   let netCord = null;
   if (outcome === 'net' && Math.random() < RULES.NET_CORD_CHANCE) {
@@ -451,6 +451,13 @@ function landed() {
   startRally(shot, g, { x: p.x, y: p.y, h: shot.hitPoint ? shot.hitPoint.h : 0 });
 }
 
+// 랠리 계산(js/core/rally.js rallyBuilder)에 넘기는 두 팀의 지금 상태
+function rallyTeams() {
+  return {
+    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp, guess: oppGuess() },
+    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: match.atkPlan.first ? match.atkPlan : null, defSys: match.defSys.our, guess: guessNow() },
+  };
+}
 // 랠리 계산: 리시브한 순간(시간 0)부터 공이 죽을 때까지
 function startRally(shot, g, cp) {
   const tl = makeTimeline();
@@ -472,10 +479,6 @@ function startRally(shot, g, cp) {
     tlMove(tl, 'our:' + i, 0, game.ourDef[i], i === game.serverIdx ? RULES.moveSpeed(r) : DEF_RULES.speed(r));
   });
 
-  const teams = {
-    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp, guess: oppGuess() },
-    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: match.atkPlan.first ? match.atkPlan : null, defSys: match.defSys.our, guess: guessNow() },
-  };
   tl.acts = [{ team: 'opp', i: shot.rec.receiverIndex, kind: 'receive' }]; // 선수 동작 기록 (js/core/rally.js act)
   // 화면용 동작: 서브를 받는 순간 (js/core/scene.js poseAt)
   const rp = tlPos(tl, 'opp:' + shot.rec.receiverIndex, 0);
@@ -488,7 +491,7 @@ function startRally(shot, g, cp) {
     if (plan.wfs && plan.wfs[i] && plan.wfs[i].fell) tl.poses.push(poseOf('opp:' + i, 'fall', RULES.REACTION - hitT, r));
     else if (who.includes(i)) tl.poses.push(poseOf('opp:' + i, 'fall', 0, r));
   });
-  const rb = rallyBuilder(teams, tl);
+  const rb = rallyBuilder(rallyTeams(), tl);
   if (g === '/') {
     // 리시브가 바로 우리 코트로 넘어옴 → 우리 팀이 받아서 공격
     // 낮게 날아가면 네트에 걸리고, 남은 터치로 상대가 살릴 수도 있어요 (js/core/rally.js overPass)

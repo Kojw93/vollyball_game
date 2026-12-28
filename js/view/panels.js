@@ -645,3 +645,27 @@ Object.assign(ui, {
   scenario: () => { if (currentTab === 'scenario') renderScenario(); renderScore(); if (typeof renderGate === 'function') renderGate(); },
   goScenario: () => showTab('scenario'),
 });
+
+// 결과만 보기(js/main.js)는 한 화면 사이에 랠리 여러 개가 지나가요. 그동안의 알림은 적어만 뒀다가 끝나면 자리마다 마지막 것만 그려요
+//  UI_NOW = 바로 해야 하는 알림: 답을 돌려주는 것, 이어 붙이는 것, 메뉴를 옮기는 것
+//  UI_SPOT = 같은 자리를 바꾸는 알림끼리 묶기 (나중에 온 쪽만 남아요)
+const UI_NOW = ['squadNews', 'subWalk', 'subWalking', 'showSwap', 'goLeague', 'goScenario'];
+const UI_SPOT = { hideResult: 'result', cast: 'hint' };
+let uiHeld = null; // 적어 두는 중이면 자리 → 할 일 (마지막에 온 것이 맨 뒤)
+for (const [name, show] of Object.entries(ui)) {
+  if (UI_NOW.includes(name)) continue;
+  const spot = UI_SPOT[name] || name;
+  ui[name] = (...args) => {
+    if (!uiHeld) { show(...args); return; }
+    uiHeld.delete(spot);
+    uiHeld.set(spot, () => show(...args));
+  };
+}
+function holdUi(run) {
+  uiHeld = new Map();
+  try { run(); } finally {
+    const held = uiHeld;
+    uiHeld = null;
+    held.forEach((show) => show());
+  }
+}

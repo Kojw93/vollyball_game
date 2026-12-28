@@ -159,13 +159,7 @@ const movesOff = () => season && season.year === FIRST_SEASON && book.start !== 
 function swapProblem() {
   if (!book) return '아직 시즌을 시작하지 않았어요.';
   if (book.market) return ['trade', 'draft'].includes(book.market.step) ? '' : '외국인·FA 협상과 보상이 끝나면 할 수 있어요.';
-  if (!season) return '새 시즌을 시작하면 할 수 있어요.';
-  if (!season.my) return '우리 팀을 고른 리그에서만 할 수 있어요.';
-  if (movesOff()) return '이적시장을 두 번째 시즌부터 열기로 했어요.';
-  if (leaguePending()) return '하고 있는 우리 경기가 끝나면 할 수 있어요.';
-  const n = nextGame(), last = lastSwapRound(season.rounds);
-  if (season.post || !n || season.days[n.day].round > last) return `이번 시즌 외국인 선수 교체는 끝났어요 (${last}라운드까지).`;
-  return '';
+  return seasonMoveProblem('외국인 선수 교체는', lastSwapRound);
 }
 // 남은 교체 횟수 (개막 전에는 세지 않아요)
 const swapsLeft = (team, k) => (book.market ? Infinity : IMPORT_RULES.SWAPS - (((book.swaps || {})[team] || {})[k] || 0));

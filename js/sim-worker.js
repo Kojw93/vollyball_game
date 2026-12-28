@@ -7,6 +7,8 @@
 // =====================================================================
 importScripts(...['storage', 'formats', 'rules', 'serves', 'tosses', 'attacks', 'cast', 'referee', 'rally', 'match', 'formation', 'coach', 'players', 'ratings', 'newcomers', 'teams', 'amateur',
   'squad', 'stats', 'scene', 'replay', 'game', 'lineup', 'autoplay', 'league'].map((f) => `core/${f}.js`));
+clock.now = () => 0; // 진짜 시간은 안 섞고 넘긴 시간(clock.skip)만 써요. 기기가 빠르고 느린 것에 결과가 흔들리지 않게 (tools/simulate.js 와 같아요)
+replay.off = true; // 여기서는 랠리를 다시 볼 일이 없어요 (js/core/replay.js)
 
 onmessage = (e) => {
   const { id, home, away, format, squads } = e.data;
