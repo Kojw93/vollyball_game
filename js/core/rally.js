@@ -15,7 +15,7 @@
 
 const RALLY_RULES = {
   // 수비(디그)할 때 공의 세기 (리시브 판정의 "서브 속도" 자리에 들어가는 값. 서브는 15~80 정도)
-  SPIKE_POWER_BASE: 50, SPIKE_POWER_PER: 4, // 스파이크 = 50 + 공격 능력 × 4
+  SPIKE_POWER_BASE: 70, SPIKE_POWER_PER: 4, // 스파이크 = 70 + 공격 등급 × 4 (등급 = tierOf, js/core/players.js: V-리그 보통 선수 0, 능력치 1.6 마다 1)
   // 스파이크를 받을 때만 더 어렵게 (팁·연타·원터치·찬스볼은 그대로). 12/27 실제 V-리그 기록에 맞춘 값: 공격 성공 39%, 디그 성공 83%
   //  quick = 토스가 빠른 정도(0~1, 속공 1 · 오픈 0): 빠른 공격일수록 수비가 준비할 시간이 없어요
   SPIKE_DIG: {
@@ -35,7 +35,7 @@ const RALLY_RULES = {
   NET_PASS_BASE: 0.1, NET_PASS_PER_M: 0.03, NET_PASS_MAX: 0.4,
   NET_PASS_FLIGHT: 0.5,  // 네트까지 날아가는 시간(초)
   NET_DROP: 0.55,        // 네트에 맞고 자기 코트로 떨어지는 시간(초)
-  // 블로커 네트 터치 반칙: 블록에 뜬 선수 1명마다 이 확률. 블로킹 능력 5에서 1 오를 때마다 NET_TOUCH_STAT 만큼 줄어요
+  // 블로커 네트 터치 반칙: 블록에 뜬 선수 1명마다 이 확률. 블로킹 등급 1마다 NET_TOUCH_STAT 만큼 줄어요
   NET_TOUCH: 0.003, NET_TOUCH_STAT: 0.0004, NET_TOUCH_MIN: 0.001,
 
   SETTER_SPOT: { x: 3.1, y: 7.9 },  // 좋은 리시브·디그가 가야 하는 곳 = 세터 토스 자리 (팀 기준 좌표). 실제 배구처럼 네트 앞 2번·3번 자리 사이 (가운데에서 조금 오른쪽)
@@ -44,11 +44,11 @@ const RALLY_RULES = {
   NET_GAP: 0.5,              // 블로커가 네트에서 떨어져 서는 거리(m)
   BLOCK_X: [1.5, 4.5, 7.5],  // 앞줄 3명이 기본으로 서는 가로 위치 (왼쪽·가운데·오른쪽)
   SUPPORT_SIDE: 0.35,        // 공격수 앞에 설 때 공격수에서 옆으로 떨어지는 거리(m)
-  BLOCK_SPEED_BASE: 2.6, BLOCK_SPEED_PER: 0.15, // 블로커 옆걸음 속도 = 2.6 + 스텝 × 0.15 (m/초)
+  BLOCK_SPEED_BASE: 3.35, BLOCK_SPEED_PER: 0.15, // 블로커 옆걸음 속도 = 3.35 + 스텝 등급 × 0.15 (m/초)
   BLOCK_REACH: 0.9,          // 공격수와 가로로 이 거리(m) 안에 있어야 블록에 참여
   BLOCK_PER: 0.23,           // 블로커 1명마다 블록에 맞을 확률 +23% (12/27 실제 V-리그 기록에 맞춤: 공격 100번에 블록 득점 6, 유효 블록 18)
-  BLOCK_STAT: 0.03,          // 블로커 블로킹 능력(평균) 5에서 1 오를 때마다 +3%
-  SPIKE_STAT: 0.03,          // 공격수 공격 능력 5에서 1 오를 때마다 -3%
+  BLOCK_STAT: 0.03,          // 블로커 블로킹 등급(평균) 1마다 +3%
+  SPIKE_STAT: 0.03,          // 공격수 공격 등급 1마다 -3%
   BLOCK_MAX: 0.75,
   KILL_CHANCE: 0.22,         // 블록에 맞으면 이 확률로 블록 득점, 아니면 원터치(수비 쪽으로 느리게 넘어감)
   HIGH_THIRD: 0.5,           // 높은 공(2단 연결)이면 반대쪽 블로커도 이 확률로 따라와서 3인 블록
@@ -91,13 +91,13 @@ const RALLY_RULES = {
   DIRECT_RUSH: 0.25,         // 이 시간(초)보다 빠듯하게 닿으면 "무리한 공"
   DIRECT_RUSH_PEN: 0.35,     //   무리한 공이면 때릴 마음 -35%
   DIRECT_WILL: 0.95,         // 편한 공을 때릴 확률 (기본)
-  DIRECT_STAT: 0.03,         // 공격 능력 5에서 1 오를 때마다 때릴 마음 +3%
+  DIRECT_STAT: 0.03,         // 공격 등급 1마다 때릴 마음 +3%
   DIRECT_ERR_PER_M: 0.8,     // 네트에서 1m 멀어질 때마다 토스가 0.8m 빗나간 것만큼 때리기 어려움
   SURPRISE: 0.35,            // 다이렉트 킬·경합 공을 받는 팀은 갑자기 당해서 이만큼(초) 늦게 움직여요
 
   // ---------- 경합: 네트 위에 뜬 공을 두 팀 앞줄 선수가 동시에 다투기 ----------
   JOUST_NEAR: 0.15, JOUST_OVER: 0.5, // 공이 네트에서 자기 쪽 0.15m ~ 상대 쪽 0.5m 안이면 두 팀이 다 닿아요
-  JOUST_HEIGHT: 0.04, JOUST_JUMP: 0.04, JOUST_BLOCK: 0.25, // 키 1cm · 점프 1 · 블로킹 능력 1마다 유리한 정도
+  JOUST_HEIGHT: 0.04, JOUST_JUMP: 0.04, JOUST_BLOCK: 0.25, // 키 1cm · 점프 1 · 블로킹 등급 1마다 유리한 정도
   JOUST_MIN: 0.2,            // 아무리 약해도 이길 확률은 이만큼은 돼요 (운)
   JOUST_KILL: 0.35,          // 이기면 이 확률로 진 선수 앞에 바로 꽂혀서 못 주워요 → 득점
   JOUST_DROP: [0.4, 0.7],    // 경합에서 밀린 공이 바닥까지 떨어지는 시간(초)
@@ -255,11 +255,11 @@ const fliesIn = (kind) => kind === 'dive' || kind === 'pancake'; // 바닥에 �
 // 우리 서브를 받아 낸 선수가 공 쪽으로 몸을 뻗는 거리(m)
 const reachStep = (plan, from, to) => (plan.zone === 'pancake' ? diveStep(from, to, DIVE.FLY_HIT) : Math.max(0, dist(from, to) - plan.ranges.body * 0.6));
 
-// 넘어지거나 몸을 던진 선수가 다시 일어나 움직이기까지 (동작 기준 순간부터, 초). 민첩성 5 기준이고, 민첩성이 높을수록 빨라요 (12/26 사용자 결정)
+// 넘어지거나 몸을 던진 선수가 다시 일어나 움직이기까지 (동작 기준 순간부터, 초). 민첩성이 보통인 선수 기준이고, 민첩성이 높을수록 빨라요 (12/26 사용자 결정)
 //  일어나기 전에는 토스하러 가거나 공격하러 뛰거나 수비할 수 없어요. 그림 길이(js/view/sprites.js ANIM)는 일어나는 시간에 맞춰 늘고 줄어요
 const DOWN = { dive: 0.75, pancake: 1.1, fall: 1.4 };
-const DOWN_AGILITY = 0.07; // 민첩성 1마다 7% 빨리 일어남
-const downTime = (kind, p) => DOWN[kind] * (1 - ((p.agility || 5) - 5) * DOWN_AGILITY);
+const DOWN_AGILITY = 0.07; // 민첩성 등급 1마다 7% 빨리 일어남
+const downTime = (kind, p) => DOWN[kind] * (1 - tierOf(p.agility) * DOWN_AGILITY);
 // 선수 동작 하나 (tl.poses 에 넣는 값). 바닥에 눕는 동작이면 down = 일어나기까지 걸리는 시간
 const poseOf = (key, kind, t, p, extra) => ({ key, kind, t, ...(DOWN[kind] ? { down: downTime(kind, p) } : {}), ...extra });
 // 동작의 그림 시계: 기준 순간에서 지난 시간(초). 누웠다 일어나는 동작은 그 선수가 일어나는 빠르기에 맞춰요
@@ -566,7 +566,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
   // 선수 판단: 넘어온 공을 받지 않고 바로 때릴 확률 (12/26 사용자 결정). r = reachFront 결과, over = 네트에서 떨어진 거리(m)
   const directWill = (T, r, over) => R.DIRECT_WILL - Math.max(0, over - R.DIRECT_EASY) * R.DIRECT_PER_M
-    - (r.spare < R.DIRECT_RUSH ? R.DIRECT_RUSH_PEN : 0) + ((teams[T].players[r.i].spike || 5) - 5) * R.DIRECT_STAT;
+    - (r.spare < R.DIRECT_RUSH ? R.DIRECT_RUSH_PEN : 0) + tierOf(teams[T].players[r.i].spike) * R.DIRECT_STAT;
 
   const surprised = (team, late = R.SURPRISE) => Object.fromEntries(teams[team].players.map((_, k) => [k, late]));
 
@@ -596,7 +596,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       pose(team, k, 'block', tHit);
       act(team, k, kind);
     }
-    const force = (p) => p.height * R.JOUST_HEIGHT + p.jump * R.JOUST_JUMP + (p.block || 5) * R.JOUST_BLOCK;
+    const force = (p) => p.height * R.JOUST_HEIGHT + p.jump * R.JOUST_JUMP + tierOf(p.block) * R.JOUST_BLOCK;
     const PA = teams[A].players[i], PD = teams[D].players[j];
     const chance = Math.max(R.JOUST_MIN, Math.min(1 - R.JOUST_MIN, 1 / (1 + Math.exp(force(PD) - force(PA)))));
     const aWins = rand() < chance;
@@ -921,15 +921,15 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const DP = teams[D].players;
     let chance = 0;
     if (n && (kind === 'spike' || blockAdd) && a.result !== 'out') {
-      const avg = blk.inBlock.reduce((s, i) => s + (DP[i].block || 5), 0) / n;
-      chance = blockAdd + n * R.BLOCK_PER + (avg - 5) * R.BLOCK_STAT - ((P[ai].spike || 5) - 5) * R.SPIKE_STAT
+      const avg = blk.inBlock.reduce((s, i) => s + tierOf(DP[i].block), 0) / n;
+      chance = blockAdd + n * R.BLOCK_PER + avg * R.BLOCK_STAT - tierOf(P[ai].spike) * R.SPIKE_STAT
         + (blk.guess || 0) * (blk.guess > 0 ? R.GUESS.HIT : R.GUESS.MISS);
       chance = Math.max(0, Math.min(R.BLOCK_MAX, chance));
     }
     log(D, `블록 ${n}인${blk.support} ${n ? (chance ? `· 블록에 맞을 확률 ${Math.round(chance * 100)}%` : kind !== 'spike' ? `· ${ATTACKS[a.id].name}${kind === 'tip' ? '이' : ''}라 블록 위로 넘어감` : '· 아웃 코스라 손을 뺌') : ''}`);
     blk.inBlock.forEach((i) => ev({ k: 'blkA', team: D, i }));
     // 블로커 네트 터치 반칙: 블록하다가 몸이 네트에 닿으면 그 순간 랠리가 끝나고 공격한 팀 득점 (공격 성공으로는 안 쳐요)
-    const fouler = blk.inBlock.find((i) => rand() < Math.max(R.NET_TOUCH_MIN, R.NET_TOUCH - ((DP[i].block || 5) - 5) * R.NET_TOUCH_STAT));
+    const fouler = blk.inBlock.find((i) => rand() < Math.max(R.NET_TOUCH_MIN, R.NET_TOUCH - tierOf(DP[i].block) * R.NET_TOUCH_STAT));
     if (fouler != null) {
       ball({ t0: tHit, dur: a.flight, qEnd: 0.3, from: hitR, to: { ...flip(A, a.land), h: 0 }, arc: a.arc });
       mark({ type: 'tag', key: key(D, fouler), t0: tHit, t1: tHit + 99, text: '🚫 네트 터치' });
@@ -978,7 +978,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       incoming(D, { t0: tHit, from: { ...hitR, h: 3.3 }, land: flip(A, lf), dur: 1.0, arc: 1.8, power: R.SOFT_POWER, kind: 'soft', delays, via: key(D, touch) });
       return;
     }
-    const power = kind === 'tip' ? R.TIP_POWER : kind === 'roll' ? R.ROLL_POWER : R.SPIKE_POWER_BASE + (P[ai].spike || 5) * R.SPIKE_POWER_PER;
+    const power = kind === 'tip' ? R.TIP_POWER : kind === 'roll' ? R.ROLL_POWER : R.SPIKE_POWER_BASE + tierOf(P[ai].spike) * R.SPIKE_POWER_PER;
     incoming(D, { t0: tHit, from: hitR, land: flip(A, a.land), dur: a.flight, arc: a.arc, power, kind, delays, skip,
       quick: R.GUESS.weight((play && play.flight) || R.GUESS.FAST, 0) }); // 토스 없이 때린 공(다이렉트 킬 등)은 가장 빠른 공격으로 쳐요
   }
@@ -1003,7 +1003,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const clampX = (x) => Math.max(0.3, Math.min(RULES.COURT_W - 0.3, x));
     const out = leftSide ? -1 : 1; // 사이드라인 쪽
     const DP = teams[D].players;
-    const speed = (i) => R.BLOCK_SPEED_BASE + (DP[i].step || 5) * R.BLOCK_SPEED_PER;
+    const speed = (i) => R.BLOCK_SPEED_BASE + tierOf(DP[i].step) * R.BLOCK_SPEED_PER;
     tlMove(tl, key(D, sideI), tGo, { x: clampX(hitR.x + out * R.SUPPORT_SIDE), y: netY }, speed(sideI));
     const midX = clampX(hitR.x - out * R.SUPPORT_SIDE);
     tlMove(tl, key(D, midI), tGo, { x: midX, y: netY }, speed(midI));

@@ -7,8 +7,8 @@
 // =====================================================================
 
 // ---------- 능력치 한 줄 (js/view/hover.js 의 작은 카드도 같이 써요) ----------
-// 1~10 능력치 막대 (지쳐서 소수가 되면 한 자리까지만)
-function statBar(label, v, max = 10, unit = '') {
+// 1~20 능력치 막대 (지쳐서 소수가 되면 한 자리까지만)
+function statBar(label, v, max = ABILITY.MAX, unit = '') {
   const f = Math.max(0, Math.min(1, v / max));
   return `<div class="hc-row"><span class="hc-lab">${label}</span>
     <span class="hc-bar"><i style="width:${Math.round(f * 100)}%"></i></span><b>${Math.round(v * 10) / 10}${unit}</b></div>`;
@@ -37,7 +37,7 @@ function abilityHtml(team, p) {
     + group('공격 · 블로킹', statBar('공격', p.spike) + statBar('블로킹', p.block))
     + group('수비', ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork']
       .map((k) => statBar(OPP_STATS.find(([id]) => id === k)[1], p[k])).join(''))
-    + group('서브', statBar('정확도', p.acc, 100) + statBar('파워', p.pow, 100) + serves)
+    + group('서브', statBar('정확도', p.acc) + statBar('파워', p.pow) + serves)
     + group('토스', statBar('토스', p.toss) + tosses)
     + group('몸 · 타점', textRow('키 · 윙스팬', `${p.height}·${p.wingspan}cm`) + textRow('점프력', `${p.jump}cm`) + textRow('쓰는 손', HAND_LABEL[handOf(p)])
       + textRow('공격 타점', `${r.running}cm`) + textRow('블로킹 타점', `${r.standJump}cm`)

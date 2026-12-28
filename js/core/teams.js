@@ -188,15 +188,16 @@ function loadRoster(team, id) {
   const saved = load(ROSTER_KEY[team], null);
   if (!Array.isArray(saved) || !saved.length) return fresh.roster;
   fillRealHeights(saved, fresh.roster);
-  fillRatings(saved, fresh.roster);
   saved.forEach(commToTeamwork);
+  toNewScale(saved, fresh.roster);
+  fillRatings(saved, fresh.roster);
   // 부상 표시는 명단을 따라가요 (12/27 사용자 요청으로 부상 표시를 모두 뗐어요. 예전 저장에 남은 표시도 지워요)
   saved.forEach((p) => { if (!fresh.roster.some((q) => q.num === p.num && q.name === p.name && q.injured)) delete p.injured; });
   return saved;
 }
 // 예전 저장에는 팀워크 대신 커뮤니케이션(comm)이 있어요. 그 숫자를 팀워크로 이어받아요 (12/27)
 function commToTeamwork(p) {
-  if (p.teamwork == null) p.teamwork = p.comm != null ? p.comm : 5;
+  if (p.teamwork == null) p.teamwork = p.comm != null ? p.comm : p.scale ? 7 : 5;
   delete p.comm;
 }
 // 실제 키를 넣기 전에 저장된 명단은 키가 포지션별 임시값이에요.
@@ -208,6 +209,22 @@ function fillRealHeights(saved, fresh) {
     if (!b || !f || p.height !== b.height || p.wingspan !== b.wingspan) continue;
     p.height = f.height;
     p.wingspan = f.wingspan;
+  }
+}
+// 능력치가 1~10(서브 0~100)이던 때의 저장을 1~20 으로 (12/28). scale = 이미 바꾼 선수
+//  안 고친 능력치는 새 표의 값으로, 직접 고친 능력치는 같은 실력이 되게 바꿔요.
+//  고쳤는지는 새 표의 값과 비교해요: 예전 표와 새 표의 반올림 때문에 생기는 차이(SCALE_GAP)까지는 안 고친 것으로 봐요
+const SCALE_GAP = 1.31;
+function toNewScale(saved, fresh = []) {
+  for (const p of saved) {
+    if (p.scale) continue;
+    p.scale = ABILITY.MAX;
+    const f = p.rated && fresh.find((q) => q.num === p.num && q.name === p.name && q.pos === p.pos);
+    for (const k of ABILITY_KEYS) {
+      if (typeof p[k] !== 'number') continue;
+      const v = fromOldScale(k, p[k]);
+      p[k] = f && Math.abs(v - f[k]) <= SCALE_GAP ? f[k] : toAbility(v);
+    }
   }
 }
 // 실제 기록으로 정한 능력치(ratings.js)를 넣기 전에 저장된 명단은 능력치가 포지션별 임시값이에요.

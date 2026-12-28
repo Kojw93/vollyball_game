@@ -6,14 +6,15 @@
 //  - 부문의 몫과 후보의 몫은 임시값이에요. 여러 시즌을 돌려 본 결과와 순위가 비슷한지 확인했어요 (2026-12-27)
 // =====================================================================
 
+const score10 = (v) => 5 + tierOf(v); // 능력치(1~20) → V-리그 안에서 본 10점 만점 점수
 const PREVIEW_RULES = {
-  // 부문: [이름, 전력에서 차지하는 몫, 선수 한 명의 점수(1~10), { 포지션: 한 명의 몫 }]
+  // 부문: [이름, 전력에서 차지하는 몫, 선수 한 명의 점수(V-리그 보통 선수가 5인 10점 만점, score10), { 포지션: 한 명의 몫 }]
   PARTS: {
-    attack: ['공격', 0.3, (p) => p.spike, { OH: 1, OP: 1, MB: 0.7 }],
-    receive: ['리시브·수비', 0.35, (p) => (p.skill * 2 + p.step + p.reflex + p.agility + p.predict) / 6, { L: 1, OH: 1 }],
-    block: ['블로킹', 0.15, (p) => p.block, { MB: 1, OP: 0.7, OH: 0.5, S: 0.5 }],
-    serve: ['서브', 0.1, (p) => (p.acc + p.pow) / 20, { S: 1, OH: 1, OP: 1, MB: 1 }],
-    toss: ['토스', 0.1, (p) => p.toss, { S: 1 }],
+    attack: ['공격', 0.3, (p) => score10(p.spike), { OH: 1, OP: 1, MB: 0.7 }],
+    receive: ['리시브·수비', 0.35, (p) => score10((p.skill * 2 + p.step + p.reflex + p.agility + p.predict) / 6), { L: 1, OH: 1 }],
+    block: ['블로킹', 0.15, (p) => score10(p.block), { MB: 1, OP: 0.7, OH: 0.5, S: 0.5 }],
+    serve: ['서브', 0.1, (p) => servePct((p.acc + p.pow) / 2) / 10, { S: 1, OH: 1, OP: 1, MB: 1 }],
+    toss: ['토스', 0.1, (p) => score10(p.toss), { S: 1 }],
   },
   BENCH: 0.15, // 후보(포지션마다 선발 다음으로 좋은 한 명)를 선발의 몇 배로 볼지
 };

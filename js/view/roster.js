@@ -4,24 +4,24 @@
 //  - 팀 분석 카드: 리그 새 시즌에서 팀을 고르면 전력 · 장점 · 단점 · 키플레이어 (계산은 js/core/preview.js, js/core/scout.js)
 // =====================================================================
 
-// 표의 칸: [머리글(두 줄이면 | 로 나눔), 설명, 값, 색을 정할 1~10 점수(없으면 색 없음)]
+// 표의 칸: [머리글(두 줄이면 | 로 나눔), 설명, 값, 색을 넣을지]
 const ROSTER_COLS = [
-  ['공격', '공격', (p) => p.spike, (v) => v],
-  ['블로|킹', '블로킹', (p) => p.block, (v) => v],
-  ['리시|브', '리시브 기술', (p) => p.skill, (v) => v],
-  ['스텝', '스텝', (p) => p.step, (v) => v],
-  ['반사|신경', '반사신경', (p) => p.reflex, (v) => v],
-  ['민첩|성', '민첩성', (p) => p.agility, (v) => v],
-  ['궤적|예측', '궤적 예측', (p) => p.predict, (v) => v],
-  ['팀|워크', '팀워크', (p) => p.teamwork, (v) => v],
-  ['토스', '토스', (p) => p.toss, (v) => v],
-  ['서브|정확', '서브 정확도 (0~100)', (p) => p.acc, (v) => v / 10],
-  ['서브|파워', '서브 파워 (0~100)', (p) => p.pow, (v) => v / 10],
-  ['키', '키 (cm)', (p) => p.height, null],
+  ['공격', '공격', (p) => p.spike, true],
+  ['블로|킹', '블로킹', (p) => p.block, true],
+  ['리시|브', '리시브 기술', (p) => p.skill, true],
+  ['스텝', '스텝', (p) => p.step, true],
+  ['반사|신경', '반사신경', (p) => p.reflex, true],
+  ['민첩|성', '민첩성', (p) => p.agility, true],
+  ['궤적|예측', '궤적 예측', (p) => p.predict, true],
+  ['팀|워크', '팀워크', (p) => p.teamwork, true],
+  ['토스', '토스', (p) => p.toss, true],
+  ['서브|정확', '서브 정확도', (p) => p.acc, true],
+  ['서브|파워', '서브 파워', (p) => p.pow, true],
+  ['키', '키 (cm)', (p) => p.height, false],
 ];
-const ROSTER_NOTE = '<p class="note">능력치는 1~10, 서브는 0~100이에요. 초록색이 진할수록 좋아요. 이름을 누르면 더 자세히 나와요.</p>';
-// 점수에 맞는 칸 색 (진한 초록 → 연한 초록 → 없음 → 흐린 글자)
-const heat = (s) => (s >= 8.5 ? 'h4' : s >= 7.5 ? 'h3' : s >= 6.5 ? 'h2' : s >= 5.5 ? 'h1' : s < 3.5 ? 'lo' : '');
+const ROSTER_NOTE = '<p class="note">능력치는 1~20이고, 20은 세계 역대 최고예요. V-리그 주전은 6~8, 국내 에이스는 9~11쯤이에요. 초록색이 진할수록 V-리그에서 좋은 능력치예요. 이름을 누르면 더 자세히 나와요.</p>';
+// 능력치에 맞는 칸 색. V-리그 선수끼리 잘 구별되게 정했어요 (진한 초록 → 연한 초록 → 없음 → 흐린 글자)
+const heat = (v) => (v >= 12 ? 'h4' : v >= 11 ? 'h3' : v >= 9 ? 'h2' : v >= 8 ? 'h1' : v <= 4 ? 'lo' : '');
 
 // groups = [[묶음 이름, [{ p, mark: 이름 앞에 적을 자리 번호 }]]]
 //  opt.stamina = 체력 칸도 넣기, opt.name(p, 이름 글자) = 이름 칸 내용, opt.after(p, 칸 수) = 그 줄 아래에 더 넣을 줄
@@ -33,9 +33,9 @@ function rosterTable(groups, opt = {}) {
     const st = f < SQUAD_RULES.CPU_SUB_LOW ? 'low' : f < SQUAD_RULES.LOW ? 'mid' : '';
     const label = `<small class="ro-no">${p.num}</small> ${escapeHtml(p.name)}${p.captain ? `<small class="cap">${p.captain}</small>` : ''}`; // 폰 세로에서도 다 들어가게 짧게
     return `<tr><td class="nm">${mark ? `<small class="ro-at" title="${mark}번 자리">${mark}</small>` : ''}${posTag(p)} ${opt.name ? opt.name(p, label) : label}</td>
-      ${opt.stamina ? `<td class="ro-st ${st}">${Math.floor(p.stamina)}</td>` : ''}${ROSTER_COLS.map(([, , val, score]) => {
+      ${opt.stamina ? `<td class="ro-st ${st}">${Math.floor(p.stamina)}</td>` : ''}${ROSTER_COLS.map(([, , val, color]) => {
     const v = val(p);
-    return `<td class="${score ? heat(score(v)) : ''}">${v}</td>`;
+    return `<td class="${color ? heat(v) : ''}">${v}</td>`;
   }).join('')}</tr>${opt.after ? opt.after(p, cols) : ''}`;
   };
   return `<div class="scroll"><table class="ro-table">${head}${groups.filter(([, list]) => list.length).map(([name, list]) =>

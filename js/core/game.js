@@ -834,15 +834,14 @@ function setOppKnows(id, on) {
   game.oppKnows[id] = on;
   save('vb_oppknows_v1', game.oppKnows);
 }
-// 능력치 숫자를 범위 안으로 (1~10 능력치, 키·윙스팬·점프력, 나머지 0~100). 이름은 그대로
+// 능력치 숫자를 범위 안으로 (1~20 능력치, 키·윙스팬·점프력). 이름은 그대로
 function clampStat(k, raw) {
   if (k === 'name') return raw;
   if (k === 'hand') return raw === 'L' ? 'L' : 'R';
   let v = Math.round(Number(raw));
   if (!isFinite(v)) v = 0;
-  const ten = OPP_STATS.some(([s]) => s === k);
-  const max = ten ? 10 : { num: 99, height: 230, wingspan: 250, jump: 120 }[k] || 100;
-  return Math.max(ten ? 1 : 0, Math.min(max, v));
+  if (ABILITY_KEYS.includes(k)) return toAbility(v);
+  return Math.max(0, Math.min({ num: 99, height: 230, wingspan: 250, jump: 120 }[k] || 100, v));
 }
 // team = 'our' | 'opp', i = 선수 순서, k = 능력치 이름, v = clampStat 으로 고친 값
 // i = 명단(14명) 순서

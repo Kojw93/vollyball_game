@@ -35,9 +35,9 @@ const NEWCOMER = {
   POS: { F: { OP: 62, OH: 33, MB: 5 }, A: { OH: 42, MB: 25, OP: 18, S: 9, L: 6 } }, // 포지션 비율
   // 평균 능력치: 서브 정확도, 서브 파워, 리시브 기술, 스텝, 반사신경, 민첩성, 궤적 예측, 토스, 공격, 블로킹 (js/core/ratings.js RATING_KEYS 순서)
   RATE: {
-    F: { OP: [52, 70, 4, 4.5, 4.7, 4.2, 4.1, 4, 7.6, 5.2], OH: [55, 66, 5.4, 5.5, 4.5, 5.2, 5.4, 4, 7.6, 4.8], MB: [54, 64, 3, 4, 4.5, 4, 3, 3, 7.3, 8] },
-    A: { OP: [54, 64, 4, 4.4, 4.8, 4.2, 4.2, 4, 7, 5], OH: [61, 67, 6.4, 6.5, 4.3, 6, 6.3, 4, 6.9, 4.3], MB: [54, 62, 3, 4, 4.4, 4, 3, 3, 6.3, 7.4],
-      S: [64, 56, 4, 5.6, 5.6, 5.4, 5.1, 8, 3, 3.4], L: [36, 26, 8.4, 8.6, 7.4, 8.4, 8.5, 5, 1, 1] },
+    F: { OP: [6, 10.5, 4.9, 5.7, 6.02, 5.22, 5.06, 4.9, 10.66, 6.82], OH: [6.75, 9.5, 7.14, 7.3, 5.7, 6.82, 7.14, 4.9, 10.66, 6.18], MB: [6.5, 9, 3.3, 4.9, 5.7, 4.9, 3.3, 3.3, 10.18, 11.3] },
+    A: { OP: [6.5, 9, 4.9, 5.54, 6.18, 5.22, 5.22, 4.9, 9.7, 6.5], OH: [8.25, 9.75, 8.74, 8.9, 5.38, 8.1, 8.58, 4.9, 9.54, 5.38], MB: [6.5, 8.5, 3.3, 4.9, 5.54, 4.9, 3.3, 3.3, 8.58, 10.34],
+      S: [9, 7, 4.9, 7.46, 7.46, 7.14, 6.66, 11.3, 3.3, 3.94], L: [2, -0.5, 11.94, 12.26, 10.34, 11.94, 12.1, 6.5, 1, 1] },
   },
   KEY: { OP: [8], OH: [2, 8], MB: [8, 9], S: [7], L: [2] }, // 실력(q)에 따라 크게 달라지는 능력치 (위 순서의 번호)
   SPREAD: 0.9,  // 선수마다 실력이 얼마나 다른지
@@ -75,8 +75,8 @@ function makeNewcomer(id) {
   const ratings = {};
   RATING_KEYS.forEach((k, i) => {
     const serve = i < 2, big = N.KEY[pos].includes(i);
-    const v = N.RATE[kind][pos][i] + (serve ? bell() * 14 + q * 2 : bell() * 0.9 + q * (big ? 0.85 : 0.25));
-    ratings[k] = serve ? Math.max(20, Math.min(90, Math.round(v))) : Math.max(1, Math.min(big ? 9 : 8, Math.round(v)));
+    const v = N.RATE[kind][pos][i] + (serve ? bell() * 3.5 + q * 0.5 : bell() * 1.44 + q * (big ? 1.36 : 0.4));
+    ratings[k] = toAbility(Math.min(serve ? 15.5 : big ? 14 : 12, v)); // V-리그에 오는 선수는 여기까지 (세계 정상급은 안 와요)
   });
   const hair = kind === 'F' && skins.includes('deep') && rand() < 0.4 ? 'puff' : pick(['low_pony', 'low_pony-sweep', 'low_pony-curtain', 'pony_st', 'pony_st-sweep', 'pony_wavy', 'bun_lo', 'bun_hi', 'bob_side', 'halfup-see']);
   const look = [hair, hair === 'puff' ? 'K' : pick([...hairs]), pick(['round', 'almond', 'cat', 'calm', 'droop']), pick(['arch', 'curve', 'straight_thin', 'curve_thin', 'bold']), pick(skins)].join(' ').trim();

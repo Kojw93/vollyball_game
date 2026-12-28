@@ -235,7 +235,7 @@ function renderSettings() {
 
   const ourT = document.getElementById('ourTable');
   const num = (i, k, v, max) => `<td><input type="number" data-t="our" data-i="${i}" data-k="${k}" value="${v}" min="0" max="${max}"></td>`;
-  const ten = (i, k, v) => `<td><input type="number" data-t="our" data-i="${i}" data-k="${k}" value="${v}" min="1" max="10"></td>`;
+  const stat = (i, k, v) => `<td><input type="number" data-t="our" data-i="${i}" data-k="${k}" value="${v}" min="1" max="${ABILITY.MAX}"></td>`;
   const hand = (team, i, p) => `<td><select data-t="${team}" data-i="${i}" data-k="hand">${Object.entries(HAND_LABEL)
     .map(([v, n]) => `<option value="${v}" ${handOf(p) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></td>`;
   ourT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>쓰는 손</th><th>체력</th><th>정확도</th><th>파워</th><th>키</th><th>윙스팬</th><th>점프력</th><th>타점 (스탠딩/제자리/러닝)</th>' +
@@ -246,10 +246,10 @@ function renderSettings() {
       ${num(i, 'num', p.num, 99)}
       <td><input data-t="our" data-i="${i}" data-k="name" value="${escapeHtml(p.name)}"></td>
       <td>${posTag(p)}</td>${hand('our', i, p)}<td>${Math.floor(p.stamina)}/${staminaMax(p)}</td>
-      ${num(i, 'acc', p.acc, 100)}${num(i, 'pow', p.pow, 100)}
+      ${stat(i, 'acc', p.acc)}${stat(i, 'pow', p.pow)}
       ${num(i, 'height', p.height, 230)}${num(i, 'wingspan', p.wingspan, 250)}${num(i, 'jump', p.jump, 120)}
       <td class="reach">${r.standing} / ${r.standJump} / ${r.running}</td>
-      ${OPP_STATS.map(([k]) => ten(i, k, p[k])).join('')}
+      ${OPP_STATS.map(([k]) => stat(i, k, p[k])).join('')}
     </tr>`;
     }).join('');
 
@@ -263,8 +263,8 @@ function renderSettings() {
       ${onum(i, 'num', p.num, 0, 99)}
       <td><input data-t="opp" data-i="${i}" data-k="name" value="${escapeHtml(p.name)}"></td>
       <td>${posTag(p)}</td>${hand('opp', i, p)}<td>${Math.floor(p.stamina)}/${staminaMax(p)}</td>
-      ${onum(i, 'acc', p.acc, 0, 100)}${onum(i, 'pow', p.pow, 0, 100)}
-      ${OPP_STATS.map(([k]) => onum(i, k, p[k], 1, 10)).join('')}
+      ${onum(i, 'acc', p.acc, 1, ABILITY.MAX)}${onum(i, 'pow', p.pow, 1, ABILITY.MAX)}
+      ${OPP_STATS.map(([k]) => onum(i, k, p[k], 1, ABILITY.MAX)).join('')}
       ${onum(i, 'height', p.height, 0, 230)}${onum(i, 'wingspan', p.wingspan, 0, 250)}${onum(i, 'jump', p.jump, 0, 120)}
       <td class="reach">${rg.recv.toFixed(2)} / ${rg.dive.toFixed(2)} / ${rg.aware.toFixed(2)}m</td>
       <td class="reach">${SERVE_ORDER.filter((id) => p.skills[id]).map((id) => `${SERVES[id].name} ${p.skills[id].lv}`).join(', ')}</td>
