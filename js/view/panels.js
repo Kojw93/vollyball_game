@@ -563,6 +563,7 @@ function showTab(name, back = false) {
   if (name === 'stat') renderSettings();
   if (name === 'squad') renderSquad();
   if (name === 'rec') renderRecords();
+  if (name === 'send') renderSend();
   if (name === 'league') renderLeague();
   if (name === 'scenario') renderScenario();
   if (name === 'game') renderGate();

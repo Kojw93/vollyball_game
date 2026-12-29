@@ -437,7 +437,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
     mark({ type: 'range', team: D, t0: tOver - 0.8, t1: tC + 0.2, idx: plan.idx });
 
-    const serve = b.kind === 'serve';
+    const serve = b.kind === 'serve', mc = plan.miscomm ? plan.miscomm.type : undefined;
     const what = { serve: '리시브', spike: '디그', tip: '팁 수비', roll: '연타 수비', soft: '원터치 공 수비', free: '찬스볼 받기', over: '넘어온 공 받기', joust: '경합 공 살리기', net: '네트에 걸린 공 살리기' }[b.kind] || '수비';
     const notes = plan.notes.filter((n) => !/몸쪽에서 기본/.test(n));
     if (plan.miscomm) {
@@ -446,6 +446,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
 
     if (!plan.touched) {
+      if (pendAtk && pendAtk.team === A) pendAtk.near = plan.idx; // 플레이 기록용: 못 받은 선수
       mark({ type: 'x', t0: tC, t1: tC + 99, x: b.land.x, y: b.land.y, color: '#ffffff' });
       // 주심 판정: 아슬아슬한 공이면 틀릴 수 있어요 (js/core/referee.js)
       //  블록에 맞은 공은 인이든 아웃이든 공격한 팀 득점이라, 나갔을 때 손에 맞은 걸 봤는지만 판정해요
@@ -454,7 +455,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       const isIn = call && !soft ? call.call === 'in' : plan.actualIn;
       if (serve) {
         ev({ k: 'srv', team: A, res: isIn ? 'ace' : 'err' });
-        if (isIn) ev({ k: 'rec', team: D, i: plan.idx, g: '=', noTouch: true });
+        if (isIn) ev({ k: 'rec', team: D, i: plan.idx, g: '=', noTouch: true, at: flip(D, cp), mc });
       }
       if (isIn) {
         say(tC, D, plan.idx, plan.pancake ? CAST.PANCAKE : CAST.RECV[b.kind] || '수비', '못 받음', 'bad');
@@ -475,12 +476,12 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
 
     act(D, plan.idx, serve ? 'receive' : 'dig');
-    const g = plan.grade;
+    const g = plan.grade, how = { g, z: plan.zone, at: flip(D, cp), mc }; // 플레이 기록용 (js/core/playlog.js)
     if (serve) {
       ev({ k: 'srv', team: A, res: g === '=' ? 'ace' : 'in' });
-      ev({ k: 'rec', team: D, i: plan.idx, g });
+      ev({ k: 'rec', team: D, i: plan.idx, ...how });
     } else if (b.kind === 'spike' || b.kind === 'tip' || b.kind === 'roll' || b.kind === 'soft' || b.kind === 'joust') {
-      ev({ k: 'dig', team: D, i: plan.idx, ok: g !== '=' });
+      ev({ k: 'dig', team: D, i: plan.idx, ok: g !== '=', kd: b.kind, ...how });
       if (g !== '=' && pendWin) { pendWin.atk.res = 'play'; pendWin = null; }
       if (g !== '=' && pendAtk) { pendAtk.res = 'play'; pendAtk = null; } // 받아 올렸으니 공격은 성공도 범실도 아님
       if (b.kind === 'soft' && g !== '=' && pendEff && pendEff.team === D) ev({ k: 'blkEff', team: D, i: pendEff.i });
@@ -619,7 +620,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const chance = Math.max(R.JOUST_MIN, Math.min(1 - R.JOUST_MIN, 1 / (1 + Math.exp(force(PD) - force(PA)))));
     const aWins = rand() < chance;
     const [W, wi, L, li] = aWins ? [A, i, D, j] : [D, j, A, i];
-    const atk = ev({ k: 'atk', team: A, i, back: false, ty: 'open', res: null, set });
+    const atk = ev({ k: 'atk', team: A, i, back: false, ty: 'open', res: null, set, nm: '경합' });
     ev({ k: 'blkA', team: D, i: j });
     if (aWins) pendAtk = atk;
     else pendWin = { team: D, i: j, atk };
@@ -730,7 +731,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     act(A, st.index, 'toss');
     say(tSet, A, st.index, high ? '2단 연결' : '토스', st.fail ? '빗나감' : st.label, st.fail ? 'bad' : 'ok');
     pose(A, st.index, st.toss === 'under' ? 'receive' : /^jump/.test(st.toss) ? 'setJump' : 'set', tSet);
-    const setEv = ev({ k: 'set', team: A, i: st.index, ok: false });
+    const setEv = ev({ k: 'set', team: A, i: st.index, ok: false, how: play ? how : '', er: st.err, hi: high || undefined });
     const sk = key(A, st.index);
     mark({ type: 'face', key: sk, t0: t + st.go, t1: tSet + 0.3, dir: flipDir(A, st.facing) });
     mark({ type: 'text', t0: tSet - 0.25, t1: tSet + st.flight, follow: sk, dy: -1.35, box: true,
@@ -790,6 +791,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const tGo = tSet - read.k * (read.k > 0 ? R.GUESS.LEAD : R.GUESS.LATE);
     if (called) log(D, `상대 공격 예측: ${PLAYS[called].name} → ${read.k > 0 ? '맞음! 먼저 움직임' : `틀림 (${st.label}), ${read.k < 0 ? '늦게 움직임' : '방향은 맞지만 예측보다 느린 공'}`}${read.k && st.flight >= R.GUESS.SLOW ? ' · 높은 공이라 차이는 작음' : ''}`);
     const blk = moveBlockers(D, hitR, tSet, tHit, play && play.fake, high && rand() < R.HIGH_THIRD, a.none ? null : netCross(hitR, flip(A, a.land)), read, tGo);
+    blk.called = called;
     // 수비 대형: 블록에 안 뜨는 선수들이 공격이 오는 쪽을 보고 수비 자리로 (js/core/formation.js DEF_TABLE)
     if (blk.useTable) {
       const hx = flip(D, hitR).x;
@@ -802,6 +804,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
     if (a.none) {
       act(A, ai, 'attack');
+      ev({ k: 'free', team: A, i: ai, safe });
       pose(A, ai, 'set', tHit);
       mark({ type: 'text', t0: tHit - 0.1, t1: tHit + 1.0, follow: ak, dy: -1.35, text: safe ? '안전하게 넘기기' : '공격 못 함 → 넘기기', color: safe ? '#ffd23f' : '#ff7a7a' });
       say(tHit, A, ai, safe ? '안전하게 넘김' : '공격 못 하고 넘김', '', safe ? 'ok' : 'bad');
@@ -908,7 +911,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const hitR = c || { ...flip(A, a.hit), h: ATTACK_RULES.HIT_H };
     const kind = SOFT_ATTACKS.includes(a.id) ? a.id : 'spike';
     // 공격 종류 (KOVO 기록): 공격 유형의 종류, 뒷줄 선수가 때리면 "후위"
-    pendAtk = ev({ k: 'atk', team: A, i: ai, back: !teams[A].front.includes(ai), ty: play ? play.type : 'open', res: null, set });
+    pendAtk = ev({ k: 'atk', team: A, i: ai, back: !teams[A].front.includes(ai), ty: play ? play.type : 'open', res: null, set,
+      nm: play ? play.name : '', sh: a.id, from: a.hit, to: a.land, bn: blk.inBlock.length, pr: blk.called || undefined, pk: blk.guess || undefined }); // 둘째 줄은 플레이 기록용 (js/core/playlog.js)
     const atkName = (play ? play.name + ' · ' : '') + ATTACKS[a.id].name;
     const tgtA = flip(A, a.target);
     if ([DIRECT_PLAY, PUSH_PLAY, DUMP_PLAY].includes(play)) say(tHit, A, ai, `${play.name}!`, word || (play === DIRECT_PLAY ? ATTACKS[a.id].name : ''), 'good');
