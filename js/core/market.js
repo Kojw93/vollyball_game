@@ -373,7 +373,6 @@ function finishComps() {
     }
     payComp(k);
   }
-  if (m.faFirst) m.weak = weakOrder(); // 스타 외국인이 좋아하는 팀 순서 (js/core/foreign.js)
   m.step = m.faFirst ? 'imp' : 'trade';
 }
 

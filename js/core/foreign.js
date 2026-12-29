@@ -89,11 +89,11 @@ function openImports() {
 //  예: SOOP 이 이즈쉬에에게 제안하면 늘 SOOP. 선수 고유 이름의 앞부분이 실제 2026-27 팀이에요. 화면에는 알려 주지 않아요
 //  자스티스는 지난 시즌 팀(현대건설)이 먼저 협상하고, 거기서 계약을 못 했을 때부터 실제 팀(흥국생명)이 우선이에요 (importRound)
 const isRealMove = (x, team) => !!book.market.full && x.id.split(':')[0] === team;
-// 스타·레전드는 자유계약에서 약한 팀부터 좋아해요 (12/29 사용자 결정). 국내 FA 와 보상이 끝났을 때의 국내 선수만으로 전력을 매겨요 → [가장 약한 팀, …, 가장 센 팀]
+// 스타·레전드는 자유계약에서 약한 팀부터 좋아해요 (12/29 사용자 결정). 전력은 계약 직전, 그러니까 협상 차수를 시작할 때의 선수단으로 매겨요.
+//  2026년에는 드래프트로 뽑은 외국인까지 들어가고, 2027년부터는 앞 차수에 계약한 외국인·아시아쿼터가 들어가요 → [가장 약한 팀, …, 가장 센 팀]
 function weakOrder() {
-  const old = leagueSquads;
-  leagueSquads = Object.fromEntries(TEAM_IDS.map((t) => [t, domestic(t)]));
-  try { return makePreview(TEAM_IDS).map((r) => r.id).reverse(); } finally { leagueSquads = old; }
+  leagueSquads = book.squads;
+  return makePreview(TEAM_IDS).map((r) => r.id).reverse();
 }
 const canBid = (x, team) => !x.deal && !x.fixed && (!x.lock || x.lock === team);
 // 우리 제안 바꾸기. 안 되면 이유를 돌려줘요
@@ -215,8 +215,7 @@ fixOldOrder();
 
 // ---------- 협상 한 차수 ----------
 function importRound() {
-  const m = book.market;
-  m.weak ||= weakOrder(); // 이 규칙이 생기기 전에 연 이적시장
+  const m = book.market, weak = weakOrder();
   const bids = new Map(m.imp.map((x) => [x, []]));
   for (const t of TEAM_IDS) {
     if (t === m.my) { for (const x of m.imp) if (x.offer && canBid(x, t)) bids.get(x).push({ t, usd: x.offer }); continue; }
@@ -228,7 +227,7 @@ function importRound() {
     // 국내 선수와 다르게 팀 전력은 안 봐요. 연봉 상한 때문에 제안이 같아지면 강한 팀만 좋은 선수를 데려가서요 (12/28 사용자 결정)
     for (const b of list) b.v = b.usd * (b.t === x.from ? R.HOME : 1) * (1 + R.NOISE * (Math.random() * 2 - 1));
     list.sort((a, b) => b.v - a.v);
-    if (starOf(x.id)) list.sort((a, b) => m.weak.indexOf(a.t) - m.weak.indexOf(b.t)); // 원하는 연봉만 맞으면 약한 팀부터
+    if (starOf(x.id)) list.sort((a, b) => weak.indexOf(a.t) - weak.indexOf(b.t)); // 원하는 연봉만 맞으면 약한 팀부터
     x.bids = list.length;
     const ok = list.find((b) => isRealMove(x, b.t) && openSlots(b.t, x.k) > 0)
       || list.find((b) => b.usd >= x.ask * IMPORT_RULES.ACCEPT[m.impRound] && openSlots(b.t, x.k) > 0);
