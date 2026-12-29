@@ -7,7 +7,7 @@
 //  scope: 'rally' 이번 랠리 / 'set' 이번 세트 / 'match' 이번 경기
 //  fast: false = 직접 관전 (보통 속도로 보여줘요), true = 결과만 보기 (시간을 빨리 넘겨서 끝난 결과만)
 //  우리 팀 결정은 이렇게 대신 해요 (임시):
-//   선발 = 지난 세트 선발(첫 세트는 기본 선발) 그대로 · 우리 서브 = 감독 모드 "선수 자율"
+//   엔트리 = 지난 경기 엔트리(없으면 기본 엔트리) · 선발 = 지난 세트 선발(첫 세트는 기본 선발) 그대로 · 우리 서브 = 감독 모드 "선수 자율"
 //   교체·리베로·작전타임 = 상대 팀과 같은 CPU 규칙 (js/core/squad.js cpuSquad)
 const AUTO_PLAY = {
   WATCH_NEXT: 1.5, // 직접 관전: 결과를 이만큼(초) 보여준 뒤 다음 랠리
@@ -59,6 +59,10 @@ function autoTick() {
   const ph = game.phase;
   if (ph === 'lineup') {
     if (ap.stopping) { endAutoPlay(false); return; }
+    if (game.entryDraft) { // 1세트: 엔트리부터
+      confirmLineup();
+      if (game.entryDraft) { endAutoPlay(false); return; }
+    }
     confirmLineup();
     if (game.phase === 'lineup') endAutoPlay(false); // 선발에 문제가 있으면 (안내는 confirmLineup 이 보여줘요)
   } else if (ph === 'aim') {

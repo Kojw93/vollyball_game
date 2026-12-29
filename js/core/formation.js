@@ -50,7 +50,8 @@ const ROTATION_NO = { 1: 1, 6: 2, 5: 3, 4: 4, 3: 5, 2: 6 }; // 기준 세터 자
 // 표 좌표 → 팀 기준 좌표 (팀 기준: x 가 작은 쪽이 그 팀의 오른쪽, y 9 = 네트)
 const tableToTeam = ([fromLeft, fromNet]) => ({ x: 9 - fromLeft, y: 9 - fromNet });
 
-const isSetterP = (p) => !!(p && (p.setter || p.pos === 'S'));
+//  세터를 이번 경기 리베로로 정했으면(js/core/entry.js) 세터로 안 쳐요
+const isSetterP = (p) => !!(p && (p.setter || p.pos === 'S') && !(typeof isLibero === 'function' && isLibero(p)));
 
 // 경기장의 세터들. rot = [1번 자리 slot, ...6번], players = slot 순서의 선수
 //  돌려주는 값: [{ slot, zone }] (zone = 자리 번호 1~6)

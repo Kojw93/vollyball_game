@@ -26,6 +26,7 @@ const SLOT_KEYS = [
   'vb_court_v1',     // 연습 경기를 하는 경기장 (js/view/homes.js)
   'vb_our_v2',       // 우리 팀 선수단 (능력치 고친 것 포함)
   'vb_opp_v2',       // 상대 팀 선수단
+  'vb_entry_v1',     // 우리 팀의 지난 경기 엔트리와 리베로 (js/core/entry.js)
   'vb_match_v1',     // 경기 메뉴의 경기 (점수 · 세트 · 로테이션 · 교체)
   'vb_bigid_v1',     // 큰 저장소에서 이 슬롯의 번호 (리그 시즌 · 지난 시즌, js/core/bigstore.js)
   'vb_seasoninfo_v1', // 리그 시즌 요약 (슬롯 목록에 보여줄 것)
@@ -41,7 +42,7 @@ const SLOT_KEYS = [
 ];
 const SLOT_KEY_SET = new Set(SLOT_KEYS);
 // 그중에서 연습 경기 / 리그 경기가 따로 쓰는 것
-const CTX_KEYS = ['vb_teams_v1', 'vb_our_v2', 'vb_opp_v2', 'vb_match_v1', 'vb_lastbox_v1', 'vb_server_v1'];
+const CTX_KEYS = ['vb_teams_v1', 'vb_our_v2', 'vb_opp_v2', 'vb_entry_v1', 'vb_match_v1', 'vb_lastbox_v1', 'vb_server_v1'];
 const CTX_KEY_SET = new Set(CTX_KEYS);
 const ACTIVE_SLOT_KEY = 'vb_slot_v1';
 const slotPrefix = (n) => `vb_s${n}:`;
