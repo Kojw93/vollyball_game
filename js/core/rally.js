@@ -397,6 +397,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0, ...(b.kind === 'spike' ? spikeDig(b.quick) : {}), ...(b.recv || {}),
       ballSpeed: dist(b.from, b.land) / b.dur,
       ballAt: (q) => flip(D, segAt(seg, q)), descent, skip: [...earlySkip(early, teams[D].setter, flip(D, b.land)), ...(b.skip || [])],
+      chase: b.kind === 'soft', // 원터치된 공은 나가면 우리 실점이라 끝까지 쫓아가요
     }, rand);
     for (const i of Object.keys(plan.tracks)) {
       tlPath(tl, key(D, +i), b.t0, plan.tracks[i].map((p) => flip(D, p)), plan.dt);
@@ -412,7 +413,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     if (plan.idx != null && !(plan.wfs && plan.wfs[plan.idx] && plan.wfs[plan.idx].fell)) {
       const at = pos(D, plan.idx, tC), side = cp.x - at.x;
       const slow = b.kind !== 'serve' && b.kind !== 'spike';
-      if (plan.touched || plan.actualIn) { // 못 받았어도 몸을 던져 봄
+      if (plan.touched || plan.actualIn || b.kind === 'soft') { // 못 받았어도 몸을 던져 봄
         const kind = planPose(plan, b.kind !== 'serve', dist(at, cp), slow);
         pose(D, plan.idx, kind, tC, { side, miss: !plan.touched, to: { x: cp.x, y: cp.y }, ...((plan.zone === 'dive' || !plan.touched) && !fliesIn(kind) ? { lunge: { x: cp.x, y: cp.y } } : {}) });
       }
