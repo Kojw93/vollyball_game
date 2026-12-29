@@ -2,7 +2,7 @@
 //  새 외국인 · 아시아쿼터 선수 파일 (지어낸 선수들이에요. 실제 선수가 아니에요)
 //  - 리그가 2027-28 시즌으로 넘어가면 실제 명단이 없어서, 새로 오는 외국인 선수는 여기서 만들어요.
 //  - 선수 고유 이름(id) 하나만 있으면 이름·키·능력치·겉모습이 늘 똑같이 나와요. 그래서 저장은 id 만 해요.
-//      id = 'new:F26-3-k7'  → new: 지어낸 선수 / F 외국인, A 아시아쿼터 (뒤에 b 가 붙으면 시즌 중 대체 선수, s 면 스타, l 이면 레전드) / 26 = 2026년에 나타남 / 3 = 이 리그에서 몇 번째로 만든 선수 (이름 순서) / k7 = 리그마다 다른 글자
+//      id = 'new:F26-3-k7'  → new: 지어낸 선수 / F 외국인, A 아시아쿼터 (뒤에 b 가 붙으면 시즌 중 대체 선수) / 26 = 2026년에 나타남 / 3 = 이 리그에서 몇 번째로 만든 선수 (이름 순서) / k7 = 리그마다 다른 글자
 //  - 능력치는 지금 뛰는 실제 외국인·아시아쿼터 선수 14명과 비슷한 수준으로 맞춘 임시값이에요 (NEWCOMER 숫자).
 // =====================================================================
 
@@ -42,12 +42,6 @@ const NEWCOMER = {
   KEY: { OP: [8], OH: [2, 8], MB: [8, 9], S: [7], L: [2] }, // 실력(q)에 따라 크게 달라지는 능력치 (위 순서의 번호)
   SPREAD: 0.9,  // 선수마다 실력이 얼마나 다른지
   BACKUP: -0.8, // 시즌 중에 구하는 대체 선수는 이만큼 약해요
-  // 스타 · 레전드 (12/29 사용자 요청: 평균적인 선수만 나오지 말고 낮은 확률로). 숫자는 모두 임시값이에요
-  //  key: 포지션에서 가장 중요한 능력치(KEY)의 [최저, 최고], up: 나머지 능력치에 더하기, serve: 서브에 더하기, max: 나머지 능력치의 최고
-  STAR: {
-    s: { name: '스타', icon: '⭐', key: { F: [15, 17], A: [14, 16] }, up: 1.5, serve: 2, max: 15 },   // 세계 정상급
-    l: { name: '레전드', icon: '👑', key: { F: [18, 20], A: [17, 19] }, up: 3, serve: 4, max: 17 }, // 역대 최고
-  },
   HEIGHT: { F: { OP: 191, OH: 187, MB: 192 }, A: { OP: 185, OH: 180, MB: 189, S: 178, L: 169 } },
 };
 
@@ -63,8 +57,6 @@ function textRandom(text) {
   };
 }
 const isNewcomer = (id) => id.startsWith('new:');
-// 스타·레전드면 NEWCOMER.STAR 의 값, 아니면 null
-const starOf = (id) => (id && isNewcomer(id) && NEWCOMER.STAR[id[5]]) || null;
 // id → 선수 정보 (teams.js personOf 와 같은 모양 + ratings 능력치, look 겉모습, nat 나라)
 const newcomerCache = {};
 function newcomer(id) { return (newcomerCache[id] ||= makeNewcomer(id)); }
@@ -80,12 +72,11 @@ function makeNewcomer(id) {
   const [, tall, skins, hairs] = N[kind][nat];
   const [pos] = weigh(N.POS[kind], (v) => v);
   const q = bell() * 2 * N.SPREAD + (backup ? N.BACKUP : 0);
-  const ratings = {}, star = starOf(id);
+  const ratings = {};
   RATING_KEYS.forEach((k, i) => {
     const serve = i < 2, big = N.KEY[pos].includes(i);
-    if (star && big) { const [lo, hi] = star.key[kind]; ratings[k] = lo + Math.floor(rand() * (hi - lo + 1)); return; }
-    const v = N.RATE[kind][pos][i] + (star ? (serve ? star.serve : star.up) : 0) + (serve ? bell() * 3.5 + q * 0.5 : bell() * 1.44 + q * (big ? 1.36 : 0.4));
-    ratings[k] = toAbility(Math.min(star ? star.max : serve ? 15.5 : big ? 14 : 12, v)); // 보통 선수는 여기까지
+    const v = N.RATE[kind][pos][i] + (serve ? bell() * 3.5 + q * 0.5 : bell() * 1.44 + q * (big ? 1.36 : 0.4));
+    ratings[k] = toAbility(Math.min(serve ? 15.5 : big ? 14 : 12, v)); // V-리그에 오는 선수는 여기까지 (세계 정상급은 안 와요)
   });
   const hair = kind === 'F' && skins.includes('deep') && rand() < 0.4 ? 'puff' : pick(['low_pony', 'low_pony-sweep', 'low_pony-curtain', 'pony_st', 'pony_st-sweep', 'pony_wavy', 'bun_lo', 'bun_hi', 'bob_side', 'halfup-see']);
   const look = [hair, hair === 'puff' ? 'K' : pick([...hairs]), pick(['round', 'almond', 'cat', 'calm', 'droop']), pick(['arch', 'curve', 'straight_thin', 'curve_thin', 'bold']), pick(skins)].join(' ').trim();
