@@ -22,6 +22,7 @@ const IMPORT_RULES = {
   LEAVE: 0.35,       // 시즌이 끝나고 해외 리그로 떠날 확률
   NEW: { F: 9, A: 14 }, // 시즌마다 새로 오고 싶어 하는 선수 수
   POOL: { F: 5, A: 7 }, // 시즌 중 교체 후보를 적어도 이만큼
+  STAR: { s: 0.2, l: 0.05 }, // 해마다 외국인·아시아쿼터 새 후보 중에 스타 / 레전드가 한 명 나올 확률 (종류마다 따로, 많아야 한 명). 12/29 사용자: 재미로 넣은 거라 나중에 없앨 예정 → 둘 다 0 으로 바꾸면 더는 안 나와요
   STAY: 0.5,         // 계약을 못 한 선수가 교체 후보로 남아 있을 확률
   // 원하는 금액: [보통 선수, 실력에 따라 더하기, 최저] (만 달러)
   ASK: { F: [24, 4, 14], A: [12.5, 2.5, 6] },
@@ -45,11 +46,12 @@ function usdAsk(id, k, yr) {
 }
 // 지금 리그에 있는 이름과 안 겹치는 새 선수 n명 (backup = 시즌 중 대체 선수, also = 이름을 더 피할 선수들)
 function newImports(k, n, backup = false, also = []) {
+  const r = backup ? 1 : Math.random(), S = IMPORT_RULES.STAR, star = r < S.l ? 'l' : r < S.l + S.s ? 's' : ''; // 이번에 나올 스타·레전드
   const names = new Set([...TEAM_IDS.flatMap((t) => book.squads[t]).map((c) => c.id), ...(book.pool || []).map((x) => x.id),
     ...also].map(pname0));
   const out = [];
   for (let guard = 0; out.length < n && guard < 300; guard++) {
-    const id = `new:${k}${backup ? 'b' : ''}${book.year % 100}-${book.made[k]++}-${book.seed}`;
+    const id = `new:${k}${backup ? 'b' : out.length ? '' : star}${book.year % 100}-${book.made[k]++}-${book.seed}`;
     if (names.has(pname0(id))) continue;
     names.add(pname0(id));
     out.push(id);
@@ -87,6 +89,12 @@ function openImports() {
 //  예: SOOP 이 이즈쉬에에게 제안하면 늘 SOOP. 선수 고유 이름의 앞부분이 실제 2026-27 팀이에요. 화면에는 알려 주지 않아요
 //  자스티스는 지난 시즌 팀(현대건설)이 먼저 협상하고, 거기서 계약을 못 했을 때부터 실제 팀(흥국생명)이 우선이에요 (importRound)
 const isRealMove = (x, team) => !!book.market.full && x.id.split(':')[0] === team;
+// 스타·레전드는 자유계약에서 약한 팀부터 좋아해요 (12/29 사용자 결정). 국내 FA 와 보상이 끝났을 때의 국내 선수만으로 전력을 매겨요 → [가장 약한 팀, …, 가장 센 팀]
+function weakOrder() {
+  const old = leagueSquads;
+  leagueSquads = Object.fromEntries(TEAM_IDS.map((t) => [t, domestic(t)]));
+  try { return makePreview(TEAM_IDS).map((r) => r.id).reverse(); } finally { leagueSquads = old; }
+}
 const canBid = (x, team) => !x.deal && !x.fixed && (!x.lock || x.lock === team);
 // 우리 제안 바꾸기. 안 되면 이유를 돌려줘요
 function setImportOffer(id, usd) {
@@ -207,7 +215,9 @@ fixOldOrder();
 
 // ---------- 협상 한 차수 ----------
 function importRound() {
-  const m = book.market, bids = new Map(m.imp.map((x) => [x, []]));
+  const m = book.market;
+  m.weak ||= weakOrder(); // 이 규칙이 생기기 전에 연 이적시장
+  const bids = new Map(m.imp.map((x) => [x, []]));
   for (const t of TEAM_IDS) {
     if (t === m.my) { for (const x of m.imp) if (x.offer && canBid(x, t)) bids.get(x).push({ t, usd: x.offer }); continue; }
     for (const x of cpuImportPicks(t, m.imp)) bids.get(x).push({ t, usd: Math.min(usdCap(x.k, x.yr), Math.round(x.ask * (0.96 + 0.04 * m.impRound + Math.random() * 0.12))) });
@@ -218,6 +228,7 @@ function importRound() {
     // 국내 선수와 다르게 팀 전력은 안 봐요. 연봉 상한 때문에 제안이 같아지면 강한 팀만 좋은 선수를 데려가서요 (12/28 사용자 결정)
     for (const b of list) b.v = b.usd * (b.t === x.from ? R.HOME : 1) * (1 + R.NOISE * (Math.random() * 2 - 1));
     list.sort((a, b) => b.v - a.v);
+    if (starOf(x.id)) list.sort((a, b) => m.weak.indexOf(a.t) - m.weak.indexOf(b.t)); // 원하는 연봉만 맞으면 약한 팀부터
     x.bids = list.length;
     const ok = list.find((b) => isRealMove(x, b.t) && openSlots(b.t, x.k) > 0)
       || list.find((b) => b.usd >= x.ask * IMPORT_RULES.ACCEPT[m.impRound] && openSlots(b.t, x.k) > 0);

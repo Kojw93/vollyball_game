@@ -32,7 +32,7 @@ function rosterTable(groups, opt = {}) {
   const row = ({ p, mark }) => {
     const f = Math.max(0, p.stamina) / staminaMax(p);
     const st = f < SQUAD_RULES.CPU_SUB_LOW ? 'low' : f < SQUAD_RULES.LOW ? 'mid' : '';
-    const label = `<small class="ro-no">${p.num}</small> ${escapeHtml(p.name)}${p.captain ? `<small class="cap">${p.captain}</small>` : ''}`; // 폰 세로에서도 다 들어가게 짧게
+    const label = `<small class="ro-no">${p.num}</small> ${escapeHtml(p.name)}${starMark(p.id)}${p.captain ? `<small class="cap">${p.captain}</small>` : ''}`; // 폰 세로에서도 다 들어가게 짧게
     return `<tr><td class="nm">${mark ? `<small class="ro-at" title="${mark}번 자리">${mark}</small>` : ''}${posTag(p)} ${opt.name ? opt.name(p, label) : label}</td>
       ${opt.stamina ? `<td class="ro-st ${st}">${Math.floor(p.stamina)}</td>` : ''}${ROSTER_COLS.map(([, , val, color]) => {
     const v = val(p);

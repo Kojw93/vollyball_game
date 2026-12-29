@@ -257,7 +257,7 @@ document.getElementById('league').addEventListener('click', async (e) => {
     pickSeason(null); leagueTab = 'table'; awardShown = false; leagueRun.error = '';
     renderLeague();
   } else if (act === 'start') {
-    if (beginSeason(b.dataset.my || null, +document.getElementById('lgRounds').value, startPick())) leagueTab = 'market';
+    if (beginSeason(b.dataset.my || null, +document.getElementById('lgRounds').value, startPick())) { leagueTab = 'market'; window.scrollTo(0, 0); }
     mkMsg = ''; mkPos = '';
     pickMy = undefined; pickRounds = null; pickMarket = null;
     pickSeason(null); awardShown = false; leagueRun.error = '';

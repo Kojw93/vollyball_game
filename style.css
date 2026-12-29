@@ -457,6 +457,7 @@ button.small.danger { color: var(--bad); border-color: var(--bad); }
 #leagueGate { line-height: 1.7; margin-top: 8px; }
 #leagueGate p { margin: 0 0 6px; }
 .tp-card section > p { margin: 4px 0 8px; font-size: 14px; }
+.star-mark { font-size: 0.85em; }
 .gate-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 button.small.go { color: #1b1300; background: var(--accent); border-color: var(--accent); font-weight: 700; }
 .slot-card.off { opacity: 0.5; }

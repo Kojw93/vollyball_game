@@ -24,7 +24,8 @@ function won(v) {
   return (v < 0 ? '-' : '') + ([e ? e + '억' : '', m ? m.toLocaleString() + '만' : ''].filter(Boolean).join(' ') || '0');
 }
 const mkP = (id) => playerOf(id);
-const mkName = (id) => `${posTag(mkP(id))} <b>${escapeHtml(mkP(id).name)}</b>`;
+const starMark = (id) => { const s = starOf(id); return s ? ` <span class="star-mark" title="${s.name} 선수">${s.icon}</span>` : ''; }; // 스타 ⭐ · 레전드 👑 (js/core/newcomers.js)
+const mkName = (id) => `${posTag(mkP(id))} <b>${escapeHtml(mkP(id).name)}</b>${starMark(id)}`;
 // 포지션마다 중요한 능력치만 짧게
 const mkSkill = (id) => [ageText(id), ...SCOUT_RULES.STAR_STATS[mkP(id).pos].map(([n, val]) => `${n} ${val(mkP(id))}`)].filter(Boolean).join(' · '); // "24세 · 공격 9 · …"
 const needText = (c) => (c.k === 'F' ? '외국인' : c.k === 'A' ? '아시아쿼터' : c.need <= 1 ? '<b>이번 시즌</b>' : `${c.need}시즌`);
@@ -56,7 +57,7 @@ function renderMarket() {
     const step = names.indexOf(m.step === 'imp' ? (m.fd && !foreignOn(m) ? '아시아' : '외국인') : typeof m.step === 'number' ? 'FA 협상' : m.step === 'comp' ? '보상' : m.step === 'draft' ? '드래프트' : '트레이드');
     const bar = names.map((n, i) => `<li class="${i === step ? 'on' : i < step ? 'done' : ''}">${n}</li>`).join('');
     return `<h3 class="mk-title">🔁 ${seasonName(m.year)} 이적시장 <small class="note">${tname(m.my)} · 연봉 ${won(capOf(m.year).base)} + 옵션 ${won(capOf(m.year).opt)}</small></h3>
-      <ol class="mk-steps">${bar}</ol>${mkMsg ? `<p class="note bad">⚠ ${mkMsg}</p>` : ''}
+      <ol class="mk-steps">${bar}</ol>${mkMsg ? `<p class="note bad">⚠ ${mkMsg}</p>` : ''}${m.step === 'imp' || beforeImports(m) ? starNews(m) : ''}
       ${m.step === 'imp' ? (foreignOn(m) ? foreignView(m) : importView(m)) : m.step === 'comp' ? compView(m) : m.step === 'trade' ? openTradeView(m) : m.step === 'draft' ? draftView(m) : faView(m)}
       <p><button class="link" data-mk="undo">이적시장 처음부터 다시</button></p>`;
   }
@@ -72,6 +73,14 @@ const mkWho = (id) => `${mkName(id)} <small>${natOf(id) ? natOf(id) + ' · ' : '
 const fromText = (m, x) => (x.from ? `${teamDot(x.from)}${tname(x.from)} · 한국 ${x.yr}년차${x.yr > 1 && m.full ? ' 이상' : ''}` : isNewcomer(x.id) ? '새 선수' : x.yr > 1 ? '한국에서 뛴 적이 있어요' : '한국은 처음이에요');
 const lockNote = (l) => l.filter((x) => x.lock).map((x) => ` ${escapeHtml(pname0(x.id))} 선수는 ${tname(x.lock)}이 먼저 협상해요.`).join('');
 const leftNote = (m) => { const l = book.log.filter((n) => n.year === m.year && n.type === 'left' && n.from === m.my); return l.length ? `<p class="note">✈️ 우리 팀을 떠나 해외 리그로 간 선수: ${l.map((n) => mkName(n.id)).join(', ')}</p>` : ''; };
+// 이번 시장에 나온 스타·레전드 소식
+function starNews(m) {
+  const l = (m.imp || []).filter((x) => starOf(x.id) && !x.deal && !x.held);
+  if (!l.length) return '';
+  const free = l.some((x) => !x.fixed), weak = !beforeImports(m) && m.weak; // fixed = 드래프트로 뽑는 외국인이라 선수가 팀을 고르지 않아요
+  return `<div class="mk-box mk-star">${l.map((x) => `<p>${starOf(x.id).icon} <b>${starOf(x.id).name} 선수</b>가 나왔어요! ${mkWho(x.id)} <small>${KIND_NAME[x.k]} · ${mkSkill(x.id)}</small></p>`).join('')}
+    ${free ? `<p class="note">${l.some((x) => x.fixed) ? '아시아쿼터의 ' : ''}스타·레전드 선수는 원하는 연봉만 맞으면 <b>전력이 약한 팀</b>부터 골라요. ${weak ? `좋아하는 순서: ${m.weak.map((t) => (t === m.my ? `<b>${tname(t)}</b>` : tname(t))).join(' → ')}` : 'FA와 보상이 끝났을 때의 국내 선수로 전력을 매겨요.'}</p>` : ''}</div>`;
+}
 // 외국인·아시아쿼터 후보 한 줄 (act = 오른쪽 버튼)
 const impRow = (m, x, act = '') => `<li class="${x.from === m.my ? 'mine' : ''}"><div class="who">${mkWho(x.id)}<br><small>${fromText(m, x)}</small><br><small>${mkSkill(x.id)}</small></div>
       <div class="ask"><small>${x.fixed ? '정해진' : '원하는'} 연봉</small> <b>${usd(x.ask)}</b></div><div class="act">${act}</div></li>`;
@@ -344,7 +353,7 @@ function ruleView() {
       <li><b>트레이드</b>: 이적시장 때와, 시즌 중에는 3라운드까지 할 수 있어요. 실제 규정도 4라운드가 시작되면 국내 선수를 못 옮겨요. 짧은 시즌이면 절반까지예요 (4라운드면 2라운드, 2라운드면 1라운드).</li>
       <li><b>외국인·아시아쿼터 계약</b>: 한 시즌씩 계약하고, 시즌 사이에 자유계약으로 팀을 옮겨요. 외국인은 2027-28 시즌부터 자유계약이고, 2026-27 시즌에는 드래프트로 뽑아요. 재계약할 팀을 먼저 정하고, 구슬 140개(7위 35, 6위 30, 5위 25, 4위 20, 3위 15, 2위 10, 1위 5개)로 순서를 뽑아서 한 팀씩 뽑아요. 트레이드는 할 수 없어요. 연봉 상한은 외국인 ${IMPORT_RULES.CAP.F[1]}만 달러, 아시아쿼터 1년차 ${IMPORT_RULES.CAP.A[0]}만, 2년차부터 ${IMPORT_RULES.CAP.A[1]}만 달러예요. 샐러리캡에는 안 들어가요.</li>
       <li><b>외국인 교체</b>: 시즌 중에는 5라운드까지, 외국인과 아시아쿼터를 각각 ${IMPORT_RULES.SWAPS}번 바꿀 수 있어요. 짧은 시즌은 4라운드면 3라운드, 2라운드면 1라운드까지예요. 개막 전에 바꾸는 건 세지 않아요.</li>
-      <li>새로 오는 외국인·아시아쿼터 선수는 게임이 지어낸 선수예요.</li>
+      <li>새로 오는 외국인·아시아쿼터 선수는 게임이 지어낸 선수예요. 해마다 낮은 확률로 ⭐ 스타(${Math.round(IMPORT_RULES.STAR.s * 100)}%)나 👑 레전드(${Math.round(IMPORT_RULES.STAR.l * 100)}%) 선수가 나와요 (외국인과 아시아쿼터를 따로 뽑아요). 자유계약에서는 원하는 연봉만 맞으면 전력이 약한 팀부터 골라요. 전력은 국내 선수 FA와 보상이 끝났을 때로 매겨요.</li>
       <li><b>신인 드래프트</b> (시즌 시작 바로 전. "바로 1라운드부터" 시작한 리그는 2027-28 시즌부터): 고3과 전에 안 뽑힌 대학·실업 선수가 신청해요. 지난 시즌 최종 순위의 역순으로 구슬 100개(7위 35, 6위 30, 5위 20, 4위 8, 3위 4, 2위 2, 1위 1개)를 넣고 순서를 뽑아요. 2라운드는 1라운드의 반대 순서이고, 4라운드까지 한 다음 수련선수를 뽑아요. 건너뛸 수도 있어요.</li>
       <li><b>재외동포 선수</b>: 한국계 해외 선수도 드래프트에 신청할 수 있고, 뽑히면 국내 선수로 쳐요. 한 팀이 한 시즌에 1명까지 뽑고, 2명까지 데리고 있을 수 있어요. 게임에서는 해마다 0~2명이 신청해요.</li>
       <li><b>신인 연봉</b>: 1라운드 4,500만~5,500만, 2라운드 3,500만~4,500만, 3라운드 3,500만, 4라운드 3,000만, 수련선수 2,300만원이에요. 게임에서는 수련선수도 바로 경기에 나올 수 있어요.</li>

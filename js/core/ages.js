@@ -13,7 +13,7 @@ const AGE_RULES = {
   OPENING: [10, 31],  // 시즌 개막일 [월, 일]
   SCHOOL: { H: 16, U: 19 }, // 입학하는 해에 되는 나이
   // 지어낸 선수가 처음 나온 해에 되는 나이 [가장 어리게, 가장 많게] (임시)
-  NEW: { C: [22, 30], K: [19, 24], F: [22, 31], A: [21, 29] }, // 실업팀 경력 선수, 재외동포, 외국인, 아시아쿼터
+  NEW: { C: [22, 30], K: [19, 24], F: [22, 31], A: [21, 29], s: [24, 31], l: [28, 34] }, // 실업팀 경력 선수, 재외동포, 외국인, 아시아쿼터, 스타, 레전드
   GUESS: [21, 28],    // 생년월일 자료가 없는 실제 실업 선수의 2026년 나이 (임시)
 };
 // 프로: 원래 등번호와 생년월일 여섯 자리 (선수 고유 이름이 '팀:원래 등번호' 예요)
@@ -55,7 +55,7 @@ function birthOf(id) {
 }
 function findBirth(id) {
   const R = AGE_RULES;
-  if (isNewcomer(id)) return makeBirth(id, 2000 + parseInt(id.slice(4).match(/\d+/)[0], 10), R.NEW[id[4]]);
+  if (isNewcomer(id)) return makeBirth(id, 2000 + parseInt(id.slice(4).match(/\d+/)[0], 10), R.NEW[id[5]] || R.NEW[id[4]]);
   if (isAmateur(id)) {
     const { club, year } = amateurOf(id);
     if (id.endsWith('.real')) {
