@@ -248,6 +248,22 @@ button.link { background: none; border: none; color: var(--muted); text-decorati
 @media (max-width: 480px) { .lu-cell select { padding: 4px 2px; font-size: 11px; } }
 .lu-lib { font-size: 12px; margin-right: 8px; }
 .lu-err { color: #ff7a7a; font-size: 12px; margin: 4px 0 0; }
+/* 경기 엔트리 고르기 (js/view/squad.js entryHtml) */
+.en-n { color: var(--accent); font-size: 12px; font-weight: 600; margin-left: 4px; }
+.en-list { list-style: none; margin: 6px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px; }
+.en-list li { display: flex; align-items: center; gap: 6px; opacity: 0.55; }
+.en-list li.on { opacity: 1; }
+.en-in { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; text-align: left; padding: 5px 8px; font-size: 13px;
+  color: inherit; background: rgba(255,255,255,0.05); border: 1px solid #33496b; border-radius: 8px; cursor: pointer; }
+.en-list li.on .en-in { border-color: #5b7396; }
+.en-in i { flex: none; width: 16px; height: 16px; line-height: 15px; text-align: center; font-style: normal; font-size: 12px; border: 1px solid #5b7396; border-radius: 4px; }
+.en-list li.on .en-in i { background: var(--accent); border-color: var(--accent); color: #14181f; }
+.en-in > span { min-width: 0; }
+.en-in > span:not(:last-child) { flex: none; }
+.en-in small { font-size: 11px; opacity: 0.8; }
+.en-in span > small { display: block; }
+.en-lib { flex: none; }
+.en-lib.on { background: var(--accent); color: #14181f; }
 .pos { display: inline-block; min-width: 22px; padding: 0 3px; border-radius: 4px; font-size: 10px; font-weight: 700; text-align: center; color: #0b1526; background: #9fb4cc; }
 .pos-S { background: #ffd23f; } .pos-OH { background: #7fb8ff; } .pos-OP { background: #ff9f5a; }
 .pos-MB { background: #8fe3a5; } .pos-L { background: #f5a3d0; }
@@ -696,6 +712,9 @@ body.land #lineupPanel {
   background: var(--panel); border: 1px solid #3c5a85; border-radius: 12px; padding: 8px 12px;
   box-shadow: 0 8px 24px rgba(0,0,0,0.6);
 }
+/* 엔트리 목록은 길어서: 점수판보다 앞에, 아래 단추와는 안 겹치게 */
+body.land #controls:has(#lineupPanel.entry:not([hidden])) { z-index: 9; }
+body.land #lineupPanel.entry { top: 6px; bottom: 66px; transform: translateX(-50%); max-height: none; width: min(600px, 94vw); }
 body.land #resultBox { position: fixed; z-index: 6; top: auto; bottom: 60px; left: 50%; right: auto; transform: translateX(-50%); width: min(460px, 56vw); max-height: 60vh; font-size: 12.5px; }
 body.land #moreBox { display: none; }
 body.land.more-open #moreBox {

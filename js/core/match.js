@@ -70,6 +70,7 @@ function newMatch(prev) {
     sets: cont ? { ...prev.sets } : { our: 0, opp: 0 },  // 지금까지 이긴 세트 수
     history: cont ? prev.history.slice() : [],           // 끝난 세트 점수 [{ our, opp }, ...]
     flow: [],            // 점수 흐름 (득점한 팀 차례대로)
+    entry: cont ? prev.entry || null : { our: null, opp: null }, // 이번 경기 엔트리와 리베로 (js/core/entry.js). 경기 내내 그대로예요
     lineupDone: false,   // 이번 세트 선발을 정했는지 (js/core/squad.js)
     // 공격 시스템 5-1·6-2·4-2 (js/core/formation.js). 다음 세트에도 이어서 써요. 상대(CPU)는 5-1
     system: { our: cont && prev.system ? prev.system.our : '5-1', opp: '5-1' },
@@ -111,6 +112,7 @@ function loadMatch() {
   }
   m.atkLog ||= []; // 상대가 공격을 읽기 전에 저장된 경기
   if (m.swapped == null) m.swapped = courtOfSet(m.setNo); // 코트를 세트마다 바꾸던 때 저장된 경기
+  if (m.entry === undefined) m.entry = null; // 엔트리가 생기기 전에 저장된 경기: 끝날 때까지 모두 나올 수 있어요
   if (m.lineupDone == null) m.lineupDone = true; // 선발 고르기가 생기기 전에 저장된 경기는 그대로 이어서
   return m;
 }

@@ -145,8 +145,8 @@ function subsOf(team) {
   const N = BENCH.SIDE.subs.length, seat = subSeats[team], id = game.teams[team] + r.length;
   if (seat.id !== id) { seat.id = id; seat.list = []; }
   const sq = match.subs && match.subs[team], first = [...((sq && sq.starters) || []), match.libero && match.libero[team].idx];
-  // 방금 나온 선발 선수와 리베로 먼저, 그다음 명단 순서 (다친 선수는 빼고)
-  const come = [...new Set([...first, ...r.keys()])].filter((i) => r[i] && !on.includes(i) && !r[i].injured).slice(0, N);
+  // 방금 나온 선발 선수와 리베로 먼저, 그다음 명단 순서 (다친 선수와 엔트리에 없는 선수는 빼고)
+  const come = [...new Set([...first, ...r.keys()])].filter((i) => r[i] && inEntry(team, i) && !on.includes(i) && !r[i].injured).slice(0, N);
   const list = Array.from({ length: N }, (_, n) => (come.includes(seat.list[n]) ? seat.list[n] : null));
   const rest = come.filter((i) => !list.includes(i));
   return (seat.list = list.map((i) => (i == null && rest.length ? rest.shift() : i)));

@@ -187,7 +187,12 @@ document.getElementById('lineupPanel').addEventListener('change', (ev) => {
   else if (el.dataset.lusys) setDraftSystem(el.value);
 });
 document.getElementById('lineupPanel').addEventListener('click', (ev) => {
-  if (ev.target.closest('[data-ludef]')) draftDefault();
+  const en = ev.target.closest('[data-en]'), enl = ev.target.closest('[data-enlib]');
+  if (en) toggleEntry(+en.dataset.en);
+  else if (enl) toggleEntryLibero(+enl.dataset.enlib);
+  else if (ev.target.closest('[data-endef]')) entryDefault();
+  else if (ev.target.closest('[data-enback]')) reopenEntry();
+  else if (ev.target.closest('[data-ludef]')) draftDefault();
   const de = ev.target.closest('[data-def]');
   if (de) setDefSys(de.dataset.def);
 });
@@ -205,6 +210,7 @@ document.getElementById('squadBox').addEventListener('click', (ev) => {
   else if (b.dataset.def) setDefSys(b.dataset.def);
   else if (b.dataset.libin != null) doLiberoIn(+b.dataset.libin);
   else if (b.dataset.libout) doLiberoOut();
+  else if (b.dataset.libsw) doLiberoSwitch(+b.dataset.libsw);
   else if (b.dataset.to) doTimeout();
 });
 // 경기 화면의 리베로 알림 ("리베로 빼기" 버튼)

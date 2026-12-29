@@ -259,7 +259,7 @@ function numberedArt(art, num, color, flipX) {
 //  번호는 그래픽카드가 그릴 때 찍어요(hd2d.js lit)
 //  artReady 는 그림 파일을 아직 불러오는 중이면 null
 const LIBERO_SKIPS = /_(cock|hit|follow|tip|toss|serve|under|block|approach|crouch|rise)/; // 리베로는 서브·스파이크·블록을 안 해요
-const artKeys = (p) => Object.keys(ART_SETS[artSetOf(p)].man).filter((k) => p.pos !== 'L' || !LIBERO_SKIPS.test(k));
+const artKeys = (p) => Object.keys(ART_SETS[artSetOf(p)].man).filter((k) => !(p.pos === 'L' && isLibero(p)) || !LIBERO_SKIPS.test(k));
 // 같은 값이면 그림을 같이 써요 (그림 묶음 + 겉모습 + 팀 색)
 const artId = (p, kit) => { const f = artSetOf(p); return f + (f === ART_DEFAULT ? styleOf(p).id : '') + (ART_TINT[f] ? kit.fill : ''); };
 function artReady(p, kit, key) {

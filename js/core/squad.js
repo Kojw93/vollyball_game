@@ -70,26 +70,38 @@ const restAll = (team, n, list = game.roster[team]) => list.forEach((p) => { p.s
 // ---------- 경기장 6자리 맞추기 ----------
 // match.lineup 대로 game.our / game.opp 를 채워요 (배열은 그대로 두고 안의 선수만 바꿔요)
 function syncCourt(team) {
+  markLiberos(team);
   const arr = game[team];
   match.lineup[team].forEach((ri, s) => { arr[s] = courtView(game.roster[team][ri]); });
   arr.length = 6;
 }
 const onCourt = (team) => match.lineup[team];
-const isLibero = (p) => !!(p && (p.libero || p.pos === 'L'));
+// 이번 경기에 리베로인지: 엔트리에서 정한 대로 (p.lib, js/core/entry.js). 엔트리가 없으면 포지션대로
+const isLibero = (p) => !!(p && (p.lib != null ? p.lib : p.libero || p.pos === 'L'));
 
 // 세트 시작 때 선수단 상태 새로 만들기
 function freshSquad(lineup) {
   return { count: 0, slots: {}, entered: [], starters: lineup.slice() };
 }
-// 기본 선발 (명단에 문제가 있으면 리베로가 아닌 선수로 채워요)
+// 기본 선발 (못 나오는 선수의 자리는 같은 포지션의 가장 좋은 선수, 없으면 리베로가 아닌 아무 선수로 채워요)
 function defaultLineup(team, prev) {
-  const n = game.roster[team].length;
-  let lu = (prev || DEFAULT_LINEUP[team]).filter((i) => i < n);
-  const used = new Set(lu);
-  for (let i = 0; i < n && lu.length < 6; i++) if (!used.has(i) && !isLibero(game.roster[team][i])) { lu.push(i); used.add(i); }
-  return lu.slice(0, 6);
+  const r = game.roster[team], ok = (i) => !!r[i] && inEntry(team, i) && !isLibero(r[i]);
+  const base = prev || DEFAULT_LINEUP[team], lu = Array.from({ length: 6 }, (_, k) => (ok(base[k]) ? base[k] : null));
+  const free = () => r.map((_, i) => i).filter((i) => ok(i) && !lu.includes(i));
+  for (const same of [true, false]) {
+    lu.forEach((v, k) => {
+      if (v != null) return;
+      const want = r[base[k]] && r[base[k]].pos;
+      const c = free().filter((i) => !same || r[i].pos === want);
+      if (same) c.sort((a, b) => starterScore(r[b]) - starterScore(r[a]));
+      if (c.length) lu[k] = c[0];
+    });
+  }
+  return lu.filter((i) => i != null);
 }
 function defaultLiberoOf(team) {
+  const e = entryOf(team);
+  if (e) return e.lib.length ? e.lib[0] : null;
   const d = DEFAULT_LIBERO[team];
   const r = game.roster[team];
   if (d != null && isLibero(r[d])) return d;
@@ -136,6 +148,7 @@ function subProblem(team, slot, ri) {
   if (sq.count >= SQUAD_RULES.SUBS_PER_SET) return `이번 세트 교체 ${SQUAD_RULES.SUBS_PER_SET}번을 다 썼어요`;
   if (lib.slot === slot) return '리베로가 들어가 있는 자리예요. 리베로를 먼저 빼 주세요';
   if (!r[ri]) return '없는 선수예요';
+  if (!inEntry(team, ri)) return '이번 경기 엔트리에 없는 선수예요';
   if (isLibero(r[ri])) return '리베로는 교체로 못 들어가요 (리베로 교대로만)';
   if (onCourt(team).includes(ri) || lib.orig === ri) return '이미 경기장에 있는 선수예요';
   const rec = sq.slots[slot];
@@ -219,6 +232,24 @@ function liberoOut(team) {
   lib.slot = null; lib.orig = null;
   lib.lastAt = pointsPlayed();
   slotChanged(team, slot);
+  return '';
+}
+
+// 리베로 두 명이 서로 바꾸기 (실제 규칙: 횟수 제한은 없고, 경기장에 있으면 리베로 교대처럼 랠리가 한 번 끝나야 해요)
+const otherLiberos = (team) => { const e = entryOf(team), lib = match.libero[team]; return e && lib ? e.lib.filter((i) => i !== lib.idx) : []; };
+function liberoSwitch(team, ri) {
+  const lib = match.libero[team], r = game.roster[team];
+  if (match.over) return '세트가 끝났어요';
+  if (!otherLiberos(team).includes(ri)) return '이번 경기 리베로가 아니에요';
+  if (lib.slot != null) {
+    if (lib.lastAt === pointsPlayed()) return '리베로 교대 사이에는 랠리가 한 번 끝나야 해요';
+    ui.subWalk(team, lib.slot, lib.idx, ri, true);
+    match.lineup[team][lib.slot] = ri;
+    lib.lastAt = pointsPlayed();
+  }
+  news(team, `🟨 리베로 ${lib.idx == null ? '' : `${r[lib.idx].num}번 ${r[lib.idx].name} → `}${r[ri].num}번 ${r[ri].name}`);
+  lib.idx = ri;
+  if (lib.slot != null) slotChanged(team, lib.slot);
   return '';
 }
 
@@ -315,7 +346,7 @@ function cpuPinchServer(team) {
   if (match.subs[team].slots[slot]) return; // 이미 교체한 자리(더블 스위치 등)는 건드리지 않아요
   const r = game.roster[team];
   const cur = r[match.lineup[team][slot]];
-  const best = benchFor(team, slot, (p) => p.pos !== 'L')
+  const best = benchFor(team, slot, (p) => !isLibero(p))
     .sort((a, b) => serveAbility(b.p) - serveAbility(a.p))[0];
   if (!best || serveAbility(best.p) - serveAbility(cur) < SQUAD_RULES.CPU_SERVER_GAIN) return;
   if (!substitute(team, slot, best.ri, '원포인트 서버')) (match.subs[team].pinch ||= []).push(slot);

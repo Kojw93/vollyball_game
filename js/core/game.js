@@ -894,7 +894,7 @@ function resetSet() {
   const fresh = newMatch(null); // 1세트·5세트는 동전 던지기를 다시 해요
   if (m.setNo > 1 && m.setNo < MATCH_RULES.MAX_SETS) { fresh.serving = fresh.first = m.first; fresh.coin = false; }
   if (typeof playLogAdd === 'function' && m.logId) playLogAdd({ again: m.setNo });
-  Object.assign(match, fresh, { setNo: m.setNo, swapped: m.swapped, sets: { ...m.sets }, history: m.history.slice() });
+  Object.assign(match, fresh, { entry: m.entry, setNo: m.setNo, swapped: m.swapped, sets: { ...m.sets }, history: m.history.slice() });
   restoreSetBox(); // 선수별 기록도 이 세트 시작 때로
   saveMatch();
   nextServe();
@@ -934,7 +934,7 @@ function loadGameState() {
   game.serverIdx = load('vb_server_v1', 0);
   if (!(game.serverIdx >= 0 && game.serverIdx < 6)) game.serverIdx = 0;
   lastBox = load('vb_lastbox_v1', null);
-  Object.assign(game, { draft: null, pres: null, serveId: null, profile: null, mem: {}, panic: {}, history: [],
+  Object.assign(game, { draft: null, entryDraft: null, pres: null, serveId: null, profile: null, mem: {}, panic: {}, history: [],
     target: null, shot: null, auto: null, announce: null, pending: null, oppWait: false, phase: 'aim' });
   placeOpp();
   refreshProfile();
@@ -960,7 +960,9 @@ function chooseTeam(team, id, keep = false) {
   DEFAULT_LIBERO[team] = t.libero;
   applyTeamNames(game.teams);
   savePlayers();
-  Object.assign(match, newMatch(null), squadFields(
+  Object.assign(match, newMatch(null));
+  markLiberos('our'); markLiberos('opp'); // 지난 경기 엔트리에서 정한 리베로는 잊어요
+  Object.assign(match, squadFields(
     { our: defaultLineup('our'), opp: defaultLineup('opp') },
     { our: defaultLiberoOf('our'), opp: defaultLiberoOf('opp') }));
   syncCourt('our'); syncCourt('opp');

@@ -6,11 +6,28 @@
 
 // ---------- 세트 전: 선발 고르기 ----------
 //  1~6번 자리에 들어갈 선수와 리베로를 골라요. 처음엔 지난 세트 선발 (첫 세트는 기본 선발)
-function startLineup() {
-  const prev = match.prevStarters;
+//  1세트는 그 전에 엔트리 14명과 리베로부터 정해요 (js/core/entry.js). again = 선발 화면에서 엔트리로 돌아왔을 때 고르던 엔트리
+function startLineup(again) {
+  const prev = match.prevStarters, R = ENTRY_RULES;
+  game.entryDraft = null;
+  if (match.entry && !match.entry.opp) match.entry.opp = defaultEntry('opp');
+  if (match.entry && !match.entry.our && match.setNo === 1) {
+    game.entryDraft = again || firstEntry();
+    game.draft = null;
+    game.phase = 'lineup';
+    game.phaseStart = now();
+    ui.score();
+    ui.button('엔트리 확정', false);
+    ui.hint(`이번 경기에 뛸 선수 ${R.MAX}명과 리베로 ${R.LIBEROS}명을 고르세요`);
+    ui.coach();
+    ui.servePick();
+    ui.lineup();
+    return;
+  }
+  markLiberos('our'); markLiberos('opp');
   const lu = defaultLineup('our', prev && prev.our);
   const rot = match.rot.our;
-  game.draft = { pos: rot.map((slot) => lu[slot]), libero: match.libero && match.libero.our.idx != null ? match.libero.our.idx : defaultLiberoOf('our'),
+  game.draft = { pos: rot.map((slot) => lu[slot]), libero: keepLibero(),
     system: match.system.our };
   game.phase = 'lineup';
   game.phaseStart = now();
@@ -21,24 +38,30 @@ function startLineup() {
   ui.servePick();
   ui.lineup();
 }
+// 지난 세트의 리베로를 이어서 (1세트이거나 이번 경기 리베로가 아니면 기본 리베로)
+function keepLibero() {
+  const i = match.setNo > 1 && match.libero ? match.libero.our.idx : null;
+  return i != null && isLibero(game.roster.our[i]) && inEntry('our', i) ? i : defaultLiberoOf('our');
+}
 // 선발 고르기에 문제가 있으면 이유, 없으면 ''
 function lineupProblem(d = game.draft) {
   const r = game.roster.our;
   if (!d) return '선발을 고르는 중이 아니에요';
   if (d.pos.some((i) => i == null || !r[i])) return '6자리를 모두 채워 주세요';
   if (new Set(d.pos).size !== 6) return '같은 선수를 두 자리에 넣었어요';
+  if (d.pos.some((i) => !inEntry('our', i))) return '엔트리에 없는 선수가 있어요';
   if (d.pos.some((i) => isLibero(r[i]))) return '리베로는 선발 6명에 못 들어가요';
   if (d.libero != null && d.pos.includes(d.libero)) return '리베로로 고른 선수가 선발에도 있어요';
   // 시스템(5-1·6-2·4-2)에 맞게 세터가 서 있는지 (d.pos 는 1~6번 자리 순서)
   return systemProblem(d.system, d.pos.map((i) => r[i]), [0, 1, 2, 3, 4, 5]);
 }
 function setDraftSystem(sys) {
-  if (game.phase !== 'lineup' || !SYSTEMS[sys]) return;
+  if (game.phase !== 'lineup' || !game.draft || !SYSTEMS[sys]) return;
   game.draft.system = sys;
   ui.lineup();
 }
 function setDraft(posNo, ri) {
-  if (game.phase !== 'lineup') return;
+  if (game.phase !== 'lineup' || !game.draft) return;
   const d = game.draft;
   const other = d.pos.indexOf(ri);
   if (other >= 0) d.pos[other] = d.pos[posNo - 1]; // 이미 다른 자리에 있던 선수면 자리 맞바꾸기
@@ -46,18 +69,19 @@ function setDraft(posNo, ri) {
   ui.lineup();
 }
 function setDraftLibero(ri) {
-  if (game.phase !== 'lineup') return;
+  if (game.phase !== 'lineup' || !game.draft) return;
   game.draft.libero = ri;
   ui.lineup();
 }
 function draftDefault() {
-  if (game.phase !== 'lineup') return;
+  if (game.phase !== 'lineup' || !game.draft) return;
   const lu = defaultLineup('our');
   game.draft = { pos: match.rot.our.map((slot) => lu[slot]), libero: defaultLiberoOf('our'), system: game.draft.system };
   ui.lineup();
 }
 function confirmLineup() {
   if (game.phase !== 'lineup') return;
+  if (game.entryDraft) { confirmEntry(); return; }
   const err = lineupProblem();
   if (err) { ui.hint('⚠ ' + err); return; }
   const our = [];
@@ -115,6 +139,10 @@ function doLiberoIn(slot) {
 function doLiberoOut() {
   if (!canSquadAct()) return '공이 죽어 있을 때만 바꿀 수 있어요';
   return afterSquad(liberoOut('our'));
+}
+function doLiberoSwitch(ri) {
+  if (!canSquadAct()) return '공이 죽어 있을 때만 바꿀 수 있어요';
+  return afterSquad(liberoSwitch('our', ri));
 }
 function doTimeout() {
   if (!canSquadAct()) return '공이 죽어 있을 때만 작전타임을 부를 수 있어요';
