@@ -569,6 +569,7 @@ function rallyWinner(shot) {
 // 점수 · 서브권 · 로테이션 적용하고 결과 보여주기
 function endPoint() {
   const shot = game.shot;
+  const log = typeof playLogRally === 'function' && playLogRally(shot); // 플레이 기록 (js/core/playlog.js, 리그 계산기에는 없어요)
   // 체력: 이번 랠리에서 동작한 선수마다 1씩 (서브한 선수 포함), 벤치 선수는 조금 회복
   const sv = match.serving;
   const acts = [{ team: sv, i: match.rot[sv][0], kind: 'serve' }];
@@ -580,6 +581,7 @@ function endPoint() {
   atkSeen(shot); // 상대가 우리 공격을 기억해요 (js/core/lineup.js)
   if (winner) recordRally(shot); // 선수별 기록 (js/core/stats.js). 랠리 중단이면 안 세요
   shot.point = applyPoint(winner);
+  if (log) playLogAdd({ ...log, ...playLogOver() });
   pointDone();
 }
 // 점수가 난 뒤: 경기가 끝났으면 결과를 넣고, 결과 화면 다시 그리기 (레드카드로 점수가 날 때도, js/core/referee.js)
@@ -891,6 +893,7 @@ function resetSet() {
   if (m.over) { m.sets[m.over]--; m.history.pop(); }
   const fresh = newMatch(null); // 1세트·5세트는 동전 던지기를 다시 해요
   if (m.setNo > 1 && m.setNo < MATCH_RULES.MAX_SETS) { fresh.serving = fresh.first = m.first; fresh.coin = false; }
+  if (typeof playLogAdd === 'function' && m.logId) playLogAdd({ again: m.setNo });
   Object.assign(match, fresh, { entry: m.entry, setNo: m.setNo, swapped: m.swapped, sets: { ...m.sets }, history: m.history.slice() });
   restoreSetBox(); // 선수별 기록도 이 세트 시작 때로
   saveMatch();

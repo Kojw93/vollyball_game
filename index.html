@@ -37,6 +37,7 @@
     <button data-tab="serve">🎯<span>서브</span></button>
     <button data-tab="rec">📊<span>기록</span></button>
     <button data-tab="stat">⚙️<span>능력치</span></button>
+    <button data-tab="send">📤<span>플레이 기록 보내기</span></button>
     <button data-tab="help">❓<span>도움말</span></button>
     <div class="head-picks">
       <label class="server-pick play-only">모드
@@ -257,6 +258,23 @@
       </section>
     </div>
 
+    <div class="tab-page" data-page="send" hidden>
+      <section id="sendLog" class="panel">
+        <h2>📤 플레이 기록 보내기</h2>
+        <p class="note">직접 하신 경기를 자동으로 모아 둬요. 파일을 만들어 Claude 와의 채팅에 올리면, Claude 가 보고 작전을 검토하거나 밸런스를 맞출 때 써요.</p>
+        <div id="sendBody"></div>
+        <details class="rec-help">
+          <summary>무엇이 들어 있나요?</summary>
+          <ul>
+            <li>랠리마다: 서브·공격·수비 지시, 누가 어디로 때렸고 누가 받았는지, 교체와 작전타임, 항의</li>
+            <li>경기할 때의 두 팀 선수 능력치, 이적시장 소식과 부른 금액, 리그·시나리오 진행</li>
+            <li>다른 팀끼리 한 경기는 점수와 선수 기록만 들어가요.</li>
+            <li>기록은 이 기기의 이 브라우저에만 있어요. 폰과 PC에서 따로 했으면 기기마다 파일을 만들어 주세요. 세이브 슬롯을 지워도 기록은 남아요.</li>
+          </ul>
+        </details>
+      </section>
+    </div>
+
     <div class="tab-page" data-page="help" hidden>
       <section id="help" class="panel">
         <h2>하는 방법</h2>
@@ -419,6 +437,7 @@
   <script src="js/core/game.js"></script>
   <script src="js/core/lineup.js"></script>
   <script src="js/core/autoplay.js"></script>
+  <script src="js/core/playlog.js"></script>
   <!-- 화면 (그리기, 글자·버튼, 누르기): 그래픽을 바꿀 때는 이쪽만 -->
   <script src="js/view/homes.js"></script>
   <script src="js/view/sprites.js"></script>
@@ -455,6 +474,7 @@
   <script src="js/view/home.js"></script>
   <script src="js/view/layout.js"></script>
   <script src="js/view/replay.js"></script>
+  <script src="js/view/playlog.js"></script>
   <!-- 시작 -->
   <script src="js/main.js"></script>
 </body>

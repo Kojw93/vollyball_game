@@ -55,6 +55,6 @@ async function bigClean() {
   if (bigMemory) return;
   const keys = await bigRead((st) => st.getAllKeys());
   const alive = Array.from({ length: SLOT_COUNT }, (_, i) => slotLoad(i + 1, 'vb_bigid_v1'));
-  const dead = keys.filter((k) => !alive.includes(k.split('/')[0]));
+  const dead = keys.filter((k) => !alive.includes(k.split('/')[0]) && !k.startsWith('play/')); // play/ = 플레이 기록 (js/core/playlog.js). 슬롯을 지워도 남겨요
   if (dead.length) await bigWrite([], dead);
 }

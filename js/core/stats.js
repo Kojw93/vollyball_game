@@ -49,7 +49,7 @@ function ensureBox() {
   return match.box;
 }
 // 경기를 버릴 때 (팀 바꾸기·경기 처음부터)
-function clearBox() { match.box = null; match.boxSet = null; match.boxSetNo = null; }
+function clearBox() { match.box = null; match.boxSet = null; match.boxSetNo = null; match.logId = null; } // logId: 다음 경기의 플레이 기록은 새로 (js/core/playlog.js)
 // 세트 처음부터: 그 세트 시작 때 기록으로
 function restoreSetBox() { if (match.boxSet) match.box = clone(match.boxSet); }
 
