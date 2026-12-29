@@ -66,11 +66,13 @@ function protest() {
   if (!act) return;
   const shot = game.shot;
   shot.protest = { act, at: now() }; // at = 주심이 반응하기 시작한 때 (신호 그림, 자동 진행 기다리기)
-  if (act === 'explain') { ui.result(); return; }
+  const note = () => { if (typeof playLogAdd === 'function') playLogAdd({ protest: act, set: match.setNo, ...playLogOver() }); }; // 플레이 기록 (js/core/playlog.js)
+  if (act === 'explain') { note(); ui.result(); return; }
   match.cards[act]++;
-  if (act === 'yellow') { saveMatch(); ui.result(); return; }
+  if (act === 'yellow') { saveMatch(); note(); ui.result(); return; }
   // 레드카드: 상대가 1점을 얻고 서브해요 (방금 점수를 낸 팀이라 이미 상대 서브권이고, 로테이션은 없어요)
   const { over, matchOver, tech } = applyPoint('opp');
   Object.assign(shot.point, { over, matchOver, tech: tech || shot.point.tech });
+  note();
   pointDone();
 }

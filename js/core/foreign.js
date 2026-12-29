@@ -209,7 +209,7 @@ fixOldOrder();
 function importRound() {
   const m = book.market, bids = new Map(m.imp.map((x) => [x, []]));
   for (const t of TEAM_IDS) {
-    if (t === m.my) { for (const x of m.imp) if (x.offer && canBid(x, t)) bids.get(x).push({ t, usd: x.offer }); continue; }
+    if (t === m.my) { for (const x of m.imp) if (x.offer && canBid(x, t)) { bids.get(x).push({ t, usd: x.offer }); playLogMarket('offer', { id: x.id, from: x.from, round: m.impRound, ask: x.ask, usd: x.offer }); } continue; }
     for (const x of cpuImportPicks(t, m.imp)) bids.get(x).push({ t, usd: Math.min(usdCap(x.k, x.yr), Math.round(x.ask * (0.96 + 0.04 * m.impRound + Math.random() * 0.12))) });
   }
   for (const x of m.imp) {

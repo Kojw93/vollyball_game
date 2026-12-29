@@ -103,6 +103,7 @@ function beginSeason(my, rounds, start) {
 // 시즌을 처음부터 다시: 이적시장을 열기 전 명단으로
 function undoBook() {
   if (!book) return;
+  playLogMarket('undo', {}); // 이 앞의 이번 시즌 이적은 없던 일
   if (book.undo) Object.assign(book, clone(book.undo));
   book.market = null;
   undoAma();
@@ -259,7 +260,7 @@ function signFA(x, team, s) {
   joinTeam(team, { id: x.id, num: x.num, k: 'D', ...s, need: CONTRACT_RULES.FA_AGAIN });
   addNews(x.from === team ? 'stay' : 'fa', { id: x.id, from: x.from, to: team, total: s.pay + s.opt });
 }
-const addNews = (type, o) => { book.log.push({ year: book.year, type, ...o }); if (book.log.length > 300) book.log.shift(); };
+const addNews = (type, o) => { book.log.push({ year: book.year, type, ...o }); if (book.log.length > 300) book.log.shift(); playLogMarket(type, o); };
 
 // ---------- 다음 단계로 ----------
 function marketNext() {
@@ -287,6 +288,7 @@ const marketDone = () => { const m = book.market; return m.step === 'draft' ? m.
 // 협상 한 차수: 모든 팀의 제안을 모아서 선수마다 고르게 해요 (원하는 금액이 큰 선수부터)
 function faRound() {
   const m = book.market;
+  if (m.my) for (const x of m.list) if (x.offer && !x.deal) playLogMarket('offer', { id: x.id, from: x.from, round: m.step, ask: x.ask, total: x.offer }); // 우리가 부른 금액
   const offers = Object.fromEntries(TEAM_IDS.map((t) => [t, t === m.my ? Object.fromEntries(m.list.filter((x) => x.offer && !x.deal).map((x) => [x.id, x.offer])) : cpuOffers(t)]));
   const taste = new Map(m.list.filter((x) => !x.deal).map((x) => [x, faTaste(x.id)])); // 이번 차수를 시작할 때의 선수단을 봐요
   for (const x of m.list) {
