@@ -391,7 +391,7 @@ const RULES = {
 
   // ---------- 한 선수의 움직임 미리 계산 ----------
   //  낙하 예상 중심을 몸 앞에 두려고 따라감. 역동작이면 잠깐 멈추고, 넘어지면 못 움직임
-  simulateMover(i, r, landing, pre, T, rand, first) {
+  simulateMover(i, r, landing, pre, T, rand, first, chase = false) {
     const post = this.postPrediction(r, landing, rand, first || landing);
     const ranges = this.receiveRanges(r);
     const start = { x: r.x, y: r.y };
@@ -405,7 +405,7 @@ const RULES = {
     for (let t = DT; t <= T + 1e-9; t += DT) {
       if (!(wf && wf.fell) && t > go) {
         const c = this.predAt(post, t / T);
-        if (!this.isFarOut(c)) { // 확실히 아웃으로 보이는 공은 더 따라가지 않음
+        if (chase || !this.isFarOut(c)) { // 확실히 아웃으로 보이는 공은 더 따라가지 않음 (chase = 나가도 꼭 살려야 하는 공)
           const dx = c.x - pos.x, dy = c.y - pos.y, d = Math.hypot(dx, dy);
           if (d > ranges.body * 0.5) {
             const step = Math.min(speed * DT, d - ranges.body * 0.5);
@@ -461,6 +461,7 @@ const RULES = {
   //  서브를 치는 순간 공이 떨어질 때까지 선수들의 움직임을 미리 계산해 둡니다. (화면은 이걸 다시 보여줌)
   //  receivers: 상대 선수들, landing: 실제 낙하 지점, pres: 선수별 서브 전 예측 원
   //  opts: { flight(초), power, timing, move, spin, floaty(플로터 계열), penalty, receiverPenalty(i),
+  //          chase 우리 블록에 맞은 공이라 나가면 실점 (아웃으로 보여도 끝까지 쫓아감),
   //          ballAt(p) 공의 바닥 위치, descent 공이 떨어지는 기울기, ballSpeed 공 속도(m/초, 없으면 팬케이크 안 함) }
   planReceive(receivers, landing, pres, opts, rand = Math.random) {
     const T = opts.flight;
@@ -472,7 +473,7 @@ const RULES = {
     if (!involved.length) {
       involved = [can.map((i) => ({ i, d: dist(receivers[i], landing) })).sort((a, b) => a.d - b.d)[0].i];
     }
-    const movers = involved.map((i) => this.simulateMover(i, receivers[i], landing, pres ? pres[i] : null, T, rand, opts.firstGuess));
+    const movers = involved.map((i) => this.simulateMover(i, receivers[i], landing, pres ? pres[i] : null, T, rand, opts.firstGuess, opts.chase));
     const tracks = {}, wfs = {};
     movers.forEach((m) => { tracks[m.i] = m.track; wfs[m.i] = m.wf; });
 
@@ -502,7 +503,7 @@ const RULES = {
     });
     if (main.wf && main.wf.fell) { plan.grade = '='; return plan; }
 
-    if (!plan.thinksIn) {
+    if (!plan.thinksIn && !opts.chase) {
       if (plan.actualIn) plan.notes.push('아웃으로 판단하고 안 받았는데 라인에 걸려 인!');
       else plan.notes.push('아웃으로 보고 공을 보냄 (판단 정확)');
       plan.grade = '=';
@@ -561,7 +562,8 @@ const RULES = {
       plan.grade = '=';
       return plan;
     }
-    if (!plan.actualIn && !plan.contact) plan.notes.push('아웃 공을 인으로 잘못 보고 받아 버렸어요!');
+    if (!plan.actualIn && opts.chase) plan.notes.push('블록 맞고 나가는 공을 끝까지 쫓아감');
+    else if (!plan.actualIn && !plan.contact) plan.notes.push('아웃 공을 인으로 잘못 보고 받아 버렸어요!');
     else if (!plan.actualIn) plan.notes.push('아웃될 공을 머리 위에서 받아 버렸어요!');
     const z = this.ZONE[plan.zone];
     plan.notes.push(`${z.label}에서 ${z.how}`);

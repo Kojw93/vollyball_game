@@ -26,6 +26,9 @@ const RALLY_RULES = {
   TIP_POWER: 15, ROLL_POWER: 25, // 팁 · 연타
   FREE_POWER: 10,     // 찬스볼 (공격 못 하고 넘긴 공, 리시브가 바로 넘어온 공)
   SOFT_POWER: 25,     // 블록에 맞고 느려진 공 (원터치)
+  // 원터치된 공이 튀는 모양 (12/29 사용자: 더 멀리 튀거나 더 빨리 떨어지게). 나머지는 1초 동안 떠서 가까이 떨어져요
+  SOFT_FAR: { CHANCE: 0.25, SIDE: [1.5, 5], DEEP: [1, 7], DUR: [0.9, 1.2] },  // 가까운 옆줄 쪽으로 멀리: 옆으로·뒤로 가는 거리(m), 나는 시간(초)
+  SOFT_DROP: { CHANCE: 0.2, DUR: [0.45, 0.7] },                              // 뜨지 못하고 빨리 떨어짐
   // 찬스볼은 실제 배구처럼 높이 떠서 천천히 넘어와요. 정점 높이(m)를 정하면 날아가는 시간은 중력으로 계산 (loftBall)
   FREE_APEX: [4, 6],  // 공격 못 하고 넘긴 공의 정점 높이 범위 (약 1.5~1.9초)
   OVER_APEX: [4, 7],  // 리시브·디그가 바로 넘어가는 공 (빗맞아서 높이 뜸, 약 1.8~2.3초)
@@ -297,6 +300,20 @@ function settleMoves(tl) {
 //  teams = { our: { players, front: [앞줄 번호 3개], def: [수비 자리(화면 좌표)] }, opp: {...} }
 //    guess = 이 팀이 예측한 상대 공격 유형 (js/core/attacks.js PLAYS 의 id, 없으면 예측 안 함)
 //  tl 에는 시작 위치(tracks)가 이미 들어 있어야 해요.
+// 원터치된 공이 떨어질 곳과 나는 시간. x = 공격한 자리 (공격한 팀이 보는 좌표)
+function softTouch(x, rand) {
+  const F = RALLY_RULES.SOFT_FAR, Q = RALLY_RULES.SOFT_DROP;
+  const pick = ([lo, hi]) => lo + rand() * (hi - lo);
+  const kind = rand();
+  if (kind < F.CHANCE) {
+    const side = x < RULES.COURT_W / 2 ? -1 : 1;
+    return { land: { x: x + side * pick(F.SIDE), y: RULES.NET_Y + pick(F.DEEP) }, dur: pick(F.DUR), note: '블록에 맞고 공이 멀리 튀었어요' };
+  }
+  const land = { x: x + (rand() - 0.5) * 3, y: RULES.NET_Y + 0.8 + rand() * 3.5 };
+  if (kind < F.CHANCE + Q.CHANCE) return { land, dur: pick(Q.DUR), note: '블록에 맞고 공이 빨리 떨어져요' };
+  return { land, dur: 1.0, note: '블록에 맞고 공이 느려졌어요' };
+}
+
 function rallyBuilder(teams, tl, rand = Math.random) {
   const R = RALLY_RULES;
   const key = (team, i) => `${team}:${i}`;
@@ -397,6 +414,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0, ...(b.kind === 'spike' ? spikeDig(b.quick) : {}), ...(b.recv || {}),
       ballSpeed: dist(b.from, b.land) / b.dur,
       ballAt: (q) => flip(D, segAt(seg, q)), descent, skip: [...earlySkip(early, teams[D].setter, flip(D, b.land)), ...(b.skip || [])],
+      chase: b.kind === 'soft', // 원터치된 공은 나가면 우리 실점이라 끝까지 쫓아가요
     }, rand);
     for (const i of Object.keys(plan.tracks)) {
       tlPath(tl, key(D, +i), b.t0, plan.tracks[i].map((p) => flip(D, p)), plan.dt);
@@ -412,7 +430,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     if (plan.idx != null && !(plan.wfs && plan.wfs[plan.idx] && plan.wfs[plan.idx].fell)) {
       const at = pos(D, plan.idx, tC), side = cp.x - at.x;
       const slow = b.kind !== 'serve' && b.kind !== 'spike';
-      if (plan.touched || plan.actualIn) { // 못 받았어도 몸을 던져 봄
+      if (plan.touched || plan.actualIn || b.kind === 'soft') { // 못 받았어도 몸을 던져 봄
         const kind = planPose(plan, b.kind !== 'serve', dist(at, cp), slow);
         pose(D, plan.idx, kind, tC, { side, miss: !plan.touched, to: { x: cp.x, y: cp.y }, ...((plan.zone === 'dive' || !plan.touched) && !fliesIn(kind) ? { lunge: { x: cp.x, y: cp.y } } : {}) });
       }
@@ -970,12 +988,12 @@ function rallyBuilder(teams, tl, rand = Math.random) {
         end(D, '블록 득점', tHit + 0.45);
         return;
       }
-      const lf = { x: a.hit.x + (rand() - 0.5) * 3, y: RULES.NET_Y + 0.8 + rand() * 3.5 };
+      const st = softTouch(a.hit.x, rand), lf = st.land;
       mark({ type: 'text', t0: tHit, t1: tHit + 0.9, x: hitR.x, y: hitR.y + (D === 'our' ? 1.0 : -1.0), box: true, text: '원터치!', color: '#7fd3ff' });
-      log(D, '원터치! 블록에 맞고 공이 느려졌어요');
+      log(D, `원터치! ${st.note}`);
       pendEff = { team: D, i: touch };
       say(tHit + 0.1, D, touch, '블록 원터치!');
-      incoming(D, { t0: tHit, from: { ...hitR, h: 3.3 }, land: flip(A, lf), dur: 1.0, arc: 1.8, power: R.SOFT_POWER, kind: 'soft', delays, via: key(D, touch) });
+      incoming(D, { t0: tHit, from: { ...hitR, h: 3.3 }, land: flip(A, lf), dur: st.dur, arc: 1.8 * st.dur * st.dur, power: R.SOFT_POWER, kind: 'soft', delays, via: key(D, touch) });
       return;
     }
     const power = kind === 'tip' ? R.TIP_POWER : kind === 'roll' ? R.ROLL_POWER : R.SPIKE_POWER_BASE + tierOf(P[ai].spike) * R.SPIKE_POWER_PER;
