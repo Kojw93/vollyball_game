@@ -82,7 +82,6 @@ const game = {
   ringTime: RULES.RING_TIME,
   serverIdx: load('vb_server_v1', 0),
   stats: load('vb_stats_v1', {}),
-  history: [],          // 최근 서브 낙하 지점 기록
   phase: 'aim',         // aim → toss → flight → receive(랠리 없이 끝날 때) 또는 rally(랠리) → result
   target: null,         // 조준한 지점
   radius: 1,            // 목표 원 반지름
@@ -531,8 +530,6 @@ function finish() {
   const key = shot.outcome ? 'E' : shot.rec.grade;
   game.stats[key] = (game.stats[key] || 0) + 1;
   save('vb_stats_v1', game.stats);
-  game.history.push({ ...shot.landing, key });
-  if (game.history.length > 40) game.history.shift();
   ui.stats();
 
   // 콤보·당황 상태
@@ -825,7 +822,7 @@ function restoreStamina() { restAll('our', 1e9); afterTreeEdit(); ui.squad(); }
 
 // ---------- 명령: 기록 / 선수 능력치 ----------
 function resetStats() {
-  game.stats = {}; game.history = [];
+  game.stats = {};
   save('vb_stats_v1', game.stats);
   ui.stats();
 }
@@ -936,7 +933,7 @@ function loadGameState() {
   game.serverIdx = load('vb_server_v1', 0);
   if (!(game.serverIdx >= 0 && game.serverIdx < 6)) game.serverIdx = 0;
   lastBox = load('vb_lastbox_v1', null);
-  Object.assign(game, { draft: null, entryDraft: null, pres: null, serveId: null, profile: null, mem: {}, panic: {}, history: [],
+  Object.assign(game, { draft: null, entryDraft: null, pres: null, serveId: null, profile: null, mem: {}, panic: {},
     target: null, shot: null, auto: null, announce: null, pending: null, oppWait: false, phase: 'aim' });
   placeOpp();
   refreshProfile();
