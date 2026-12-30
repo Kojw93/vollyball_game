@@ -38,6 +38,7 @@
     <button data-tab="rec">📊<span>기록</span></button>
     <button data-tab="stat">⚙️<span>능력치</span></button>
     <button data-tab="send">📤<span>플레이 기록 보내기</span></button>
+    <button data-tab="time">⏱️<span>플레이 타임</span></button>
     <button data-tab="help">❓<span>도움말</span></button>
     <div class="head-picks">
       <label class="server-pick play-only">모드
@@ -275,6 +276,13 @@
       </section>
     </div>
 
+    <div class="tab-page" data-page="time" hidden>
+      <section class="panel">
+        <h2>⏱️ 플레이 타임</h2>
+        <div id="timeBody"></div>
+      </section>
+    </div>
+
     <div class="tab-page" data-page="help" hidden>
       <section id="help" class="panel">
         <h2>하는 방법</h2>
@@ -438,6 +446,7 @@
   <script src="js/core/lineup.js"></script>
   <script src="js/core/autoplay.js"></script>
   <script src="js/core/playlog.js"></script>
+  <script src="js/core/playtime.js"></script>
   <!-- 화면 (그리기, 글자·버튼, 누르기): 그래픽을 바꿀 때는 이쪽만 -->
   <script src="js/view/homes.js"></script>
   <script src="js/view/sprites.js"></script>
@@ -475,6 +484,8 @@
   <script src="js/view/layout.js"></script>
   <script src="js/view/replay.js"></script>
   <script src="js/view/playlog.js"></script>
+  <script src="js/view/playtime.js"></script>
+  <script>bindPlayTime(document.getElementById('timeBody'));</script>
   <!-- 시작 -->
   <script src="js/main.js"></script>
 </body>

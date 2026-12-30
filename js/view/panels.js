@@ -564,6 +564,7 @@ function showTab(name, back = false) {
   if (name === 'squad') renderSquad();
   if (name === 'rec') renderRecords();
   if (name === 'send') renderSend();
+  if (name === 'time') renderPlayTime(document.getElementById('timeBody'));
   if (name === 'league') renderLeague();
   if (name === 'scenario') renderScenario();
   if (name === 'game') renderGate();
