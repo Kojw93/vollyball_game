@@ -23,7 +23,7 @@ const toAbility = (v) => Math.max(1, Math.min(ABILITY.MAX, Math.round(v)));
 const fromOldScale = (k, v) => (k === 'acc' || k === 'pow' ? (v - ABILITY.SERVE_BASE) / ABILITY.SERVE_PER : ABILITY.MID + (v - 5) * ABILITY.STEP);
 
 // ---------- 기본 선수 데이터 ----------
-// str 근력, burst 폭발력, swing 스윙 기술, flex 유연성 (1~20) → 합쳐서 파워 (powerOf, 지금은 서브에만 써요)
+// str 근력, burst 폭발력, swing 스윙 기술, flex 유연성 (1~20) → 합쳐서 파워 (powerOf, 지금은 서브에만 써요). 근력은 토스 거리에도 써요
 // acc·pow = 실제 기록에서 나온 서브 정확도와 파워 (1~20). 처음 서브 레벨과 네 능력치를 만들 때만 쓰고, 경기 계산에는 안 써요
 // height = 키(cm), wingspan = 윙스팬(cm), jump = 점프력(cm) → 타점 계산에 쓰여요
 // skills = 배운 서브와 기술·정확도 레벨 (js/core/serves.js), sp = 남은 스킬 포인트, main/sub = 메인·서브 서브 슬롯, stamina = 체력
@@ -66,7 +66,7 @@ function benchPlayer(num, name, pos, d = 0, extra = {}) {
     height: b.height, wingspan: b.wingspan, jump: b.jump,
     skill, step, reflex, agility, predict, teamwork, toss: t(b.toss), spike: t(b.spike), block: t(b.block),
     sp: 0, stamina: STAMINA_MAX, scale: ABILITY.MAX, // scale = 몇 점 만점으로 적은 능력치인지 (없으면 예전 저장)
-    ...(pos === 'S' ? { setter: true, tosses: { under: 3, front: 3, back: 2, side: 1, jumpFront: 1, jumpBack: 1, oneHand: 1 } } : { tosses: { under: 1 } }),
+    ...(pos === 'S' ? { setter: true, tosses: { under: 3, front: 3, back: 2, jumpFront: 1, jumpBack: 1, oneHand: 1 } } : { tosses: { under: 1 } }),
     ...(pos === 'L' ? { libero: true } : {}),
     ...extra,
   };

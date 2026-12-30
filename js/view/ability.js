@@ -47,15 +47,16 @@ function abilityHtml(team, p) {
   const serves = foldBox('serve', serveBar(p, p.main), others.map((id) => serveBar(p, id)).join('')
     + '<p class="ab-key"><i class="sv-a"></i>정확도 <i class="sv-t"></i>기술</p>');
   const power = foldBox('power', statBar('파워', Math.round(powerOf(p))), POWER_PARTS.map(([k, n]) => statBar(n, p[k])).join(''));
+  // 레벨 · 안정적으로 보낼 수 있는 거리 (근력이 좋을수록 멀리)
   const tosses = TOSS_ORDER.filter((id) => !TOSSES[id].attack && TOSS_RULES.owns(p, id))
-    .map((id) => textRow(TOSSES[id].name.replace(' 토스', ''), `Lv${TOSS_RULES.level(p, id)}`)).join('');
+    .map((id) => textRow(TOSSES[id].name.replace(' 토스', ''), `Lv${TOSS_RULES.level(p, id)} · ${TOSS_RULES.range(p, id).toFixed(1)}m`)).join('');
   return group('체력', statBar('체력', Math.max(0, Math.round(p.stamina)), staminaMax(p))
       + (mul < 1 ? `<p class="ab-tired">지쳐서 지금은 능력의 ${Math.round(mul * 100)}%로 뛰어요</p>` : ''))
-    + group('공격 · 블로킹', statBar('공격', p.spike) + statBar('블로킹', p.block))
+    + group('공격 · 블로킹', statBar('공격', p.spike) + statBar('블로킹', p.block) + (p.pos === 'L' || p.pos === 'S' ? '' : textRow('공격 리듬', RHYTHM_LABEL[rhythmOf(p)])))
     + group('수비', ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork']
       .map((k) => statBar(OPP_STATS.find(([id]) => id === k)[1], p[k])).join(''))
     + group('서브', serves) + group('파워', power)
-    + group('토스', statBar('토스', p.toss) + tosses)
+    + group('토스', statBar('토스', p.toss) + (p.pos === 'S' ? textRow('토스 리듬', RHYTHM_LABEL[rhythmOf(p)]) : '') + tosses)
     + group('몸 · 타점', textRow('국적', nationOf(p)) + (ageText(p.id) ? textRow('나이', ageText(p.id)) : '') + textRow('키 · 윙스팬', `${p.height}·${p.wingspan}cm`) + textRow('점프력', `${p.jump}cm`) + textRow('쓰는 손', HAND_LABEL[handOf(p)])
       + textRow('러닝 공격', `${r.running}cm`) + textRow('제자리 공격', `${r.standJump}cm`) + textRow('블로킹', `${r.standJump}cm`)
       + textRow('리시브 범위', `${rg.recv.toFixed(1)}m`) + textRow('다이빙 범위', `${rg.dive.toFixed(1)}m`))

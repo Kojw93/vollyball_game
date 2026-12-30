@@ -1,38 +1,41 @@
 // =====================================================================
 //  토스 파일 (CPU 세터)
 //  - 토스 스킬 트리, 몸 방향(정면·좌측면·우측면·후면)에 따른 토스 제한
-//  - 리시브가 끝나면 세터가 공 쪽으로 가서 양쪽 사이드 공격수 자리로 토스를 올려요.
-//  - 아직 공격은 없어서 "토스 정확도"만 보여줘요.
+//  - 리시브가 끝나면 세터가 공 쪽으로 가서, 고른 공격(js/core/attacks.js PLAYS)의 자리로 토스를 올려요.
+//  - 12/30 사용자 설계로 새로 만들었어요. 토스 하나의 결과는 세 가지로 정해져요:
+//      방향 = 목표 방향에서 좌우로 벗어난 각도 (부채꼴, 종 모양 확률). 멀수록 저절로 더 많이 빗나가요
+//      높이 = 공격수의 타점보다 얼마나 높거나 낮은지 → 할 수 있는 공격이 달라져요
+//      거리 = 근력으로 안정적으로 보낼 수 있는 거리. 넘으면 정확도가 떨어져요
+//    공이 짧거나 길게 가는 오차는 따로 없어요 (사용자 결정: 높이 오차로 충분)
 //  - 숫자는 전부 "임시값"이에요. 밸런스는 나중에 여기서 고치면 됩니다.
 //
-//  토스 스킬 트리 (메모 그대로)
+//  토스 스킬 트리
 //    언더핸드 토스 ─┬→ 프론트 토스 → 점프 프론트 토스 ┐
-//                  ├→ 백토스     → 점프 백토스     ┴→ 원핸드 토스
-//                  └→ 사이드 토스
+//                  └→ 백토스     → 점프 백토스     ┴→ 원핸드 토스
 //    세터 덤프 = 2단 공격 : 토스하는 척하면서 두 번째 터치에 넘기는 공격 (아래 TOSS_RULES.DUMP)
-//  모든 선수는 처음부터 언더핸드 토스를 가지고 있어요.
+//  모든 선수는 처음부터 언더핸드 토스를 가지고 있어요. 언더핸드로는 높은 공만 올려요.
 //  지금은 레벨업이 없어요. 선수마다 정해진 토스 스킬과 레벨(1~5)을 가지고 있어요.
 // =====================================================================
 
-// dirs = 그 토스로 공을 보낼 수 있는 방향 (몸 기준): front 앞, back 뒤, side 옆
+// dirs = 그 토스로 공을 보낼 수 있는 방향 (몸 기준): front 앞, back 뒤
 // acc = 기본 정확도(0~100), accPerLv = 레벨 1마다 더해지는 정확도, flight = 토스가 날아가는 시간(초)
+// range = 근력이 보통(등급 0)인 선수가 안정적으로 보낼 수 있는 거리(m). 언더 > 프론트 > 백 > 점프 프론트 > 점프 백 > 원핸드 (사용자 결정)
 const TOSSES = {
-  under:     { name: '언더핸드 토스',   prereq: [],                      dirs: ['front', 'side', 'back'], acc: 55, accPerLv: 4, flight: 1.3 },
-  front:     { name: '프론트 토스',     prereq: ['under'],               dirs: ['front'],                 acc: 75, accPerLv: 4, flight: 1.1 },
-  jumpFront: { name: '점프 프론트 토스', prereq: ['front'],               dirs: ['front'],                 acc: 72, accPerLv: 4, flight: 0.85 },
-  back:      { name: '백토스',          prereq: ['under'],               dirs: ['back'],                  acc: 68, accPerLv: 4, flight: 1.1 },
-  jumpBack:  { name: '점프 백토스',      prereq: ['back'],                dirs: ['back'],                  acc: 65, accPerLv: 4, flight: 0.85 },
-  side:      { name: '사이드 토스',      prereq: ['under'],               dirs: ['side'],                  acc: 60, accPerLv: 4, flight: 1.1 },
-  oneHand:   { name: '원핸드 토스',      prereq: ['jumpFront', 'jumpBack'], dirs: ['front', 'side', 'back'], acc: 60, accPerLv: 4, flight: 1.0 },
+  under:     { name: '언더핸드 토스',   prereq: [],                      dirs: ['front', 'back'], acc: 55, accPerLv: 4, flight: 1.3, range: 9 },
+  front:     { name: '프론트 토스',     prereq: ['under'],               dirs: ['front'],         acc: 78, accPerLv: 4, flight: 1.1, range: 6.5 },
+  back:      { name: '백토스',          prereq: ['under'],               dirs: ['back'],          acc: 74, accPerLv: 4, flight: 1.1, range: 5.7 },
+  jumpFront: { name: '점프 프론트 토스', prereq: ['front'],               dirs: ['front'],         acc: 72, accPerLv: 4, flight: 0.85, range: 5.2, jump: true },
+  jumpBack:  { name: '점프 백토스',      prereq: ['back'],                dirs: ['back'],          acc: 68, accPerLv: 4, flight: 0.85, range: 4.5, jump: true },
+  oneHand:   { name: '원핸드 토스',      prereq: ['jumpFront', 'jumpBack'], dirs: ['front', 'back'], acc: 60, accPerLv: 4, flight: 1.0, range: 3.5 },
   dump:      { name: '2단 공격(세터 덤프)', prereq: [], dirs: [], acc: 0, accPerLv: 0, flight: 0, attack: true }, // 토스가 아니라 공격 (TOSS_RULES.DUMP)
 };
-const TOSS_ORDER = ['under', 'front', 'jumpFront', 'back', 'jumpBack', 'side', 'oneHand', 'dump'];
+const TOSS_ORDER = ['under', 'front', 'jumpFront', 'back', 'jumpBack', 'oneHand', 'dump'];
 
-// 몸 방향별로 칠 수 있는 토스 (메모 그대로). normal = 일반 토스, hard = 어려운 토스
+// 몸 방향별로 칠 수 있는 토스. normal = 일반 토스, hard = 어려운 토스
 const TOSS_QUAD = {
   front: { label: '정면',   normal: ['under', 'front', 'jumpFront', 'back', 'jumpBack'], hard: ['oneHand'] }, // 백토스 허용 (12/13 사용자 결정)
-  left:  { label: '좌측면', normal: [],                            hard: ['under', 'side', 'oneHand'] },
-  right: { label: '우측면', normal: [],                            hard: ['under', 'side', 'oneHand'] },
+  left:  { label: '좌측면', normal: [],                            hard: ['under', 'oneHand'] },
+  right: { label: '우측면', normal: [],                            hard: ['under', 'oneHand'] },
   back:  { label: '후면',   normal: ['back', 'jumpBack'],            hard: ['oneHand', 'under'] },
 };
 
@@ -45,15 +48,21 @@ const TOSS_RULES = {
   RUSH_PENALTY: 8,   // 여유 없이 겨우 도착하면 정확도 -8
   STRETCH_PER_M: 12, // 공이 몸에서 1m 떨어질 때마다 정확도 -12
   STAT_PER_PT: 4,    // 토스 등급(tierOf, js/core/players.js: V-리그 보통 선수 0, 능력치 1.6 마다 1) 1마다 정확도 +4
-  FAIL_BASE: 0.02,   // 토스 실패(범실) 기본 확률
-  FAIL_HARD: 0.15,   // 어려운 토스면 실패 확률 +15%
-  FAIL_PER_ACC: 0.001, // 정확도 100에서 1 모자랄 때마다 실패 확률 +0.1%
+  FAIL_BASE: 0.005,  // 부채꼴 밖으로 크게 빗나갈(miss) 기본 확률. 아주 드물어요
+  FAIL_HARD: 0.05,   // 어려운 토스면 +5%
+  FAIL_PER_ACC: 0.0005, // 정확도 100에서 1 모자랄 때마다 +0.05%
+  FAIL_ANGLE: [25, 60], // miss 면 이만큼(도) 빗나가요
+  // 방향 오차(도, 표준편차): 정확도 100 → BASE, 1 모자랄 때마다 PER 씩 커져요. MAX 배보다 크게는 안 벗어나요 (그건 miss)
+  ANGLE: { BASE: 1.2, PER: 0.25, MAX: 2.5 },
+  // 거리: 근력 등급 1마다 안정적인 거리가 STR(m) 늘어요. 넘으면 1m마다 정확도 -PEN
+  RANGE: { STR: 0.6, PEN: 7 },
+  // 점프 토스: 공을 높은 곳에서 만져서 더 빨리 가고, 상대 가운데 블로커가 늦게 움직여요 (세터가 때릴지도 몰라서)
+  JUMP: { FLIGHT: 0.9, LATE: 0.06, FAST: 1.0 }, // FAST = 뒷줄 세터는 이보다(초) 빠른 공격에만 점프 토스
   NET_SIDE: 0.5,     // 세터는 네트를 넘기지 않으려고 안쪽으로 올려요 → 네트 쪽으로 빗나가는 거리는 이만큼(배)
   CONTACT_H: 2.4,    // 세터가 공을 만지는 높이(m)
   SET_H: 3.0,        // 공격수 자리에 도착할 때 공 높이(m)
-  // 토스 방향을 앞·뒤로 보는 범위(도). 파이프(앞쪽 뒷줄)·백어택(뒤쪽 뒷줄)처럼 조금 비스듬히 뒤로 가는 토스도
-  //  앞토스·백토스로 봐요 (12/18 사용자: 백어택은 백토스, 파이프는 앞토스). 이보다 더 옆이면 사이드 토스
-  TOSS_CONE: 65,
+  // 토스 방향을 앞·뒤로 보는 범위(도). 90 = 모든 토스가 앞토스 아니면 백토스예요 (12/30 사용자 결정으로 사이드 토스를 뺐어요)
+  TOSS_CONE: 90,
   // 양쪽 사이드 공격수 자리 (상대 코트, 네트 = y 9). 상대 팀 입장에서 왼쪽 = 화면 오른쪽
   SPOTS: {
     left:  { x: 8.2, y: 8.0, label: '레프트' },
@@ -86,14 +95,32 @@ const TOSS_RULES = {
   owns(p, id) { return id === 'under' || !!(p.setter || p.pos === 'S') || !!(p.tosses && p.tosses[id]); },
   level(p, id) { return (p.tosses && p.tosses[id]) || 1; },
 
-  // ---------- 2단 연결: 리시브가 흔들려 세터가 제대로 못 올릴 때, 높고 느리게 올려서 공격까지 잇기 ----------
-  HIGH: {
-    FLIGHT: 1.9,      // 날아가는 시간(초). 보통 오픈 토스는 1.3초
-    FAR: 3.0,         // 공격수 자리까지 이 거리(m)보다 멀면 정확도가 떨어져요
-    PER_M: 4,         //   1m 멀어질 때마다 정확도 -4
+  // ---------- 높은 공 ----------
+  //  리시브가 흔들렸거나 세터가 아닌 선수가 올릴 때(2단 연결), 그리고 언더핸드로 올릴 때. 멀리서 올리면 방향 오차와 거리 때문에 저절로 어려워요
+  HIGH: { FLIGHT: 1.9 }, // 날아가는 시간(초). 보통 오픈 토스는 1.3초
+
+  // ---------- 공 높이 (공격수의 타점 기준, m) ----------
+  HEIGHT: {
+    AIM: -0.06,           // 타점보다 조금 낮게 올려요
+    FAST: -0.03,          // 가장 빠른 공격(속공)은 이만큼 더 낮게 (빠를수록 조금씩)
+    SD: 0.05, PER: 0.0032, // 높이 오차(표준편차): 정확도 100 → SD, 1 모자랄 때마다 PER 씩 커져요
+    TEMPO: [1.6, 0.7, 0.5, 1.3], // 빠른 공격일수록 어려워요: 배율 = 첫 숫자 - 토스 시간 × 둘째 숫자 (셋째~넷째 사이)
+    DIST: 0.04,           // 토스 거리 1m마다 오차 +4%
+    SYNC: [0.8, 1, 1.35],  // 리듬 차이가 0 · 1 · 2단계일 때 오차 배율 (호흡)
+    SOFT: 0.14,           // 타점보다 이만큼 넘게 높으면 강하게 못 때려요 (연타·팁만)
+    OVER: 0.32,           // 이만큼 넘게 높으면 아예 못 때리고 공이 그대로 날아가요
+    LOW: -0.24,           // 이보다 낮으면 네트에 걸리기 쉽고, 네트 가까운 코트로는 못 때려요
   },
-  // 2단 연결 토스가 멀어서 깎이는 정확도
-  highPen(ball, spot) { return Math.max(0, dist(ball, spot) - this.HIGH.FAR) * this.HIGH.PER_M; },
+  HEIGHT_LABEL: { over: '너무 높음', soft: '조금 높음', ok: '알맞음', low: '낮음' },
+  // 토스 st 가 공격수 hitter 의 타점보다 얼마나 높은지 정해서 st.dz(m)와 st.tall('over'|'soft'|'ok'|'low')에 적어요
+  setHeight(st, tosser, hitter, rand = Math.random) {
+    const H = this.HEIGHT, [a, b, lo, hi] = H.TEMPO, fast = Math.max(0, Math.min(1, (1.3 - st.flight) / 0.85));
+    st.sync = Math.abs(rhythmOf(tosser) - rhythmOf(hitter));
+    const sd = (H.SD + (100 - st.acc) * H.PER) * Math.max(lo, Math.min(hi, a - st.flight * b)) * (1 + st.dist * H.DIST) * H.SYNC[st.sync];
+    st.dz = H.AIM + H.FAST * fast + gaussian(rand) * sd;
+    st.tall = st.dz > H.OVER ? 'over' : st.dz > H.SOFT ? 'soft' : st.dz < H.LOW ? 'low' : 'ok';
+    return st;
+  },
 
   // ---------- 2단 공격 (세터 덤프) ----------
   //  앞줄 세터만 해요. 뒷줄 세터는 규칙 때문에 네트 앞에서 네트보다 높은 공을 공격할 수 없어요
@@ -133,9 +160,8 @@ const TOSS_RULES = {
   // 세터 토스 전체 계획
   //  setter: 세터 능력치, start: 세터가 출발하는 곳, ball: 리시브된 공이 오는 곳,
   //  T: 리시브 후 공이 세터 쪽에 오기까지 걸리는 시간(초)
-  //  cands = 토스 보낼 곳 후보 [{ key, spot:{x,y}, flight, pen, label }] (앞에 있는 것부터 시도).
-  //          없으면 예전처럼 레프트/라이트 반반. false 면 공에 닿는지만 계산하고 토스는 안 정함 (나중에 aim)
-  plan(setter, start, ball, T, rand = Math.random, cands, late = 0) { // late = 누워 있다가 일어나기까지 걸리는 시간(초)
+  //  공에 닿는지만 계산해요. 어떤 토스를 어디로 올릴지는 공격을 고른 뒤 aim 으로 정해요
+  plan(setter, start, ball, T, late = 0) { // late = 누워 있다가 일어나기까지 걸리는 시간(초)
     const go = Math.max(this.REACTION, late);
     // 두 번째 공을 쫓을 때는 옆걸음(RULES.moveSpeed)이 아니라 전력으로 뛰어요 (서브 리시브 때 세터가 토스 자리로 뛰는 속도, 12/18)
     const speed = typeof FORMATION_RULES !== 'undefined' ? FORMATION_RULES.runSpeed(setter) : RULES.moveSpeed(setter);
@@ -159,71 +185,85 @@ const TOSS_RULES = {
     out.reached = true;
     out.quad = gap <= R.UNDER ? 'front' : R.sideOf(f, { x: ball.x - end.x, y: ball.y - end.y });
     out.stretch = Math.max(0, gap - R.UNDER);
-    if (cands === false) return out;
-    if (!cands) {
-      const first = rand() < 0.5 ? 'left' : 'right';
-      cands = [first, first === 'left' ? 'right' : 'left'].map((k) => ({ key: k, spot: R.SPOTS[k], label: R.SPOTS[k].label }));
-    }
-    return R.aim(out, setter, cands, rand);
+    return out;
   },
 
   // 리베로가 3m 라인 앞(팀 기준 y > 6)에서 토스하는지
   liberoFront(p, ball) { return typeof isLibero === 'function' && isLibero(p) && ball.y > (typeof PLAY_RULES !== 'undefined' ? PLAY_RULES.BACK_LINE : 6); },
 
+  // 안정적으로 보낼 수 있는 거리(m)
+  range(p, id) { return Math.max(2, TOSSES[id].range + tierOf(p.str) * this.RANGE.STR); },
+
+  // 할 수 있는 토스(ids) 중에서 고르기 (12/30 사용자 결정)
+  //  높은 공 = 서서. 나머지는 세터가 공격할 수 있을 때(앞줄)는 점프 토스, 뒷줄이면 빠른 공격일 때만 점프 토스. 급하면 서서
+  //  손으로 제대로 올릴 수 없는 자리면: 높은 공·오픈은 언더핸드로 높게, 빠른 공격은 원핸드로. (선수의 판단·성향·감독 지시에 따라 달라지는 건 나중에)
+  //  점프 토스로 안정적으로 못 보낼 만큼 멀면 서서 올려요
+  choose(p, ids, { high, front, relaxed, flight, dist }) {
+    const jump = !high && relaxed && (front || flight < this.JUMP.FAST) && ids.some((id) => TOSSES[id].jump && this.range(p, id) >= dist);
+    const score = (id) => (id === 'under' ? (high || flight >= this.JUMP.FAST ? 2 : 4) : id === 'oneHand' ? 3 : !!TOSSES[id].jump === jump ? 0 : 1);
+    return ids.slice().sort((a, b) => score(a) - score(b))[0];
+  },
+
   // 정해진 곳으로 토스 (plan 으로 공에 닿는 걸 확인한 뒤)
-  //  후보마다 몸 기준 방향 → 그쪽으로 보낼 수 있는 토스. 일반 토스가 있으면 그중 랜덤, 없으면 어려운 토스 중 랜덤.
-  //  그 후보로 칠 수 있는 토스가 하나도 없으면 다음 후보로.
-  aim(out, setter, cands, rand = Math.random) {
+  //  cand = { key, spot 토스 자리, label, flight 공격이 정한 토스 시간, pen 정확도에서 빼는 값 }, o = { high 높은 공인지, front 토스하는 선수가 앞줄인지 }
+  aim(out, setter, cand, o = {}, rand = Math.random) {
     const R = this;
-    const ball = out.ball, f = out.facing;
+    const ball = out.ball, f = out.facing, spot = cand.spot;
     const q = TOSS_QUAD[out.quad];
-    let choice = null, cand = null;
-    for (const c of cands) {
-      const s = c.spot;
-      const dirSide = R.sideOf(f, { x: s.x - ball.x, y: s.y - ball.y }, R.TOSS_CONE);
-      const need = dirSide === 'left' || dirSide === 'right' ? 'side' : dirSide;
-      const pick = (ids, hard) => ids.filter((id) => R.owns(setter, id) && TOSSES[id].dirs.includes(need))
-        .map((id) => ({ id, hard, need }));
-      const normal = pick(q.normal, false), hard = pick(q.hard, true);
-      // 일반 토스가 있으면 그중 언더핸드가 아닌 것 우선 (세터는 손으로 올리는 토스를 써요), 없으면 어려운 토스
-      const hands = normal.filter((o) => o.id !== 'under');
-      let list = hands.length ? hands : normal.length ? normal : hard;
-      // 리베로 규칙: 3m 라인 앞에서 손(오버핸드)으로 토스하면 그 공은 네트 위에서 공격할 수 없어요.
-      //  그래서 리베로는 3m 라인 앞에서는 언더핸드(팔)로만 올려요. (3m 라인 뒤에서는 손으로 올려도 돼요)
-      if (R.liberoFront(setter, ball)) {
-        list = normal.concat(hard).filter((o) => o.id === 'under');
-        if (list.length) out.liberoBump = true;
-      }
-      if (list.length) { choice = list[Math.floor(rand() * list.length)]; cand = c; break; }
-    }
-    if (!choice) { out.reached = false; out.noToss = true; return out; } // (언더핸드가 있어서 거의 안 생김)
-    out.toss = choice.id;
-    out.hard = choice.hard;
+    const v = { x: spot.x - ball.x, y: spot.y - ball.y };
+    const need = R.sideOf(f, v, R.TOSS_CONE) === 'back' ? 'back' : 'front';
+    const can = (ids) => ids.filter((id) => R.owns(setter, id) && TOSSES[id].dirs.includes(need));
+    const normal = can(q.normal), hard = can(q.hard);
+    // 손으로 올리는 일반 토스가 있으면 그중에서, 없으면 어려운 토스까지
+    let list = normal.some((id) => id !== 'under') ? normal : normal.concat(hard);
+    // 리베로 규칙: 3m 라인 앞에서 손(오버핸드)으로 토스하면 그 공은 네트 위에서 공격할 수 없어요.
+    //  그래서 리베로는 3m 라인 앞에서는 언더핸드(팔)로만 올려요. (3m 라인 뒤에서는 손으로 올려도 돼요)
+    if (R.liberoFront(setter, ball)) { list = ['under']; out.liberoBump = true; }
+    if (!list.length) { out.reached = false; out.noToss = true; return out; } // (언더핸드가 있어서 거의 안 생김)
+    const id = R.choose(setter, list, { high: o.high, front: o.front, relaxed: out.relaxed, flight: cand.flight, dist: Math.hypot(v.x, v.y) });
+    out.toss = id;
+    out.hard = !normal.includes(id);
+    out.high = !!o.high || id === 'under'; // 언더핸드는 높은 공만 (12/30 사용자 결정)
+    out.jump = !!TOSSES[id].jump;
     out.side = cand.key;
     out.label = cand.label;
-    out.need = choice.need;
-    out.acc = Math.max(5, R.accuracy(setter, choice.id, { hard: choice.hard, rush: out.rush, stretch: out.stretch }) - (cand.pen || 0));
+    out.need = need;
+    out.dist = Math.hypot(v.x, v.y);
+    out.far = Math.max(0, out.dist - R.range(setter, id)); // 안정적인 거리를 넘은 만큼 (m)
+    out.acc = Math.max(5, R.accuracy(setter, id, { hard: out.hard, rush: out.rush, stretch: out.stretch }) - (out.high ? 0 : cand.pen || 0) - out.far * R.RANGE.PEN);
 
-    // 실패 확률 → 실패면 공이 엉뚱한 곳으로
-    out.failChance = R.FAIL_BASE + (choice.hard ? R.FAIL_HARD : 0) + (100 - out.acc) * R.FAIL_PER_ACC;
+    // 방향: 목표에서 좌우로 벗어난 각도. miss 면 부채꼴 밖으로 크게 빗나가요
+    out.failChance = R.FAIL_BASE + (out.hard ? R.FAIL_HARD : 0) + (100 - out.acc) * R.FAIL_PER_ACC;
     out.fail = rand() < out.failChance;
-    const spot = cand.spot;
-    let err;
-    if (out.fail) {
-      const ang = rand() * Math.PI * 2, rr = 3 + rand() * 2;
-      err = { x: Math.cos(ang) * rr, y: Math.sin(ang) * rr };
-    } else {
-      const sigma = 0.15 + (100 - out.acc) * 0.025; // 정확도 90 → 0.4m, 50 → 1.4m
-      err = { x: gaussian(rand) * sigma * 0.7, y: gaussian(rand) * sigma * 0.7 };
-      if (err.y > 0) err.y *= R.NET_SIDE; // 네트 쪽
-    }
+    const A = R.ANGLE, sd = A.BASE + (100 - out.acc) * A.PER, [m0, m1] = R.FAIL_ANGLE;
+    out.angle = out.fail ? (rand() < 0.5 ? -1 : 1) * (m0 + rand() * (m1 - m0)) : Math.max(-A.MAX, Math.min(A.MAX, gaussian(rand))) * sd;
+    const c = Math.cos(out.angle * Math.PI / 180), n = Math.sin(out.angle * Math.PI / 180);
+    const err = { x: ball.x + v.x * c - v.y * n - spot.x, y: ball.y + v.x * n + v.y * c - spot.y };
+    if (err.y > 0) err.y *= R.NET_SIDE; // 네트 쪽
     out.target = { x: spot.x, y: spot.y };
     out.land = { x: spot.x + err.x, y: Math.min(RULES.NET_Y + 1.5, spot.y + err.y) };
     out.err = dist(out.land, out.target);
-    // 토스 시간: 공격 유형이 정한 시간 (없으면 토스 종류 기본). 언더핸드처럼 느린 토스는 조금 더 걸려요
-    out.flight = cand.flight ? cand.flight + Math.max(0, TOSSES[choice.id].flight - 1.1) * 0.5 : TOSSES[choice.id].flight;
+    // 토스 시간: 공격 유형이 정한 시간. 점프 토스는 더 빨라요
+    out.flight = out.high ? R.HIGH.FLIGHT : cand.flight * (out.jump ? R.JUMP.FLIGHT : 1);
     return out;
   },
 };
 
-if (typeof module !== 'undefined') module.exports = { TOSSES, TOSS_ORDER, TOSS_QUAD, TOSS_RULES };
+// ---------- 리듬 (12/30 사용자 결정) ----------
+//  선수마다 좋아하는 박자: 0 느림, 1 보통, 2 빠름. 세터는 토스 리듬, 공격수는 공격 리듬으로 봐요.
+//  둘이 같으면 호흡이 좋아서 공 높이가 더 잘 맞고, 두 단계 다르면 잘 안 맞아요 (TOSS_RULES.HEIGHT.SYNC)
+//  실제 자료가 없어서 이름으로 정한 임시값이에요. 미들 블로커는 빠른 쪽이 많게. 같은 선수는 늘 같아요. p.rhythm 이 있으면 그 값
+const RHYTHM_LABEL = ['느림', '보통', '빠름'];
+const RHYTHM_SHARE = { MB: [0.1, 0.45], other: [0.25, 0.5] }; // [느림, 보통] 비율, 나머지는 빠름
+const rhythmCache = new Map();
+function rhythmOf(p) {
+  if (p.rhythm != null) return p.rhythm;
+  const k = p.pos + p.name;
+  if (!rhythmCache.has(k)) {
+    const [slow, mid] = RHYTHM_SHARE[p.pos] || RHYTHM_SHARE.other, r = textRandom('rhythm' + k)();
+    rhythmCache.set(k, r < slow ? 0 : r < slow + mid ? 1 : 2);
+  }
+  return rhythmCache.get(k);
+}
+
+if (typeof module !== 'undefined') module.exports = { TOSSES, TOSS_ORDER, TOSS_QUAD, TOSS_RULES, rhythmOf, RHYTHM_LABEL };

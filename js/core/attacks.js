@@ -35,16 +35,17 @@ const ATTACK_RULES = {
   TOSS_PER_M: 0.15,    // 토스 오차 1m마다 성공 확률 -15%
   RADIUS_PER_PT: 0.06, // 공격 등급 1마다 목표 원이 6%씩 작아짐
   MIN: 0.1, MAX: 0.95,
-  MISS_WIDE: 1.3,      // 실패하면 목표 원보다 이만큼(m) 더 넓은 원 안 아무 곳 (코트 밖이면 아웃)
+  MISS_WIDE: 1.55,     // 실패하면 목표 원보다 이만큼(m) 더 넓은 원 안 아무 곳 (코트 밖이면 아웃)
   // 공이 네트에 걸릴 확률 (실제로도 아주 드물어요). 토스가 네트에 바짝 붙거나 많이 벗어나면 조금 올라가요
   NET_BASE: 0.01,      // 기본 1%
   NET_TIP: 0.5,        // 팁은 살짝 넘기는 공이라 절반
   NET_TIGHT_M: 0.6,    // 토스가 네트에서 이 거리(m)보다 가까우면 "붙은 토스"
   NET_TIGHT: 0.03,     //   붙은 토스 +3%
   NET_TOSS_PER_M: 0.02, // 토스 오차 1m마다 +2%
+  NET_LOW: 0.05,       // 타점보다 낮은 공 +5%
   NET_STAT: 0.002,     // 공격 등급 1마다 -0.2%
   netChance(p, id, set) {
-    let c = this.NET_BASE + (set.err || 0) * this.NET_TOSS_PER_M - tierOf(p.spike) * this.NET_STAT;
+    let c = this.NET_BASE + (set.tall === 'low' ? this.NET_LOW : 0) + (set.err || 0) * this.NET_TOSS_PER_M - tierOf(p.spike) * this.NET_STAT;
     if (RULES.NET_Y - set.land.y < this.NET_TIGHT_M) c += this.NET_TIGHT;
     if (SOFT_ATTACKS.includes(id)) c *= this.NET_TIP;
     return Math.max(0.003, c);
@@ -76,6 +77,14 @@ const ATTACK_RULES = {
     return 'cross';
   },
 
+  // 공 높이에 따라 할 수 있는 공격만 (12/30 사용자 결정, 높이는 js/core/tosses.js setHeight)
+  //  조금 높은 공 = 연타·팁만 / 낮은 공 = 네트 가까운 코트로는 못 때림 (숏크로스 대신 크로스, 팁 대신 연타)
+  byHeight(id, tall, rand = Math.random) {
+    if (tall === 'soft' && !SOFT_ATTACKS.includes(id)) return SOFT_ATTACKS[rand() < 0.5 ? 0 : 1];
+    if (tall === 'low') return { shortCross: 'cross', tip: 'roll' }[id] || id;
+    return id;
+  },
+
   // 2단 연결로 높게 올라온 공을 어떻게 할지: 공격수가 토스를 보고 골라요 (12/26 사용자 결정)
   //  돌려주는 값: ATTACKS 의 하나(때리는 방법) 또는 'safe'(안전하게 넘기기). err = 토스 오차(m)
   HIGH: {
@@ -102,7 +111,7 @@ const ATTACK_RULES = {
     const hit = { x: set.land.x, y: Math.min(set.land.y, back ? PLAY_RULES.BACK_LINE + 0.4 : RULES.NET_Y - 0.3) };
     const out = { from, hit, run: dist(from, hit) / this.RUN_SPEED };
     if (set.fail || dist(hit, set.target) > this.REACH) { out.none = true; return out; }
-    const id = (play && play.only) || this.pick(rand);
+    const id = this.byHeight((play && play.only) || this.pick(rand), set.tall, rand);
     const a = ATTACKS[id];
     // 어느 쪽에서 때리는지: 4번 쪽(레프트) / 2번 쪽(라이트). 가운데 공격은 반반
     const side = set.target.x > 5 ? 'left' : set.target.x < 3.5 ? 'right' : rand() < 0.5 ? 'left' : 'right';
