@@ -34,7 +34,6 @@
     <button data-tab="scenario" data-modes="scenario">🎬<span>시나리오</span></button>
     <button data-tab="game" class="on">🏐<span>경기</span></button>
     <button data-tab="squad">👥<span>선수단</span><i class="badge" hidden></i></button>
-    <button data-tab="serve">🎯<span>서브</span></button>
     <button data-tab="rec">📊<span>기록</span></button>
     <button data-tab="stat">⚙️<span>능력치</span></button>
     <button data-tab="send">📤<span>플레이 기록 보내기</span></button>
@@ -182,6 +181,7 @@
     </div>
 
 
+    <!-- 메뉴에는 없고, 선수 능력치에서 "서브"를 누르면 열려요 (js/view/panels.js openServeTree) -->
     <div class="tab-page" data-page="serve" hidden>
       <section id="skillTree" class="panel">
         <h2>서브 스킬 트리</h2>
@@ -190,14 +190,6 @@
         <div id="treeDetail"></div>
         <p class="note">서브마다 정확도(최대 10)와 기술(최대 10)이 있고, 숫자는 둘을 더한 20점 만점이에요 (언더핸드는 정확도만 10점 만점). 레벨은 지금 오르지 않아요. 나중에 선수 성장을 만들 때 경험치로 오르게 할 거예요. 경기 전에 메인·서브 슬롯에 넣어 두세요.</p>
         <button id="spPlus" class="small">테스트용: 스킬 포인트 +1</button>
-        <button id="staminaReset" class="small">체력 회복</button>
-      </section>
-
-      <section id="stats" class="panel">
-        <h2>서브 기록</h2>
-        <div id="statGrid"></div>
-        <p id="statSummary"></p>
-        <button id="resetStats" class="small">기록 지우기</button>
       </section>
     </div>
 
@@ -241,6 +233,13 @@
           </ul>
         </details>
       </section>
+
+      <section id="stats" class="panel">
+        <h2>우리 팀 서브 결과</h2>
+        <div id="statGrid"></div>
+        <p id="statSummary"></p>
+        <button id="resetStats" class="small">기록 지우기</button>
+      </section>
     </div>
 
     <div class="tab-page" data-page="stat" hidden>
@@ -255,6 +254,7 @@
         <div class="scroll"><table id="oppTable"></table></div>
         <div id="oppKnows"></div>
         <button id="resetPlayers" class="small">기본값으로 되돌리기</button>
+        <button id="staminaReset" class="small">우리 팀 체력 회복</button>
       </section>
     </div>
 

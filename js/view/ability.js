@@ -49,9 +49,10 @@ function boxLine(team, p) {
 //  p = 명단 선수. 지치기 전 원래 능력치를 보여주고, 지쳤으면 지금 몇 % 로 뛰는지 따로 적어요
 function abilityHtml(team, p) {
   const r = reachOf(p), rg = RULES.receiveRanges(p), L = boxLine(team, p), mul = fatigueMul(p);
+  const at = game.roster[team].indexOf(p), tree = (html, id) => (at < 0 ? html : `<button class="ab-go" data-tree="${team}:${at}:${id}" title="서브 스킬 트리 보기">${html}</button>`); // 누르면 서브 스킬 트리로
   const group = (title, rows) => `<section class="ab-group"><h5>${title}</h5>${rows}</section>`;
   const others = SERVE_ORDER.filter((id) => p.skills[id] && id !== p.main);
-  const serves = foldBox('serve', serveBar(p, p.main), others.map((id) => serveBar(p, id)).join('')
+  const serves = foldBox('serve', serveBar(p, p.main), others.map((id) => tree(serveBar(p, id), id)).join('')
     + '<p class="ab-key"><i class="sv-a"></i>정확도 <i class="sv-t"></i>기술</p>');
   const power = foldBox('power', statBar('파워', Math.round(powerOf(p))), POWER_PARTS.map(([k, n]) => statBar(n, p[k])).join(''));
   // 레벨 · 안정적으로 보낼 수 있는 거리 (근력이 좋을수록 멀리)
@@ -64,7 +65,7 @@ function abilityHtml(team, p) {
     + group('공격 · 블로킹', statBar('공격', p.spike) + statBar('블로킹', p.block) + (p.pos === 'L' || p.pos === 'S' ? '' : textRow('공격 리듬', RHYTHM_LABEL[rhythmOf(p)])))
     + group('수비', ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork']
       .map((k) => statBar(OPP_STATS.find(([id]) => id === k)[1], p[k])).join(''))
-    + group('서브', serves) + group('파워', power)
+    + group(at < 0 ? '서브' : tree('서브 ›', p.main), serves) + group('파워', power)
     + group('토스', toss)
     + group('몸 · 타점', textRow('국적', nationOf(p)) + (ageText(p.id) ? textRow('나이', ageText(p.id)) : '') + textRow('키 · 윙스팬', `${p.height}·${p.wingspan}cm`) + textRow('점프력', `${p.jump}cm`) + textRow('쓰는 손', HAND_LABEL[handOf(p)])
       + textRow('러닝 공격', `${r.running}cm`) + textRow('제자리 공격', `${r.standJump}cm`) + textRow('블로킹', `${r.standJump}cm`)

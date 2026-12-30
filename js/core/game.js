@@ -806,22 +806,21 @@ function choosePower(mode) {
   refreshProfile();
 }
 
-// ---------- 명령: 서브 스킬 트리 ----------
+// ---------- 명령: 서브 스킬 트리 (p = 명단 선수) ----------
 function afterTreeEdit() {
   savePlayers();
   if (canChoose()) refreshProfile();
   ui.tree();
 }
-function learnServe(id) { learn(server(), id, inLeagueCtx() && season ? seasonYear(season) : 0); afterTreeEdit(); }
+function learnServe(id, p) { learn(p, id, inLeagueCtx() && season ? seasonYear(season) : 0); afterTreeEdit(); }
 // 메인·서브 슬롯에 넣기 (이미 다른 슬롯에 있으면 자리 맞바꾸기)
-function setServeSlot(slot, id) {
-  const p = server();
+function setServeSlot(slot, id, p) {
   const other = slot === 'main' ? 'sub' : 'main';
   if (p[other] === id) p[other] = p[slot];
   p[slot] = id;
   afterTreeEdit();
 }
-function addSkillPoint() { const p = server(); p.sp = (p.sp || 0) + 1; afterTreeEdit(); }
+function addSkillPoint(p) { p.sp = (p.sp || 0) + 1; afterTreeEdit(); }
 function restoreStamina() { restAll('our', 1e9); afterTreeEdit(); ui.squad(); }
 
 // ---------- 명령: 기록 / 선수 능력치 ----------

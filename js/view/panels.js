@@ -344,9 +344,20 @@ const TREE_POS = {
   banana: [3, 1], hybrid: [3, 3],
 };
 let treeSel = 'under';
+let treeWho = null; // 보고 있는 선수 { team, p = 명단 선수 }
+// 명단이 바뀌어서 없는 선수가 됐으면 지금 서버
+const treePlayer = () => (treeWho && game.roster[treeWho.team].includes(treeWho.p) ? treeWho.p : baseOf(server()));
+function openServeTree(team, p, id = p.main) {
+  treeWho = { team, p };
+  treeSel = id;
+  closeCard();
+  renderTree();
+  showTab('serve');
+}
 
 function renderTree() {
-  const p = server();
+  const p = treePlayer(), mine = game.roster.our.includes(p); // 상대 선수는 보기만
+  document.getElementById('spPlus').hidden = !mine;
   document.getElementById('treeHead').textContent = `${p.num}번 ${p.name} · 스킬 포인트 ${p.sp || 0}`;
   document.getElementById('treeGrid').innerHTML = SERVE_ORDER.map((id) => {
     const sk = p.skills[id];
@@ -356,7 +367,7 @@ function renderTree() {
     const slot = p.main === id ? '<b class="tag">메인</b>' : p.sub === id ? '<b class="tag">서브</b>' : '';
     return `<button class="node ${cls}${treeSel === id ? ' sel' : ''}" data-node="${id}" style="grid-row:${r};grid-column:${c}">
       ${slot}<span class="nm">${SERVES[id].name}</span>
-      <span class="st">${sk ? serveLvText(sk, id) : (can ? '배울 수 있음' : '🔒 ' + SERVES[id].cost + 'P')}</span></button>`;
+      <span class="st">${sk ? serveLvText(sk, id) : (!mine ? '안 배움' : can ? '배울 수 있음' : '🔒 ' + SERVES[id].cost + 'P')}</span></button>`;
   }).join('');
 
   const id = treeSel, s = SERVES[id], sk = p.skills[id];
@@ -367,9 +378,10 @@ function renderTree() {
   if (sk) {
     html += `${s.noTech ? '' : `<p>기술 <b>${lvOf(sk.t)}</b>/${SERVE_LV_MAX}</p>`}
       <p>정확도 <b>${lvOf(sk.a)}</b>/${SERVE_LV_MAX}</p>
+${mine ? `
       <button class="small" data-slot="main" ${p.main === id ? 'disabled' : ''}>메인 서브로</button>
-      <button class="small" data-slot="sub" ${p.sub === id ? 'disabled' : ''}>서브 서브로</button>`;
-  } else {
+      <button class="small" data-slot="sub" ${p.sub === id ? 'disabled' : ''}>서브 서브로</button>` : ''}`;
+  } else if (mine) {
     html += `<button class="small" data-learn="${id}" ${chk.ok ? '' : 'disabled'}>배우기 (${s.cost}P)</button>
       ${chk.ok ? '' : `<span class="note">${chk.why}</span>`}`;
   }

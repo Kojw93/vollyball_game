@@ -25,7 +25,7 @@ const SCOUT_RULES = {
   STARS: 3,    // 키플레이어 몇 명 (첫 번째는 늘 공격이 가장 좋은 선발 = 주포)
   // 포지션마다 키플레이어의 이유로 볼 능력치: [이름, 값]
   STAR_STATS: {
-    S: [['토스', (p) => TOSS_RULES.avgLevel(p)], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
+    S: [['토스', (p) => Math.round(TOSS_RULES.avgLevel(p))], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
     OH: [['공격', (p) => p.spike], ['리시브', (p) => p.skill], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
     OP: [['공격', (p) => p.spike], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
     MB: [['블로킹', (p) => p.block], ['공격', (p) => p.spike], ['서브', (p) => Math.round(serveScore(p))]],

@@ -537,6 +537,8 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 body.card-over #controlsMore, body.card-over #layers { visibility: hidden; }
 .sq-ability { columns: 160px 4; padding: 4px 2px; }
 .ab-group { break-inside: avoid; padding-bottom: 5px; }
+.ab-go { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ab-group h5 .ab-go { width: auto; padding: 5px 8px 5px 0; text-decoration: underline; text-underline-offset: 3px; }
 .ab-group h5 { margin: 0 0 1px; font-size: 11px; color: var(--accent); }
 .ab-tired { margin: 2px 0 0; font-size: 11px; color: #ffd23f; }
 .sq-who { padding: 5px 2px; font: inherit; color: var(--text); background: none; border: none; text-align: left; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; white-space: nowrap; cursor: pointer; }
