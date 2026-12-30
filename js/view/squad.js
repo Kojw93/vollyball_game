@@ -173,7 +173,7 @@ function renderSquad() {
     ${defWindowOpen() ? defRow(true) : `<p class="note">🛡 수비 대형: ${DEF_SYSTEMS[match.defSys.our].label} · 세트 시작 전이나 작전타임(상대·테크니컬 포함)에 바꿀 수 있어요</p>`}
     ${newsLines ? `<ul class="sq-news">${newsLines}</ul>` : ''}
     ${libBox}
-    ${!can && !match.over ? '<p class="note">교체·작전타임은 공이 죽어 있을 때(우리 서브 전, 랠리 결과 화면)만 할 수 있어요.</p>' : ''}
+    ${!can && !match.over ? '<p class="note">교체·작전타임은 공이 죽어 있을 때(서브 전, 랠리 결과 화면)만 할 수 있어요.</p>' : ''}
     <div class="rec-pick sq-view">${[['ability', '📊 능력치 표'], ['change', '🔁 교체 · 체력']].map(([id, n]) =>
       `<button class="small ${squadView === id ? 'on' : ''}" data-sqview="${id}">${n}</button>`).join('')}</div>
     ${squadView === 'ability' ? abilityTables() : `<p class="note">선수 이름을 누르면 모든 능력치를 볼 수 있어요.</p>

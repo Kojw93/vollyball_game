@@ -105,8 +105,8 @@ function confirmLineup() {
 }
 
 // ---------- 경기 중: 교체 · 리베로 · 작전타임 (우리 팀) ----------
-//  공이 죽어 있을 때만 (우리 서브 전, 결과 화면)
-const canSquadAct = () => ['aim', 'result'].includes(game.phase) && !match.over && match.lineupDone;
+//  공이 죽어 있을 때만 (우리 서브 전, 상대 서브를 받기 전 "서브 받기"를 기다리는 동안, 결과 화면)
+const canSquadAct = () => (['aim', 'result'].includes(game.phase) || (game.phase === 'oppServe' && game.oppWait)) && !match.over && match.lineupDone;
 function afterSquad(err) {
   if (err) { ui.hint('⚠ ' + err); ui.squad(); return err; }
   if (!liberoMustLeave('our')) game.blocked = false;
@@ -122,6 +122,10 @@ function afterSquad(err) {
   ui.squad();
   const last = match.news[match.news.length - 1];
   if (last) ui.hint(last.text);
+  if (game.phase === 'oppServe') { // 상대 서브를 받기 전: 바뀐 선수로 지시 창을 다시 그리고, 저절로 넘어가는 시간도 새로 세요
+    game.phaseStart = now();
+    ui.coach();
+  }
   // 리베로를 빼서 막혀 있던 다음 랠리로 갈 수 있게
   if (game.phase === 'result' && !liberoMustLeave('our')) ui.button(nextLabel(), false);
   return '';
@@ -147,11 +151,10 @@ function doLiberoSwitch(ri) {
 function doTimeout() {
   if (!canSquadAct()) return '공이 죽어 있을 때만 작전타임을 부를 수 있어요';
   const err = callTimeout('our');
-  if (!err) match.sysWindow = match.flow.length; // 작전타임 동안 시스템도 바꿀 수 있어요 (수비 대형은 callTimeout 이 열어요)
   const out = afterSquad(err);
   if (!err) {
     ui.coach(); // 지시 창에 수비 대형 줄이 나오게
-    ui.hint(`${match.news[match.news.length - 1].text} · ${game.phase === 'aim' ? '지금' : '다음 서브 전에'} 수비 대형을 바꿀 수 있어요`);
+    ui.hint(`${match.news[match.news.length - 1].text} · ${game.phase === 'result' ? '다음 서브 전에' : '지금'} 교체와 공격 시스템, 수비 대형을 바꿀 수 있어요`);
   }
   return out;
 }
@@ -233,7 +236,7 @@ function oppGuess(rand = Math.random) {
 // 우리 수비 대형 (js/core/formation.js DEF_SYSTEMS). 12/27 사용자 결정: 세트 시작 전 선발 화면, 또는 작전타임을 한 그 쉬는 시간
 //  (우리·상대·테크니컬 모두, 다음 랠리가 시작되기 전)에만 바꿀 수 있어요. 선수 교체만으로는 안 돼요
 const defWindowOpen = () => game.phase === 'lineup' ||
-  (canSquadAct() || (game.phase === 'oppServe' && game.oppWait)) && match.defWindow === match.flow.length;
+  canSquadAct() && match.defWindow === match.flow.length;
 function setDefSys(id) {
   if (!DEF_SYSTEMS[id]) return;
   if (!defWindowOpen()) { ui.hint('⚠ 수비 대형은 세트 시작 전이나 작전타임에만 바꿀 수 있어요'); return; }
