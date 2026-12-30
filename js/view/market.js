@@ -67,7 +67,7 @@ function renderMarket() {
 
 // ---------- 외국인 · 아시아쿼터 자유계약 ----------
 const usd = (v) => `${v}만 달러`;
-const natOf = (id) => personOf(id).nat || ''; // 새로 온 선수만 나라가 있어요
+const natOf = (id) => { const n = nationOf(personOf(id)); return n === HOME_NATION ? '' : n; }; // 국내 선수는 빈 글자
 const mkWho = (id) => `${mkName(id)} <small>${natOf(id) ? natOf(id) + ' · ' : ''}${mkP(id).height}cm</small>`;
 const fromText = (m, x) => (x.from ? `${teamDot(x.from)}${tname(x.from)} · 한국 ${x.yr}년차${x.yr > 1 && m.full ? ' 이상' : ''}` : isNewcomer(x.id) ? '새 선수' : x.yr > 1 ? '한국에서 뛴 적이 있어요' : '한국은 처음이에요');
 const lockNote = (l) => l.filter((x) => x.lock).map((x) => ` ${escapeHtml(pname0(x.id))} 선수는 ${tname(x.lock)}이 먼저 협상해요.`).join('');

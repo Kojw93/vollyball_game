@@ -31,7 +31,7 @@ const SQUAD_RULES = {
   // CPU 규칙
   CPU_SUB_LOW: 0.3,     // 체력이 이 비율 아래면 교체
   CPU_SUB_GAIN: 20,     // 들어올 선수가 이만큼 체력이 더 많아야 교체
-  CPU_SERVER_GAIN: 3.75,  // 원포인트 서버: 서브 능력((정확도+파워)/2)이 이만큼 좋아야
+  CPU_SERVER_GAIN: 3.75,  // 원포인트 서버: 서브 능력(serveScore)이 이만큼 좋아야
   CPU_TO_RUN: 3,        // 상대에게 연속으로 이만큼 점수를 주면 작전타임
   CPU_TO_BEHIND: 2,     // 세트 후반에 이만큼 뒤지면 작전타임
 };
@@ -39,7 +39,7 @@ const SQUAD_RULES = {
 // ---------- 체력과 능력치 ----------
 //  팀워크는 팀과 맞춰 본 정도라서 지쳐도 안 떨어져요
 //  숫자 = 배율을 곱하기 전에 더했다가 다시 빼는 값. 능력치 1 도 "아예 못 하는 것"은 아니라서, 낮은 선수도 지치면 제대로 떨어지게 해요
-const FATIGUE_KEYS = new Map([...ABILITY_KEYS.filter((k) => k !== 'teamwork').map((k) => [k, 1.5]), ['acc', 7], ['pow', 7], ['jump', 0]]);
+const FATIGUE_KEYS = new Map([...ABILITY_KEYS.filter((k) => k !== 'teamwork').map((k) => [k, 1.5]), ['acc', 7], ['pow', 7], ...POWER_KEYS.map((k) => [k, 7]), ['jump', 0]]);
 const staminaMax = (p) => p.staminaMax || STAMINA_MAX;
 // 체력에 따른 능력치 배율 (절반 이상이면 1, 0이면 MIN_MUL)
 function fatigueMul(p) {
@@ -317,7 +317,7 @@ function cpuTimeout(team) {
   else if (their >= MATCH_RULES.CPU_LATE && their - my >= SQUAD_RULES.CPU_TO_BEHIND) callTimeout(team, '세트 후반 열세');
 }
 const late = () => Math.max(match.score.our, match.score.opp) >= MATCH_RULES.CPU_LATE;
-const serveAbility = (p) => (p.acc + p.pow) / 2;
+const serveAbility = serveScore; // 메인 서브가 얼마나 좋은지 (js/core/serves.js)
 // 벤치에서 들어올 수 있는 선수 (포지션 조건)
 function benchFor(team, slot, ok) {
   const r = game.roster[team];

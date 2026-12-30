@@ -13,8 +13,8 @@ const PREVIEW_RULES = {
     attack: ['공격', 0.3, (p) => score10(p.spike), { OH: 1, OP: 1, MB: 0.7 }],
     receive: ['리시브·수비', 0.35, (p) => score10((p.skill * 2 + p.step + p.reflex + p.agility + p.predict) / 6), { L: 1, OH: 1 }],
     block: ['블로킹', 0.15, (p) => score10(p.block), { MB: 1, OP: 0.7, OH: 0.5, S: 0.5 }],
-    serve: ['서브', 0.1, (p) => servePct((p.acc + p.pow) / 2) / 10, { S: 1, OH: 1, OP: 1, MB: 1 }],
-    toss: ['토스', 0.1, (p) => score10(p.toss), { S: 1 }],
+    serve: ['서브', 0.1, (p) => servePct(serveScore(p)) / 10, { S: 1, OH: 1, OP: 1, MB: 1 }],
+    toss: ['토스', 0.1, (p) => score10(TOSS_RULES.avgLevel(p)), { S: 1 }],
   },
   BENCH: 0.15, // 후보(포지션마다 선발 다음으로 좋은 한 명)를 선발의 몇 배로 볼지
 };
@@ -28,7 +28,7 @@ function startersOf(t) {
     const n = STARTERS[pos] - list.filter((p) => p.pos === pos).length;
     for (let i = 0; i < n; i++) {
       const v = EMPTY_LEVEL;
-      list.push({ pos, empty: true, height: pos === 'L' ? 168 : 178, spike: v, block: v, skill: v, step: v, reflex: v, agility: v, predict: v, teamwork: v, toss: v, acc: v, pow: v });
+      list.push({ pos, empty: true, height: pos === 'L' ? 168 : 178, spike: v, block: v, skill: v, step: v, reflex: v, agility: v, predict: v, teamwork: v, toss: v, acc: v, pow: v, str: v, burst: v, swing: v, flex: v });
     }
   }
   return list;

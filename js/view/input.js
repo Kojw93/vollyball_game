@@ -71,12 +71,19 @@ document.getElementById('skillTree').addEventListener('click', (ev) => {
   const node = ev.target.closest('[data-node]');
   if (node) { treeSel = node.dataset.node; renderTree(); return; }
   const lb = ev.target.closest('[data-learn]');
-  if (lb) { learnServe(lb.dataset.learn); return; }
+  if (lb) { learnServe(lb.dataset.learn, treePlayer()); return; }
   const sb = ev.target.closest('[data-slot]');
-  if (sb) { setServeSlot(sb.dataset.slot, treeSel); return; }
-  if (ev.target.id === 'spPlus') addSkillPoint();
-  if (ev.target.id === 'staminaReset') restoreStamina();
+  if (sb) { setServeSlot(sb.dataset.slot, treeSel, treePlayer()); return; }
+  if (ev.target.id === 'spPlus') addSkillPoint(treePlayer());
 });
+// 능력치 창(경기 · 선수단)의 "서브"를 누르면 그 선수의 서브 스킬 트리로
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-tree]');
+  if (!b) return;
+  const [team, i, id] = b.dataset.tree.split(':');
+  openServeTree(team, game.roster[team][+i], id);
+});
+document.getElementById('staminaReset').addEventListener('click', restoreStamina);
 
 // ---------- 기록 / 선수 능력치 ----------
 document.getElementById('resetStats').addEventListener('click', resetStats);

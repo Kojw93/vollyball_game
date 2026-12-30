@@ -55,13 +55,12 @@ function attackHtml(p, L) {
   const main = p.main && SERVES[p.main] && p.skills[p.main];
   const reach = reachOf(p);
   let h = '';
-  if (main) h += textRow('메인 서브', `${SERVES[p.main].name} Lv${p.skills[p.main].lv}`);
+  if (main) h += serveBar(p, p.main);
   h += textRow('쓰는 손', HAND_LABEL[handOf(p)]);
-  h += statBar('서브 정확도', p.acc);
-  h += statBar('서브 파워', p.pow);
+  h += statBar('파워', Math.round(powerOf(p)));
   h += statBar('공격', p.spike);
-  if (p.setter || p.pos === 'S') h += statBar('토스', p.toss);
-  h += textRow('공격 타점', `${reach.running}cm <small>(키 ${p.height})</small>`);
+  if (p.setter || p.pos === 'S') h += statBar('토스', Math.round(TOSS_RULES.avgLevel(p)));
+  h += textRow('공격 타점', `${reach.running} <small>제자리</small> ${reach.standJump}cm`);
   if (L) {
     h += '<div class="hc-sub">이번 경기</div>';
     h += textRow('공격', `${L.kill}/${L.atk} 성공 (${pct(L.kill, L.atk)}%) · 범실 ${L.atkE}`);

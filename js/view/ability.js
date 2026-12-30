@@ -16,6 +16,28 @@ function statBar(label, v, max = ABILITY.MAX, unit = '') {
 function textRow(label, text) {
   return `<div class="hc-row"><span class="hc-lab">${label}</span><span class="hc-txt">${text}</span></div>`;
 }
+// 서브 막대 (12/30 사용자 결정): 한 막대에 정확도와 기술을 다른 색으로 이어서. 언더는 10점 만점이라(다른 서브는 20점) 막대도 절반 길이예요
+function serveBar(p, id) {
+  const sk = p.skills[id], a = lvOf(sk.a), t = SERVES[id].noTech ? 0 : lvOf(sk.t), w = (v) => `style="width:${(v / serveLvMax(id)) * 100}%"`;
+  return `<div class="hc-row"><span class="hc-lab">${SERVES[id].name}</span>
+    <span class="hc-two"><span class="hc-bar${SERVES[id].noTech ? ' half' : ''}" title="${serveLvMore(sk, id)}"><i class="sv-a" ${w(a)}></i><i class="sv-t" ${w(t)}></i></span></span><b>${a + t}</b></div>`;
+}
+// 보기·접기: 접으면 head 줄만, 펼치면 body 도. 펼친 상태는 모든 선수에게 같이 써요
+const abOpen = { serve: false, power: false, toss: false };
+const foldBox = (k, head, body) => `<details class="ab-fold" data-fold="${k}"${abOpen[k] ? ' open' : ''}><summary>${head}</summary><div class="ab-in">${body}</div></details>`;
+document.addEventListener('toggle', (e) => {
+  const k = e.target.dataset && e.target.dataset.fold;
+  if (!k || abOpen[k] === e.target.open) return;
+  abOpen[k] = e.target.open;
+  cardKey = ''; // 창 높이가 바뀌어서 자리를 다시 봐요
+}, true);
+const tossName = (id) => TOSSES[id].name.replace(' 토스', '');
+// 토스 막대: 레벨(1~20)과 안정적으로 보낼 수 있는 거리
+function tossBar(p, id) {
+  const lv = TOSS_RULES.level(p, id);
+  return `<div class="hc-row"><span class="hc-lab">${tossName(id)}</span><span class="hc-bar"><i style="width:${Math.round((lv / ABILITY.MAX) * 100)}%"></i></span>
+    <small class="hc-far" title="안정적으로 보낼 수 있는 거리">${TOSS_RULES.range(p, id).toFixed(1)}m</small><b>${lv}</b></div>`;
+}
 // 이번 경기 기록 줄 (없으면 null). 읽기만 해요
 function boxLine(team, p) {
   const b = match.box;
@@ -27,20 +49,26 @@ function boxLine(team, p) {
 //  p = 명단 선수. 지치기 전 원래 능력치를 보여주고, 지쳤으면 지금 몇 % 로 뛰는지 따로 적어요
 function abilityHtml(team, p) {
   const r = reachOf(p), rg = RULES.receiveRanges(p), L = boxLine(team, p), mul = fatigueMul(p);
+  const at = game.roster[team].indexOf(p), tree = (html, id) => (at < 0 ? html : `<button class="ab-go" data-tree="${team}:${at}:${id}" title="서브 스킬 트리 보기">${html}</button>`); // 누르면 서브 스킬 트리로
   const group = (title, rows) => `<section class="ab-group"><h5>${title}</h5>${rows}</section>`;
-  const serves = SERVE_ORDER.filter((id) => p.skills && p.skills[id])
-    .map((id) => textRow(SERVES[id].name, `Lv${p.skills[id].lv}${p.main === id ? ' · 메인' : p.sub === id ? ' · 서브 슬롯' : ''}`)).join('');
+  const others = SERVE_ORDER.filter((id) => p.skills[id] && id !== p.main);
+  const serves = foldBox('serve', serveBar(p, p.main), others.map((id) => tree(serveBar(p, id), id)).join('')
+    + '<p class="ab-key"><i class="sv-a"></i>정확도 <i class="sv-t"></i>기술</p>');
+  const power = foldBox('power', statBar('파워', Math.round(powerOf(p))), POWER_PARTS.map(([k, n]) => statBar(n, p[k])).join(''));
+  // 레벨 · 안정적으로 보낼 수 있는 거리 (근력이 좋을수록 멀리)
   const tosses = TOSS_ORDER.filter((id) => !TOSSES[id].attack && TOSS_RULES.owns(p, id))
-    .map((id) => textRow(TOSSES[id].name.replace(' 토스', ''), `Lv${TOSS_RULES.level(p, id)}`)).join('');
+    .map((id) => tossBar(p, id)).join('');
+  const toss = foldBox('toss', statBar('토스', Math.round(TOSS_RULES.avgLevel(p))), // 평균 레벨 (12/30 사용자 결정: 파워처럼 접기)
+    (p.pos === 'S' ? textRow('토스 리듬', RHYTHM_LABEL[rhythmOf(p)]) : '') + tosses);
   return group('체력', statBar('체력', Math.max(0, Math.round(p.stamina)), staminaMax(p))
       + (mul < 1 ? `<p class="ab-tired">지쳐서 지금은 능력의 ${Math.round(mul * 100)}%로 뛰어요</p>` : ''))
-    + group('공격 · 블로킹', statBar('공격', p.spike) + statBar('블로킹', p.block))
+    + group('공격 · 블로킹', statBar('공격', p.spike) + statBar('블로킹', p.block) + (p.pos === 'L' || p.pos === 'S' ? '' : textRow('공격 리듬', RHYTHM_LABEL[rhythmOf(p)])))
     + group('수비', ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork']
       .map((k) => statBar(OPP_STATS.find(([id]) => id === k)[1], p[k])).join(''))
-    + group('서브', statBar('정확도', p.acc) + statBar('파워', p.pow) + serves)
-    + group('토스', statBar('토스', p.toss) + tosses)
-    + group('몸 · 타점', (ageText(p.id) ? textRow('나이', ageText(p.id)) : '') + textRow('키 · 윙스팬', `${p.height}·${p.wingspan}cm`) + textRow('점프력', `${p.jump}cm`) + textRow('쓰는 손', HAND_LABEL[handOf(p)])
-      + textRow('공격 타점', `${r.running}cm`) + textRow('블로킹 타점', `${r.standJump}cm`)
+    + group(at < 0 ? '서브' : tree('서브 ›', p.main), serves) + group('파워', power)
+    + group('토스', toss)
+    + group('몸 · 타점', textRow('국적', nationOf(p)) + (ageText(p.id) ? textRow('나이', ageText(p.id)) : '') + textRow('키 · 윙스팬', `${p.height}·${p.wingspan}cm`) + textRow('점프력', `${p.jump}cm`) + textRow('쓰는 손', HAND_LABEL[handOf(p)])
+      + textRow('러닝 공격', `${r.running}cm`) + textRow('제자리 공격', `${r.standJump}cm`) + textRow('블로킹', `${r.standJump}cm`)
       + textRow('리시브 범위', `${rg.recv.toFixed(1)}m`) + textRow('다이빙 범위', `${rg.dive.toFixed(1)}m`))
     + (L ? group('이번 경기', textRow('공격', `${L.kill}/${L.atk} 성공 (${pct(L.kill, L.atk)}%)`)
       + textRow('서브 에이스', L.ace) + textRow('서브 범실', L.svE)
