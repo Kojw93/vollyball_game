@@ -245,10 +245,10 @@ function renderSettings() {
     return `<td>${SERVES[p.main].name}</td>${cell('serveA', sk.a)}${SERVES[p.main].noTech ? '<td>-</td>' : cell('serveT', sk.t)}`;
   };
   // 토스마다 레벨 (js/core/tosses.js). 세터가 아니면 언더핸드만
-  const tossIds = TOSS_ORDER.filter((id) => !TOSSES[id].attack), tossHead = tossIds.map((id) => `<th>${tossName(id)} (1~5)</th>`).join('');
+  const tossIds = TOSS_ORDER.filter((id) => !TOSSES[id].attack), tossHead = tossIds.map((id) => `<th>${tossName(id)} </th>`).join('');
   const tossCells = (team, i, p) => tossIds.map((id) => (TOSS_RULES.owns(p, id)
-    ? `<td><input type="number" data-t="${team}" data-i="${i}" data-k="toss:${id}" value="${TOSS_RULES.level(p, id)}" min="1" max="${SERVE_LV_MAX}" step="0.1"></td>` : '<td>-</td>')).join('');
-  ourT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>쓰는 손</th><th>체력</th><th>메인 서브</th><th>정확도 (1~5)</th><th>기술 (1~5)</th>' + powerHead + '<th>키</th><th>윙스팬</th><th>점프력</th><th>타점 (스탠딩/제자리/러닝)</th>' +
+    ? `<td><input type="number" data-t="${team}" data-i="${i}" data-k="toss:${id}" value="${TOSS_RULES.level(p, id)}" min="1" max="${ABILITY.MAX}"></td>` : '<td>-</td>')).join('');
+  ourT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>쓰는 손</th><th>체력</th><th>메인 서브</th><th>정확도 (1~10)</th><th>기술 (1~10)</th>' + powerHead + '<th>키</th><th>윙스팬</th><th>점프력</th><th>타점 (스탠딩/제자리/러닝)</th>' +
     OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') + tossHead + '</tr>' +
     game.roster.our.map((p, i) => {
       const r = reachOf(p);
@@ -265,7 +265,7 @@ function renderSettings() {
 
   const oppT = document.getElementById('oppTable');
   const onum = (i, k, v, min, max) => `<td><input type="number" data-t="opp" data-i="${i}" data-k="${k}" value="${v}" min="${min}" max="${max}"></td>`;
-  oppT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>쓰는 손</th><th>체력</th><th>메인 서브</th><th>정확도 (1~5)</th><th>기술 (1~5)</th>' + powerHead + OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') + tossHead +
+  oppT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>쓰는 손</th><th>체력</th><th>메인 서브</th><th>정확도 (1~10)</th><th>기술 (1~10)</th>' + powerHead + OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') + tossHead +
     '<th>키</th><th>윙스팬</th><th>점프력</th><th>범위 (리시브/다이빙/인지)</th><th>가진 서브</th></tr>' +
     game.roster.opp.map((p, i) => {
       const rg = RULES.receiveRanges(p);
@@ -366,8 +366,8 @@ function renderTree() {
     <p class="note">필요 스킬 포인트 ${s.cost} · 선행 스킬: ${s.prereq.length ? s.prereq.map((q) => SERVES[q].name).join(' + ') : '없음'}
     · 강약 조절 ${s.canPower ? '가능' : '불가'}</p>`;
   if (sk) {
-    html += `${s.noTech ? '' : `<p>기술 <b>${lvOf(sk.t)}</b>/5 · 다음 레벨: ${levelText(sk, id, 't')}</p>`}
-      <p>정확도 <b>${lvOf(sk.a)}</b>/5 · 다음 레벨: ${levelText(sk, id, 'a')}</p>
+    html += `${s.noTech ? '' : `<p>기술 <b>${lvOf(sk.t)}</b>/${SERVE_LV_MAX} · 다음 레벨: ${levelText(sk, id, 't')}</p>`}
+      <p>정확도 <b>${lvOf(sk.a)}</b>/${SERVE_LV_MAX} · 다음 레벨: ${levelText(sk, id, 'a')}</p>
       <button class="small" data-slot="main" ${p.main === id ? 'disabled' : ''}>메인 서브로</button>
       <button class="small" data-slot="sub" ${p.sub === id ? 'disabled' : ''}>서브 서브로</button>`;
   } else {

@@ -41,9 +41,9 @@ const RULES = {
   //  나머지는 굿. e 는 선수 모드와 같은 뜻 (+면 빨리 침, -면 늦게 침)
   AUTO_MISS_BASE: 0.03,
   AUTO_MISS_PER_ACC: 0.001,
-  AUTO_MISS_PER_TECH: 0.01,
+  AUTO_MISS_PER_TECH: 0.0044,
   AUTO_PERFECT_PER_ACC: 0.003,
-  missChance(prof) { return this.AUTO_MISS_BASE + (100 - prof.acc) * this.AUTO_MISS_PER_ACC + (5 - prof.tech) * this.AUTO_MISS_PER_TECH; },
+  missChance(prof) { return this.AUTO_MISS_BASE + (100 - prof.acc) * this.AUTO_MISS_PER_ACC + (SERVE_LV_MAX - prof.tech) * this.AUTO_MISS_PER_TECH; },
   autoTiming(prof, rand = Math.random) {
     const miss = this.missChance(prof);
     const perfect = prof.acc * this.AUTO_PERFECT_PER_ACC;

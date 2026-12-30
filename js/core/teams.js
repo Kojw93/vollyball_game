@@ -85,7 +85,7 @@ function parsePlayer(txt) {
 
 // 기본 선발을 고를 때 쓰는 점수: 포지션마다 중요한 능력치를 더 크게 봐요 (12/27 사용자 결정: 능력치 좋은 순. 비율은 임시)
 const starterScore = (p) => ({
-  S: TOSS_RULES.avgLevel(p) * 9 + p.block,
+  S: TOSS_RULES.avgLevel(p) * 3 + p.block,
   OH: p.spike * 1.5 + p.skill + p.block * 0.5,
   OP: p.spike * 2 + p.block,
   MB: p.spike + p.block * 1.2,

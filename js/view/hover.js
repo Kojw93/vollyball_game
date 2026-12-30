@@ -59,7 +59,7 @@ function attackHtml(p, L) {
   h += textRow('쓰는 손', HAND_LABEL[handOf(p)]);
   h += statBar('파워', Math.round(powerOf(p)));
   h += statBar('공격', p.spike);
-  if (p.setter || p.pos === 'S') h += statBar('토스', TOSS_RULES.avgLevel(p), SERVE_LV_MAX);
+  if (p.setter || p.pos === 'S') h += statBar('토스', Math.round(TOSS_RULES.avgLevel(p)));
   h += textRow('공격 타점', `${reach.running} <small>제자리</small> ${reach.standJump}cm`);
   if (L) {
     h += '<div class="hc-sub">이번 경기</div>';

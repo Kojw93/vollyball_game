@@ -25,7 +25,7 @@ const fromOldScale = (k, v) => (k === 'acc' || k === 'pow' ? (v - ABILITY.SERVE_
 // ---------- 기본 선수 데이터 ----------
 // str 근력, burst 폭발력, swing 스윙 기술, flex 유연성 (1~20) → 합쳐서 파워 (powerOf, 지금은 서브에만 써요). 근력은 토스 거리에도 써요
 // acc·pow·toss = 실제 기록에서 나온 서브 정확도, 파워, 토스 점수 (1~20). 처음 서브·토스 레벨과 네 능력치를 만들 때만 쓰고, 경기 계산에는 안 써요
-// tossLv = 토스마다 레벨 1~5 (js/core/tosses.js)
+// tossLv = 토스마다 레벨 1~20 (js/core/tosses.js)
 // height = 키(cm), wingspan = 윙스팬(cm), jump = 점프력(cm) → 타점 계산에 쓰여요
 // skills = 배운 서브와 기술·정확도 레벨 (js/core/serves.js), sp = 남은 스킬 포인트, main/sub = 메인·서브 서브 슬롯, stamina = 체력
 // 체력 최대치 (임시값). 동작(서브·리시브·토스·공격·디그·블록 점프) 하나에 1씩 줄어요 (js/core/squad.js)
@@ -124,7 +124,7 @@ function startLevel(p, d = 0) {
   return { t: clampLv(toServeLv(START_TECH + p.pow - POS_BASE[p.pos].pow) + d), a: clampLv(toServeLv(p.acc) + d) };
 }
 function startServes(p) {
-  const under = { t: FIXED_TECH, a: startLevel(p, 1.5).a }, main = startLevel(p), easy = startLevel(p, 0.4);
+  const under = { t: FIXED_TECH, a: startLevel(p, 3.4).a }, main = startLevel(p), easy = startLevel(p, 0.9);
   if (p.pos === 'S' || p.pos === 'L') return { skills: { under, float: main }, main: 'float', sub: 'under' };
   if (isImport(p) || (p.pos !== 'MB' && recordPower(p) >= recordPower({ ...POS_BASE[p.pos], pos: p.pos }) - 1)) return { skills: { under, topspin: easy, jumpSpike: main }, main: 'jumpSpike', sub: 'topspin' };
   if (p.pos !== 'MB') return { skills: { under, float: easy, topspin: main }, main: 'topspin', sub: 'float' };
@@ -132,6 +132,7 @@ function startServes(p) {
 }
 // 예전 저장(서브마다 레벨 lv 하나)을 기술·정확도로 (12/30). 메인·서브 서브는 새로 정한 것으로 바꾸고, 전에 가진 서브도 그대로 남겨요.
 //  연습해서 올린 레벨은 둘 다에 더해 주고, 없앤 사이드 서브는 포인트로 돌려줘요
+const OLD_LV = 9 / 4; // 예전 레벨(1~5) 하나 = 지금 레벨(1~10) 2.25
 function toServeLevels(list) {
   for (const p of list) {
     if (!p.skills || !Object.values(p.skills).some((sk) => sk.a == null)) continue;
@@ -139,7 +140,7 @@ function toServeLevels(list) {
     Object.assign(p, startServes(p));
     for (const [id, sk] of Object.entries(old)) {
       if (!SERVES[id] || SERVES[id].gone) { p.sp = (p.sp || 0) + 1; continue; }
-      const f = p.skills[id] || (was[id] ? startLevel(p) : { t: 1, a: 1 }), d = (sk.lv || 1) - (was[id] || 1);
+      const f = p.skills[id] || (was[id] ? startLevel(p) : { t: 1, a: 1 }), d = ((sk.lv || 1) - (was[id] || 1)) * OLD_LV;
       p.skills[id] = { t: SERVES[id].noTech ? FIXED_TECH : clampLv(f.t + d), a: clampLv(f.a + d) };
     }
   }

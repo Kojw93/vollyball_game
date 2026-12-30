@@ -845,7 +845,7 @@ function clampStat(k, raw) {
   let v = Math.round(Number(raw));
   if (!isFinite(v)) v = 0;
   if (k === 'serveA' || k === 'serveT') return Math.max(1, Math.min(SERVE_LV_MAX, v));
-  if (k.startsWith('toss:')) return Math.max(1, Math.min(SERVE_LV_MAX, Math.round(Number(raw) * 10) / 10 || 1));
+  if (k.startsWith('toss:')) return toAbility(v);
   if (ABILITY_KEYS.includes(k)) return toAbility(v);
   return Math.max(0, Math.min({ num: 99, height: 230, wingspan: 250, jump: 120 }[k] || 100, v));
 }
