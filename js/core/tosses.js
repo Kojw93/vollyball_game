@@ -254,7 +254,7 @@ const TOSS_RULES = {
 //  둘이 같으면 호흡이 좋아서 공 높이가 더 잘 맞고, 두 단계 다르면 잘 안 맞아요 (TOSS_RULES.HEIGHT.SYNC)
 //  실제 자료가 없어서 이름으로 정한 임시값이에요. 같은 선수는 늘 같아요. p.rhythm 이 있으면 그 값
 const RHYTHM_LABEL = ['느림', '보통', '빠름'];
-const RHYTHM_SHARE = [0.1, 0.8]; // [느림, 보통] 비율, 나머지 10% 는 빠름 (12/30 사용자 결정)
+const RHYTHM_SHARE = [0.2, 0.6]; // [느림, 보통] 비율, 나머지 20% 는 빠름 (12/30 사용자 결정)
 const rhythmCache = new Map();
 function rhythmOf(p) {
   if (p.rhythm != null) return p.rhythm;
