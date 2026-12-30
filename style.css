@@ -806,3 +806,14 @@ body.land #replayMsg.tip { display: none; }
 .tp-bar u { display: block; height: 100%; background: var(--accent); } .tp-bar b { width: 1.6em; text-align: right; } .tp-bar small { width: 2em; color: var(--muted); }
 .tp-card .tp-start, .tp-start { margin: 10px 0 4px; color: #1b1300; background: var(--accent); border-color: var(--accent); font-weight: 700; }
 .tp-roster { margin-top: 6px; } .tp-roster summary { cursor: pointer; font-weight: 700; font-size: 13px; padding: 6px 0; }
+
+/* 플레이 타임 (js/view/playtime.js) */
+.pt-total { margin: 4px 0 8px; font-size: 16px; } .pt-total b { margin-left: 4px; font-size: 26px; color: var(--accent); }
+.pt-list { list-style: none; margin: 0 0 16px; padding: 0; }
+.pt-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #2d4262; }
+.pt-list span { flex: 1; } .pt-list small { display: block; font-size: 11px; color: var(--muted); }
+.pt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 16px; }
+.pt-code { font: 700 24px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1px; user-select: all; -webkit-user-select: all; }
+.pt-in { width: 190px; padding: 8px 10px; border-radius: 8px; border: 1px solid #2d4262; background: var(--bg); color: var(--text); font: 16px ui-monospace, Menlo, Consolas, monospace; text-transform: uppercase; }
+.pt-in::placeholder { color: var(--muted); opacity: 0.6; }
+.pt-msg { min-height: 1.4em; } .pt-help { padding-left: 18px; line-height: 1.6; }

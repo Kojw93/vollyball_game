@@ -9,7 +9,7 @@
 //  - 고르면 js/view/slots.js playSlot 이 게임 화면(index.html)으로 보내요
 // =====================================================================
 
-let startView = 'menu'; // 'menu' 첫 화면 / 'new' 새 게임 / 'options' 경기 옵션 / 'full' 빈 슬롯 없음(덮어쓰기) / 'load' 이어하기 / 'teams' 팀 고르기 / 'scenarios' 시나리오 고르기
+let startView = 'menu'; // 'menu' 첫 화면 / 'new' 새 게임 / 'options' 경기 옵션 / 'full' 빈 슬롯 없음(덮어쓰기) / 'load' 이어하기 / 'teams' 팀 고르기 / 'scenarios' 시나리오 고르기 / 'time' 플레이 타임
 let newType = null;     // 새 게임에서 고른 종류
 let newScenarioId = null; // 새 게임 → 시나리오에서 고른 시나리오
 let newFormat = 'real'; // 옵션 화면에서 고른 점수 방식 (js/core/formats.js)
@@ -36,7 +36,10 @@ function renderStart() {
     html = `<div class="st-menu">
       <button class="st-big" data-st="new">새 게임</button>
       <button class="st-big" data-st="load" ${used.length ? '' : 'disabled'}>이어하기${used.length ? '' : '<small>저장된 게임이 없어요</small>'}</button>
+      <button class="st-time" data-st="time">⏱️ 플레이 타임 <b>${ptText(ptTotal(ptLoad()))}</b></button>
     </div>`;
+  } else if (startView === 'time') {
+    html = `${back}<h2 class="st-ask">⏱️ 플레이 타임</h2><div id="timeBody"></div>`;
   } else if (startView === 'new') {
     const card = (type, title, desc) => `<button class="st-card" data-new="${type}">
       <span class="st-card-title">${title}</span><span class="st-card-desc">${desc}</span></button>`;
@@ -94,6 +97,11 @@ function renderStart() {
         ? `<button class="small go" data-go="${s.n}">이어하기</button><button class="small danger" data-del="${s.n}">지우기</button>` : '')).join('')}`;
   }
   el.innerHTML = html;
+  if (startView === 'time') {
+    const box = document.getElementById('timeBody');
+    bindPlayTime(box);
+    renderPlayTime(box);
+  }
 }
 function show(view) { startView = view; renderStart(); window.scrollTo(0, 0); }
 
