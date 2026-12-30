@@ -60,7 +60,7 @@ function attackHtml(p, L) {
   h += statBar('파워', Math.round(powerOf(p)));
   h += statBar('공격', p.spike);
   if (p.setter || p.pos === 'S') h += statBar('토스', p.toss);
-  h += textRow('공격 타점', `${reach.running}cm <small>(키 ${p.height})</small>`);
+  h += textRow('공격 타점', `${reach.running} <small>제자리</small> ${reach.standJump}cm`);
   if (L) {
     h += '<div class="hc-sub">이번 경기</div>';
     h += textRow('공격', `${L.kill}/${L.atk} 성공 (${pct(L.kill, L.atk)}%) · 범실 ${L.atkE}`);

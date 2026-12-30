@@ -79,4 +79,19 @@ function ageText(id, year) {
   const age = ageOf(id, year);
   return age == null ? '' : `${age}세`;
 }
-if (typeof module !== 'undefined') module.exports = { AGE_RULES, birthOf, ageOf, ageText };
+
+// ---------- 국적 ----------
+//  표에 없는 실제 선수는 모두 대한민국이에요. 지어낸 선수는 만들 때 정한 나라(nat)를 써요
+const HOME_NATION = '대한민국';
+const NATIONS = {
+  킨델란: '쿠바', 실바: '쿠바', 모마: '카메룬', 조던: '미국', 빅토리아: '우크라이나', 부키리치: '세르비아', 오드리아나: '미국', // 외국인 선수 (오드리아나는 미국·페루 이중국적)
+  자스티스: '일본', 마미: '일본', 미와: '일본', 타나차: '태국', 메가: '인도네시아', 종휘: '중국', 이즈쉬에: '중국', // 아시아쿼터
+  오드리박: '미국', // 재미교포 신인
+  인쿠시: '몽골', 타미라: '몽골', 츠바키: '일본', '티차야 분럿': '태국', // 시나리오 팀
+};
+const TEAM_NATIONS = { wd_shu: '일본', wd2_shu: '일본', wd2_lc: '베트남' }; // 시나리오의 해외 팀
+function nationOf(p) {
+  if (p.id && /^(new|am):/.test(p.id)) return personOf(p.id).nat || HOME_NATION;
+  return NATIONS[p.name] || TEAM_NATIONS[(p.id || '').split(':')[0]] || HOME_NATION;
+}
+if (typeof module !== 'undefined') module.exports = { AGE_RULES, birthOf, ageOf, ageText, NATIONS, nationOf };

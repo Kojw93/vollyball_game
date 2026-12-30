@@ -79,7 +79,7 @@ function benchPlayer(num, name, pos, d = 0, extra = {}) {
 const POWER_PARTS = [['str', '근력', 0.3], ['burst', '폭발력', 0.3], ['swing', '스윙 기술', 0.25], ['flex', '유연성', 0.15]];
 const POWER_KEYS = POWER_PARTS.map(([k]) => k);
 const powerOf = (p) => POWER_PARTS.reduce((s, [k, , w]) => s + p[k] * w, 0);
-// 처음 네 능력치 (임시): 실제 기록에는 이런 숫자가 없어서, 기록에서 나온 파워(pow)와 합이 같아지게 나눠요.
+// 처음 네 능력치 (임시): 실제 기록에는 이런 숫자가 없어서, 기록에서 나온 파워(recordPower)와 합이 같아지게 나눠요.
 //  포지션마다 조금씩 다르게(POWER_TILT) + 선수마다 다르게. 같은 선수는 늘 같은 값이 나와요
 const POWER_TILT = {
   S:  { str: -0.5, burst: 0, swing: -0.5, flex: 1 },
@@ -89,8 +89,10 @@ const POWER_TILT = {
   L:  { str: -1, burst: 1, swing: -1.5, flex: 1.5 },
 };
 const LIBERO_POWER = 4; // 리베로는 서브를 안 넣어서 기록의 파워가 너무 낮게 나와요. 그만큼 더해 줘요
+// 기록에서 나온 파워: 공격수는 서브 에이스(pow)와 공격 기록(spike)을 반씩 (12/30 사용자 결정: 파워는 스파이크에도 영향을 주는 값). 세터·리베로는 공격 기록이 거의 없어서 서브만
+const recordPower = (p) => (p.pos === 'S' ? p.pow : p.pos === 'L' ? p.pow + LIBERO_POWER : (p.pow + p.spike) / 2);
 function startPower(p) {
-  const rand = textRandom('power' + p.name), want = toAbility(p.pow + (p.pos === 'L' ? LIBERO_POWER : 0));
+  const rand = textRandom('power' + p.name), want = Math.max(1, Math.min(ABILITY.MAX, recordPower(p)));
   const d = Object.fromEntries(POWER_KEYS.map((k) => [k, POWER_TILT[p.pos][k] + (rand() + rand() - 1) * 3]));
   const mid = powerOf(d), out = Object.fromEntries(POWER_KEYS.map((k) => [k, toAbility(want + d[k] - mid)]));
   // 반올림 때문에 어긋난 만큼 하나씩 맞춰요
@@ -107,7 +109,7 @@ function startPower(p) {
 function fillPower(list) { for (const p of list) if (p.str == null) Object.assign(p, startPower(p)); }
 
 // ---------- 처음 가진 서브 (임시, 12/30 사용자 결정) ----------
-//  외국인(아시아쿼터 포함): 점프 스파이크 / 국내 아웃사이드 히터·아포짓: 파워가 포지션 보통 이상이면 점프 스파이크, 아니면 탑스핀(서서 때리는 스파이크 서브)
+//  외국인(아시아쿼터 포함): 점프 스파이크 / 국내 아웃사이드 히터·아포짓: 파워가 국내 주전 수준(포지션 보통 - 1) 이상이면 점프 스파이크, 아니면 탑스핀(서서 때리는 스파이크 서브)
 //  미들 블로커: 점프 플로터 / 세터·리베로: 플로터
 //  레벨은 실제 기록으로 정한 서브 정확도(acc)와 파워(pow)에서 만들어요. 기록에는 서브 종류별 숫자가 없어서요
 //   정확도 = 서브 정확도. 기술 = 같은 포지션 보통 선수보다 에이스가 많을수록 높게 (파워가 센 아포짓이라고 기술까지 좋은 건 아니라서 포지션 평균을 빼요)
@@ -122,7 +124,7 @@ function startLevel(p, d = 0) {
 function startServes(p) {
   const under = { t: FIXED_TECH, a: startLevel(p, 1.5).a }, main = startLevel(p), easy = startLevel(p, 0.4);
   if (p.pos === 'S' || p.pos === 'L') return { skills: { under, float: main }, main: 'float', sub: 'under' };
-  if (isImport(p) || (p.pos !== 'MB' && p.pow >= POS_BASE[p.pos].pow)) return { skills: { under, topspin: easy, jumpSpike: main }, main: 'jumpSpike', sub: 'topspin' };
+  if (isImport(p) || (p.pos !== 'MB' && recordPower(p) >= recordPower({ ...POS_BASE[p.pos], pos: p.pos }) - 1)) return { skills: { under, topspin: easy, jumpSpike: main }, main: 'jumpSpike', sub: 'topspin' };
   if (p.pos !== 'MB') return { skills: { under, float: easy, topspin: main }, main: 'topspin', sub: 'float' };
   return { skills: { under, float: easy, jumpFloat: main }, main: 'jumpFloat', sub: 'float' };
 }
