@@ -1,6 +1,7 @@
 // =====================================================================
 //  서브 종류 & 스킬 트리 파일 (12/30 사용자 설계로 다시 만듦)
-//  - 서브 8종의 특징, 배우는 데 필요한 스킬 포인트, 선행 스킬, 레벨업 조건
+//  - 서브 8종의 특징, 배우는 데 필요한 스킬 포인트, 선행 스킬
+//  - 레벨이 오르는 규칙은 지금 없어요. 나중에 선수 성장을 만들 때 경험치가 쌓이는 방식으로 넣기로 했어요 (12/30 사용자 결정)
 //  - 서브마다 기술(최대 10)과 정확도(최대 10)가 따로 있고, 화면에는 둘을 더해 20점 만점으로 보여줘요. 언더 서브는 기술 없이 정확도만 10점 만점
 //      정확도 = 노린 곳에 꽂는 능력 (원 크기)
 //      기술   = 회전량, 무회전 변화, 임팩트(파워가 서브 세기로 바뀌는 정도), 서브 토스 일관성(miss 확률)
@@ -15,20 +16,6 @@
 //             └→ 하이볼
 // =====================================================================
 
-// ---------- 레벨업 조건 ----------
-// 각 칸은 [이 레벨까지, 레벨 하나를 올리는 데 필요한 것]. 칸 하나를 다 올리면(레벨 3·5·7·10) 스킬 포인트 1을 얻어요
-//   att = 서브 시도, suc = 서브 성공(라인 안에 들어감, 리시브 결과 상관없음)
-//   perf = 퍼펙트 타이밍 서브 성공, ace = 서브 에이스
-// 기술 (언더 서브는 이 표를 정확도에 써요)
-const LEVELUP = {
-  basic:   [[3, { att: 5 }], [5, { att: 5 }], [7, { suc: 5 }], [10, { perf: 3 }]],
-  floater: [[3, { att: 5 }], [5, { att: 5 }], [7, { suc: 5 }], [10, { ace: 2 }]],
-  jump:    [[3, { suc: 5 }], [5, { suc: 5 }], [7, { ace: 5 }], [10, { ace: 7 }]],
-  hybrid:  [[3, { ace: 5 }], [5, { ace: 10 }], [7, { ace: 15 }], [10, { ace: 17 }]],
-  acc:     [[3, { suc: 10 }], [5, { suc: 20 }], [7, { suc: 40 }], [10, { suc: 40 }]], // 정확도 (모든 서브 같음, 임시)
-};
-const COND_LABEL = { att: '서브 시도', suc: '서브 성공', perf: '퍼펙트 타이밍 성공', ace: '서브 에이스' };
-
 // ---------- 서브 8종 ----------
 //  speed = 공 속도의 기본값, powUse = 파워가 공 속도로 바뀌는 비율 (기술이 좋을수록 더 많이 바뀜, IMPACT)
 //  acc = 정확도 레벨 1일 때 정확도, accPerLv = 정확도 레벨이 1 오를 때마다
@@ -39,37 +26,37 @@ const COND_LABEL = { att: '서브 시도', suc: '서브 성공', perf: '퍼펙�
 //  minGap = 네트 앞 이만큼(m) 안에 떨어질 공은 네트에 걸려요 (타점이 높으면 줄어요)
 const SERVES = {
   under: {
-    name: '언더핸드', short: '언더', cost: 0, prereq: [], levelUp: 'basic', noTech: true,
+    name: '언더핸드', short: '언더', cost: 0, prereq: [], noTech: true,
     canPower: false,
     speed: 12, powUse: 0.05, acc: 45, accPerLv: 3.6, minGap: 2.5,
     desc: '모든 선수가 처음부터 가진 기본 서브. 느리지만 네트에 잘 안 걸려요. 기술 없이 정확도만 올라요.',
   },
   float: {
-    name: '플로터', short: '플로터', cost: 2, prereq: ['under'], levelUp: 'floater',
+    name: '플로터', short: '플로터', cost: 2, prereq: ['under'],
     canPower: true, reach: () => 'standing',
     speed: 25, powUse: 0.45, acc: 46, accPerLv: 4.2, move: 35, movePerLv: 4.4, minGap: 2.0,
     desc: '흔들리는 공(볼 변화)으로 상대가 떨어질 곳을 잘못 보게 해요. 스탠딩 타점이 중요해요.',
   },
   topspin: {
-    name: '탑스핀', short: '탑스핀', cost: 2, prereq: ['under'], levelUp: 'floater',
+    name: '탑스핀', short: '탑스핀', cost: 2, prereq: ['under'],
     canPower: true, reach: () => 'standing',
     speed: 23, powUse: 0.65, acc: 43, accPerLv: 4.2, spin: 40, spinPerLv: 3.6, minGap: 2.8,
     desc: '강한 회전으로 빠르게 떨어지는 서브. 파워를 많이 써요. 스탠딩 타점이 중요해요.',
   },
   jumpFloat: {
-    name: '점프 플로터', short: '점프플로터', cost: 3, prereq: ['float'], levelUp: 'jump',
+    name: '점프 플로터', short: '점프플로터', cost: 3, prereq: ['float'],
     canPower: true, reach: () => 'standJump',
     speed: 31, powUse: 0.5, acc: 46, accPerLv: 4.2, move: 36, movePerLv: 4.4, minGap: 2.0,
     desc: '플로터와 같은 특징에 더 빨라요. 제자리 점프 타점이 중요해요.',
   },
   jumpSpike: {
-    name: '점프 스파이크', short: '스파이크', cost: 3, prereq: ['topspin'], levelUp: 'jump',
+    name: '점프 스파이크', short: '스파이크', cost: 3, prereq: ['topspin'],
     canPower: true, reach: (lv) => (lv >= 8 ? 'running' : 'standJump'),
     speed: 26, powUse: 0.75, acc: 40, accPerLv: 4.2, spin: 55, spinPerLv: 3.6, minGap: 3.0,
     desc: '파워를 가장 많이 쓰는 빠르고 회전이 강한 서브. 기술 7까지는 제자리 점프, 8부터는 러닝 점프 타점을 써요.',
   },
   hybrid: {
-    name: '하이브리드', short: '하이브리드', cost: 5, prereq: ['jumpFloat', 'jumpSpike'], levelUp: 'hybrid',
+    name: '하이브리드', short: '하이브리드', cost: 5, prereq: ['jumpFloat', 'jumpSpike'],
     canPower: true, reach: () => 'running',
     speed: 32, powUse: 0.6, acc: 43, accPerLv: 4.2, move: 50, movePerLv: 3.6, minGap: 2.5,
     recvPenalty: 6,        // 기본적으로 상대 리시브 확률 ↓
@@ -78,7 +65,7 @@ const SERVES = {
     desc: '점프 플로터보다 빠르고 공이 흔들려요. 탑스핀 서브와 섞어 쓰면 더 무서워요.',
   },
   highBall: {
-    name: '하이볼', short: '하이볼', cost: 1, prereq: ['under'], levelUp: 'basic',
+    name: '하이볼', short: '하이볼', cost: 1, prereq: ['under'],
     canPower: false,
     speed: 7, powUse: 0.05, acc: 15, accPerLv: 3.6, minGap: 1.5,
     extraFlight: 1.4,      // 높이 띄워서 오래 날아감
@@ -88,7 +75,7 @@ const SERVES = {
     desc: '아주 높이 띄우는 서브. 정확도는 매우 낮지만 가끔 리시버가 공을 놓쳐요.',
   },
   banana: {
-    name: '바나나', short: '바나나', cost: 1, prereq: ['under'], levelUp: 'basic',
+    name: '바나나', short: '바나나', cost: 1, prereq: ['under'],
     canPower: false,
     speed: 24, powUse: 0.3, acc: 35, accPerLv: 3.6, spin: 40, spinPerLv: 3.6, minGap: 2.5,
     surprise: true,
@@ -161,7 +148,7 @@ function reachOf(p) {
 
 // ---------- 스킬 데이터 다루기 ----------
 // 선수의 skills: { 서브id: { t 기술, a 정확도, y 배운 시즌(리그에서 새로 배웠을 때만) } }
-//  t·a 는 1~10 이고 소수예요. 소수 부분 = 다음 레벨까지 얼마나 왔는지 (2.4 = 레벨 2, 다음 레벨까지 40%). 경기 계산에도 소수까지 써요
+//  t·a 는 1~10 이고 소수예요. 화면에는 정수만 보여주고, 경기 계산에는 소수까지 써요
 const SERVE_LV_MAX = 10; // 12/30 사용자 결정: 세계적인 선수까지 생각해서 5 → 10 (둘을 더해 20점 만점)
 const lvOf = (x) => Math.min(SERVE_LV_MAX, Math.floor(x + 0.005)); // 0.1 을 열 번 더해도 딱 1이 안 되는 것까지 봐줘요
 const clampLv = (x) => Math.max(1, Math.min(SERVE_LV_MAX, Math.round(x * 1000) / 1000));
@@ -198,39 +185,6 @@ function learn(p, id, year) {
   p.sp -= SERVES[id].cost;
   p.skills[id] = { ...newSkill(), ...(year ? { y: year } : {}) };
   return true;
-}
-
-// 다음 레벨 조건 { k: 'ace', need: 10 } (최대 레벨이면 null). what = 't' 기술 | 'a' 정확도
-function nextLevelInfo(sk, id, what) {
-  const s = SERVES[id], lv = lvOf(sk[what]);
-  if (lv >= SERVE_LV_MAX || (what === 't' && s.noTech)) return null;
-  const step = LEVELUP[what === 'a' && !s.noTech ? 'acc' : s.levelUp].find(([to]) => lv + 1 <= to), [k, need] = Object.entries(step[1])[0];
-  return { k, need, sp: lv + 1 === step[0] ? 1 : 0 }; // sp = 오르면 얻는 스킬 포인트
-}
-function levelText(sk, id, what) {
-  const info = nextLevelInfo(sk, id, what);
-  if (!info) return '최대 레벨';
-  return `${COND_LABEL[info.k]} ${info.need}번 (지금 ${Math.max(0, Math.floor((sk[what] - lvOf(sk[what])) * 100 + 0.5))}%)`;
-}
-
-// 서브 한 번 끝난 뒤 기록하고 레벨업 확인. 레벨이 올랐으면 그 글자를 돌려줘요 ('기술 3 · 정확도 4', 없으면 null)
-//  result: { inCourt, perfect, ace }
-function recordServe(p, id, result) {
-  const sk = p.skills[id];
-  if (!sk) return null;
-  const did = { att: true, suc: result.inCourt, perf: result.inCourt && result.perfect, ace: result.ace };
-  const up = [];
-  for (const [what, name] of [['t', '기술'], ['a', '정확도']]) {
-    const info = nextLevelInfo(sk, id, what);
-    if (!info || !did[info.k]) continue;
-    const lv = lvOf(sk[what]);
-    sk[what] = Math.min(SERVE_LV_MAX, sk[what] + 1 / info.need);
-    if (lvOf(sk[what]) === lv) continue;
-    sk[what] = lv + 1;
-    p.sp = (p.sp || 0) + info.sp;
-    up.push(`${name} ${lv + 1}`);
-  }
-  return up.length ? up.join(' · ') : null;
 }
 
 // ---------- 이번 서브의 최종 능력 계산 ----------
@@ -270,5 +224,5 @@ function serveProfile(p, id, modeKey) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { FLIGHT, DESCENT, descentOf, SPECIAL, SERVES, SERVE_ORDER, POWER_MODES, LEVELUP, reachOf, canLearn, learn, recordServe, nextLevelInfo, levelText, serveProfile, newSkill };
+  module.exports = { FLIGHT, DESCENT, descentOf, SPECIAL, SERVES, SERVE_ORDER, POWER_MODES, reachOf, canLearn, learn, serveProfile, newSkill };
 }

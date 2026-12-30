@@ -535,11 +535,8 @@ function finish() {
   if (game.history.length > 40) game.history.shift();
   ui.stats();
 
-  // 스킬 기록 & 레벨업, 체력, 콤보·당황 상태
-  const p = server();
+  // 콤보·당황 상태
   const ace = !shot.outcome && shot.rec.grade === '=';
-  const newLv = recordServe(p, shot.serveId, { inCourt: !shot.outcome, perfect: shot.timing === 'perfect', ace });
-  shot.levelUp = newLv;
   const mem = serverMem();
   mem.last = { id: shot.serveId, ace };
   for (const id of SERVE_ORDER) {
@@ -558,7 +555,6 @@ function finish() {
   refreshProfile();
   ui.tree();
   endPoint();
-  if (newLv) ui.hint(`🎉 ${SERVES[shot.serveId].name} 서브 ${newLv} 달성! 스킬 포인트 +1`);
 }
 
 // 랠리에서 이긴 팀 (null = 랠리 중단 → 점수 없이 다시)

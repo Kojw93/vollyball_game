@@ -87,7 +87,6 @@ function renderResult() {
     add(`🏐 랠리 (공격 ${tl.attacks}번)`, '#cfd6e0', true);
     tl.log.forEach((l) => add(`${TEAM_ICON[l.team]} ${l.text}`, l.team === 'our' ? '#bcd8ff' : '#ffc6c6'));
   }
-  if (s.levelUp) add(`🎉 ${svName} ${s.levelUp} 달성! 스킬 포인트 +1`, '#ffd23f');
 
   const html = (ls) => ls.map((l) =>
     `<p style="color:${l.color}${l.bold ? ';font-weight:700' : ''}">${escapeHtml(l.text)}</p>`).join('');
@@ -366,8 +365,8 @@ function renderTree() {
     <p class="note">필요 스킬 포인트 ${s.cost} · 선행 스킬: ${s.prereq.length ? s.prereq.map((q) => SERVES[q].name).join(' + ') : '없음'}
     · 강약 조절 ${s.canPower ? '가능' : '불가'}</p>`;
   if (sk) {
-    html += `${s.noTech ? '' : `<p>기술 <b>${lvOf(sk.t)}</b>/${SERVE_LV_MAX} · 다음 레벨: ${levelText(sk, id, 't')}</p>`}
-      <p>정확도 <b>${lvOf(sk.a)}</b>/${SERVE_LV_MAX} · 다음 레벨: ${levelText(sk, id, 'a')}</p>
+    html += `${s.noTech ? '' : `<p>기술 <b>${lvOf(sk.t)}</b>/${SERVE_LV_MAX}</p>`}
+      <p>정확도 <b>${lvOf(sk.a)}</b>/${SERVE_LV_MAX}</p>
       <button class="small" data-slot="main" ${p.main === id ? 'disabled' : ''}>메인 서브로</button>
       <button class="small" data-slot="sub" ${p.sub === id ? 'disabled' : ''}>서브 서브로</button>`;
   } else {
