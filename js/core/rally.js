@@ -405,7 +405,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     backToBase(A, tOver + R.BACK_DELAY);
     const P = teams[D].players;
     const seg = { t0: b.t0, dur: b.dur, qEnd: 1, from: b.from, to: { x: b.land.x, y: b.land.y, h: 0 }, arc: b.arc, path: b.path, via: b.via };
-    const recv = P.map((r, i) => ({ ...r, ...flip(D, pos(D, i, b.t0)), 
+    const recv = P.map((r, i) => ({ ...r, ...flip(D, pos(D, i, b.t0)), ...(b.reads ? b.reads[i] : {}), // reads = 서브의 변화에 얼마나 속는지 (rules.js serveRead)
       delay: Math.max((b.delays && b.delays[i]) || 0, lateBy(D, i, b.t0 + RULES.REACTION)) })); // 누워 있으면 일어난 다음에 움직여요
     const descent = b.descent || Math.max(0.15, b.from.h / Math.max(0.5, dist(b.from, b.land)));
     // 서브 리시브: 세터와 앞줄 미들·아포짓은 받지 않고 자기 자리로 뛰어가요 (b.early, 서브 동작이 시작될 때 이미 출발했어요) (js/core/formation.js)

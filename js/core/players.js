@@ -15,7 +15,7 @@ const ABILITY = {
 };
 // 능력치 → 등급 (V-리그 보통 선수 = 0, 위로 +, 아래로 -). 능력치 20 → 약 8.4, 13 → 약 4, 1 → 약 -3.4
 const tierOf = (v) => ((v || ABILITY.MID) - ABILITY.MID) / ABILITY.STEP;
-// 서브 정확도·파워 → 서브 계산에 쓰는 0~100 값 (js/core/serves.js)
+// 파워 → 서브 계산에 쓰는 0~100 값 (js/core/serves.js)
 const servePct = (v) => ABILITY.SERVE_BASE + v * ABILITY.SERVE_PER;
 // 1~20 안의 정수로
 const toAbility = (v) => Math.max(1, Math.min(ABILITY.MAX, Math.round(v)));
@@ -23,10 +23,9 @@ const toAbility = (v) => Math.max(1, Math.min(ABILITY.MAX, Math.round(v)));
 const fromOldScale = (k, v) => (k === 'acc' || k === 'pow' ? (v - ABILITY.SERVE_BASE) / ABILITY.SERVE_PER : ABILITY.MID + (v - 5) * ABILITY.STEP);
 
 // ---------- 기본 선수 데이터 ----------
-// acc = 서브 정확도, pow = 서브 파워 (1~20)
+// pow = 파워 (1~20, 지금은 서브에만 써요), acc = 기록에서 나온 서브 정확도 (1~20, 처음 서브 레벨을 만들 때만 써요. 경기에서는 서브마다 따로인 정확도를 써요)
 // height = 키(cm), wingspan = 윙스팬(cm), jump = 점프력(cm) → 타점 계산에 쓰여요
-// skills = 배운 서브와 레벨, sp = 남은 스킬 포인트, main/sub = 메인·서브 서브 슬롯, stamina = 체력
-const L = (lv) => ({ lv, att: 0, suc: 0, perf: 0, ace: 0 });
+// skills = 배운 서브와 기술·정확도 레벨 (js/core/serves.js), sp = 남은 스킬 포인트, main/sub = 메인·서브 서브 슬롯, stamina = 체력
 // 체력 최대치 (임시값). 동작(서브·리시브·토스·공격·디그·블록 점프) 하나에 1씩 줄어요 (js/core/squad.js)
 const STAMINA_MAX = 150;
 // 능력치 1~20: skill 리시브 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측, teamwork 팀워크(LV1~20),
@@ -60,19 +59,45 @@ function benchPlayer(num, name, pos, d = 0, extra = {}) {
   const b = POS_BASE[pos];
   const t = (v) => toAbility(v + d);
   const [skill, step, reflex, agility, predict, teamwork] = b.r.map(t);
-  const serve = pos === 'S' || pos === 'L'
-    ? { skills: { under: L(4), float: L(3) }, main: 'float', sub: 'under' }
-    : { skills: { under: L(5), float: L(3), jumpFloat: L(2) }, main: 'jumpFloat', sub: 'float' };
-  return {
+  const p = {
     num, name, pos, hand: handOf({ name }),
     acc: t(b.acc), pow: t(b.pow),
     height: b.height, wingspan: b.wingspan, jump: b.jump,
     skill, step, reflex, agility, predict, teamwork, toss: t(b.toss), spike: t(b.spike), block: t(b.block),
-    ...serve, sp: 0, stamina: STAMINA_MAX, scale: ABILITY.MAX, // scale = 몇 점 만점으로 적은 능력치인지 (없으면 예전 저장)
+    sp: 0, stamina: STAMINA_MAX, scale: ABILITY.MAX, // scale = 몇 점 만점으로 적은 능력치인지 (없으면 예전 저장)
     ...(pos === 'S' ? { setter: true, tosses: { under: 3, front: 3, back: 2, side: 1, jumpFront: 1, jumpBack: 1, oneHand: 1 } } : { tosses: { under: 1 } }),
     ...(pos === 'L' ? { libero: true } : {}),
     ...extra,
   };
+  return p.skills ? p : Object.assign(p, startServes(p));
+}
+// 처음 가진 서브와 레벨 (임시): 실제 기록으로 정한 서브 정확도(acc)와 파워(pow)에서 만들어요. 기록에는 서브 종류별 숫자가 없어서요
+//  정확도 = 서브 정확도. 기술 = 같은 포지션 보통 선수보다 에이스가 많을수록 높게 (파워가 센 아포짓이라고 기술까지 좋은 건 아니라서 포지션 평균을 빼요)
+//  메인 서브보다 쉬운 서브는 조금 더 높게
+const START_TECH = 7.5; // 포지션 평균인 선수의 기술 (1~20)
+function startServes(p) {
+  const a = toServeLv(p.acc), t = toServeLv(START_TECH + p.pow - POS_BASE[p.pos].pow);
+  const lv = (d) => ({ t: clampLv(t + d), a: clampLv(a + d) });
+  const under = { t: FIXED_TECH, a: clampLv(a + 1.5) };
+  return p.pos === 'S' || p.pos === 'L'
+    ? { skills: { under, float: lv(0) }, main: 'float', sub: 'under' }
+    : { skills: { under, float: lv(0.4), jumpFloat: lv(0) }, main: 'jumpFloat', sub: 'float' };
+}
+// 예전 저장(서브마다 레벨 lv 하나)을 기술·정확도로 (12/30). 연습해서 올린 레벨은 둘 다에 더해 주고, 없앤 사이드 서브는 포인트로 돌려줘요
+function toServeLevels(list) {
+  for (const p of list) {
+    if (!p.skills || !Object.values(p.skills).some((sk) => sk.a == null)) continue;
+    const old = p.skills, fresh = startServes(p), was = p.pos === 'S' || p.pos === 'L' ? { under: 4, float: 3 } : { under: 5, float: 3, jumpFloat: 2 };
+    p.skills = {};
+    for (const [id, sk] of Object.entries(old)) {
+      if (!SERVES[id] || SERVES[id].gone) { p.sp = (p.sp || 0) + 1; continue; }
+      const f = fresh.skills[id], d = (sk.lv || 1) - (was[id] || 1);
+      p.skills[id] = f ? { t: clampLv(f.t + d), a: clampLv(f.a + d) } : { t: clampLv(1 + d), a: clampLv(1 + d) };
+    }
+    p.skills.under ||= fresh.skills.under;
+    if (!p.skills[p.main]) p.main = 'under';
+    if (!p.skills[p.sub] || p.sub === p.main) p.sub = Object.keys(p.skills).find((id) => id !== p.main) || null;
+  }
 }
 // 기본 선발 (경기장 6자리에 들어가는 명단 순서 번호)과 리베로
 //  팀을 불러올 때 정해져요 (js/core/teams.js loadRoster)

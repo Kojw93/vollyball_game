@@ -34,17 +34,19 @@ const RULES = {
   },
 
   // ---------- 감독 모드: 타이밍은 선수가 알아서 (서브 능력 = 이번 서브의 정확도) ----------
-  //  miss 확률 = 기본 3% + (100 - 정확도) × 0.2%  → 정확도 90 이면 5%, 50 이면 13%, 20 이면 19%
-  //  (서브 범실이 실제 V-리그 여자부처럼 100번에 8번쯤 나오게 맞춘 값이에요. AIM_IN, serves.js 의 net 도 함께)
+  //  miss 확률 = 기본 3% + (100 - 정확도) × 0.1% + (5 - 기술 레벨) × 1%  (기술 = 서브 토스를 늘 똑같이 올리는 능력)
+  //    → 정확도 60·기술 2 면 10%, 정확도 85·기술 5 면 4.5%
+  //  (서브 범실이 실제 V-리그 여자부처럼 100번에 8번쯤 나오게 맞춘 값이에요. AIM_IN 도 함께)
   //  퍼펙트 확률 = 정확도 × 0.3%                    → 정확도 90 이면 27%, 50 이면 15%
   //  나머지는 굿. e 는 선수 모드와 같은 뜻 (+면 빨리 침, -면 늦게 침)
   AUTO_MISS_BASE: 0.03,
-  AUTO_MISS_PER_ACC: 0.002,
+  AUTO_MISS_PER_ACC: 0.001,
+  AUTO_MISS_PER_TECH: 0.01,
   AUTO_PERFECT_PER_ACC: 0.003,
-  missChance(acc) { return this.AUTO_MISS_BASE + (100 - acc) * this.AUTO_MISS_PER_ACC; },
-  autoTiming(acc, rand = Math.random) {
-    const miss = this.missChance(acc);
-    const perfect = acc * this.AUTO_PERFECT_PER_ACC;
+  missChance(prof) { return this.AUTO_MISS_BASE + (100 - prof.acc) * this.AUTO_MISS_PER_ACC + (5 - prof.tech) * this.AUTO_MISS_PER_TECH; },
+  autoTiming(prof, rand = Math.random) {
+    const miss = this.missChance(prof);
+    const perfect = prof.acc * this.AUTO_PERFECT_PER_ACC;
     const roll = rand();
     const sign = rand() < 0.5 ? -1 : 1;
     if (roll < miss) return { timing: 'miss', e: sign * (0.25 + rand() * 0.75) };
@@ -53,12 +55,12 @@ const RULES = {
     return { timing: 'good', e: sign * (lo + rand() * (hi - lo)) };
   },
 
-  // 선수가 알아서 노리는 곳: 떨어뜨릴 수 있는 곳 어디든 랜덤이지만, 아웃이 잘 안 나게 선에서 원 반지름의 AIM_IN 배만큼 안쪽을 노려요
-  AIM_IN: 0.6,
+  // 선수가 알아서 노리는 곳: 떨어뜨릴 수 있는 곳 어디든 랜덤이지만, 아웃·네트가 잘 안 나게 선과 네트 앞 띠에서 원 반지름의 AIM_IN 배만큼 안쪽을 노려요
+  AIM_IN: 0.4,
   autoAim(profile, rand = Math.random) {
     const depth = this.NET_Y - profile.minGap; // 뒷라인에서 떨어뜨릴 수 있는 가장 네트 가까운 곳까지
     const m = this.circleRadius(profile.acc) * this.AIM_IN;
-    return { x: m + rand() * (this.COURT_W - 2 * m), y: m + rand() * Math.max(0, depth - m) };
+    return { x: m + rand() * (this.COURT_W - 2 * m), y: m + rand() * Math.max(0, depth - 2 * m) };
   },
 
   // 공이 떨어지는 지점 정하기
@@ -99,21 +101,20 @@ const RULES = {
     return { x: t.x, y: Math.min(t.y, this.NET_Y - minGap) };
   },
 
-  // 이번 서브가 네트에 걸릴 확률
-  //  기본(서브 종류 + 타점 + 강약) + 강하게 칠 때 네트 가까이 노리면 더 올라감
-  netChance(profile, target) {
-    let p = profile.netChance;
-    const d = this.NET_Y - target.y; // 네트에서 목표까지 거리(m)
-    if (profile.mode === 'strong' && d < 4) p += (4 - d) * 0.04;
-    return Math.min(0.6, p);
-  },
+  // 네트 앞 띠(minGap)에 떨어질 공은 네트에 걸려요 (12/30 사용자 결정). 네트 가까이 노려서 원이 띠에 걸칠수록 자주 걸려요
+  serveInNet(landing, minGap) { return landing.y > this.NET_Y - minGap; },
 
-  // 떨어지는 지점이 네트 바로 앞이면: 아주 가까우면 네트, 아니면 갈 수 있는 가장 가까운 곳으로
-  fixLanding(landing, minGap) {
-    const limit = this.NET_Y - minGap;
-    if (landing.y <= limit) return { landing, net: false };
-    if (landing.y > this.NET_Y - minGap * 0.4) return { landing: { x: landing.x, y: this.NET_Y + 0.15 }, net: true };
-    return { landing: { x: landing.x, y: limit }, net: false };
+  // ---------- 서브의 변화와 낯선 서브 (12/30 사용자 결정) ----------
+  //  볼 변화·회전이 클수록 상대가 떨어질 곳을 잘못 보고(예측 등급 ↓) 늦게 움직여요. 처음 보는 서브(js/core/adapt.js)도 예측이 떨어져요
+  SERVE_READ: {
+    MOVE: 0.012, SPIN: 0.007,       // 1마다 예측 등급이 이만큼 낮아짐 (볼 변화 50 → 0.6등급)
+    MOVE_T: 0.0008, SPIN_T: 0.0005, // 1마다 이만큼(초) 늦게 움직임 (볼 변화 50 → 0.04초)
+    NEW: 1.5,                       // 전혀 모르는 서브면 예측 등급이 이만큼 낮아짐
+  },
+  //  know = 그 서브에 얼마나 익숙한지 0~1. 리시버에게 붙일 값 { blind 서브 전 예측 ↓, fool 서브 후 예측 ↓, react 늦어지는 시간 }
+  serveRead(prof, know = 1) {
+    const S = this.SERVE_READ, blind = S.NEW * (1 - know);
+    return { blind, fool: blind + prof.move * S.MOVE + prof.spin * S.SPIN, react: prof.move * S.MOVE_T + prof.spin * S.SPIN_T };
   },
 
   REACTION: 0.25,  // 서브를 보고 움직이기 시작하기까지 걸리는 시간(초)
@@ -326,7 +327,7 @@ const RULES = {
   //  서버가 정한 서브 범위(목표 원)를 보고 리시버가 "여기 오겠다" 예측하는 원
   //  예측이 높을수록: 원이 크고, 원 중심이 서버의 목표 중심과 가까울 가능성이 높음
   preServePrediction(r, target, serverRadius, rand = Math.random) {
-    const P = tierOf(r.predict);
+    const P = tierOf(r.predict) - (r.blind || 0);
     const radius = serverRadius * (1.2 + P * 0.08);
     const maxOff = 0.3 + Math.max(0, 5 - P) * 0.35; // 예측 14.5 부터는 가장 정확함
     const off = maxOff * rand();
@@ -340,7 +341,7 @@ const RULES = {
   //  예측이 높을수록 처음부터 실제 낙하 지점에 가깝고, 마지막에 틀릴 확률도 낮음
   //  first = 처음 예상의 기준점 (보통은 실제 낙하 지점, 네트 맞고 넘어온 공은 원래 가려던 곳)
   postPrediction(r, landing, rand = Math.random, first = landing) {
-    const P = tierOf(r.predict), far = Math.max(0, 5 - P); // far = 예측이 얼마나 모자란지 (14.5 부터는 0)
+    const P = tierOf(r.predict) - (r.fool || 0), far = Math.max(0, 5 - P); // far = 예측이 얼마나 모자란지 (14.5 부터는 0)
     const e0 = (0.4 + far * 0.18) * Math.sqrt(rand());
     const a0 = rand() * Math.PI * 2;
     const c0 = { x: first.x + Math.cos(a0) * e0, y: first.y + Math.sin(a0) * e0 };
@@ -396,7 +397,7 @@ const RULES = {
     const ranges = this.receiveRanges(r);
     const start = { x: r.x, y: r.y };
     const wf = this.checkWrongFoot(start, pre, post.c0, r, rand);
-    const go = this.REACTION + (r.delay || 0) + (wf ? wf.stop : 0); // delay = 블록 뛰고 내려오는 시간 같은 추가 지연
+    const go = this.REACTION + (r.delay || 0) + (r.react || 0) + (wf ? wf.stop : 0); // delay = 블록 뛰고 내려오는 시간 같은 추가 지연
     const speed = this.moveSpeed(r);
     const DT = 1 / 30;
     const pos = { ...start };
@@ -583,7 +584,7 @@ const RULES = {
   },
 
   // 서브 리시브는 닿기만 하면 리시브 점수가 이보다 낮을 때만 에이스예요 (다른 공은 -3). 그 위는 바로 넘어가는 공(/)
-  SERVE_FAIL: -12,
+  SERVE_FAIL: -16,
 
   // 리시브 판정 (공에 닿았을 때 등급 정하기)
   //  r: 리시버, o: { zone, moveDist, wrongFoot, outsidePre, power, timing, move, spin, floaty, penalty, extra }
@@ -598,8 +599,8 @@ const RULES = {
     if (o.wrongFoot) q -= this.WRONG_FOOT_PENALTY;
     if (o.outsidePre) q -= 5;          // 예측 못 한 곳으로 옴
     if (o.timing === 'perfect') q -= 6; // 퍼펙트 타이밍은 더 날카로운 서브
-    q -= (o.move || 0) * 0.2;          // 볼 변화(흔들리는 공)
-    q -= (o.spin || 0) * 0.1;          // 회전
+    q -= (o.move || 0) * 0.17;         // 볼 변화(흔들리는 공). 예측과 반응도 나빠져요 (SERVE_READ)
+    q -= (o.spin || 0) * 0.085;        // 회전
     q -= o.penalty || 0;               // 하이브리드 콤보, 갑작스러운 서브 같은 특수 효과
     q -= o.extra || 0;                 // 이 리시버만의 감점 (당황)
     q += gaussian(rand) * 14;          // 운

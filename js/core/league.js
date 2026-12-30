@@ -139,6 +139,7 @@ function leagueMatchDone() {
     mine: true,
   };
   season.pending = null;
+  mergeSeen(season, match.seen);
   advancePost(season);
   if (typeof cpuSwaps === 'function') cpuSwaps();
   match.leagueDone = true; // 경기 화면의 "다음" 버튼이 새 연습 경기 대신 리그로 돌아가요
@@ -170,7 +171,9 @@ function dayInRound(s, d) {
 
 // 경기 결과 넣기. res = simMatchNow 가 돌려준 값
 function recordGame(s, day, gi, res) {
-  s.days[day].games[gi].res = res;
+  const { seen, ...rest } = res;
+  mergeSeen(s, seen); // 처음 보는 서브에 익숙해진 것 (js/core/adapt.js)
+  s.days[day].games[gi].res = rest;
   advancePost(s);
   if (typeof cpuSwaps === 'function') cpuSwaps(); // 라운드가 바뀌면 CPU 팀의 외국인 선수 교체 (js/core/foreign.js, 계산기에는 없어요)
   saveSeason();
@@ -306,6 +309,7 @@ function simMatchNow(home, away) {
     sets: { h: match.sets.our, a: match.sets.opp },
     hist: match.history.map((s) => [s.our, s.opp]),
     box: packBox(match.box),
+    ...(adaptGiven ? { seen: match.seen } : {}),
   };
 }
 

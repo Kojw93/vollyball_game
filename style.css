@@ -153,7 +153,7 @@ ol { padding-left: 20px; font-size: 14px; line-height: 1.5; }
 
 /* 스킬 트리 */
 #treeHead { font-size: 13px; color: var(--muted); margin: 8px 0; }
-#treeGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#treeGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .node {
   position: relative; font: inherit; font-size: 12px; padding: 8px 2px 6px;
   border-radius: 8px; border: 1px solid #2d4262; background: #0f1b2d; color: var(--muted);

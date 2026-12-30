@@ -258,11 +258,11 @@ function startToss() {
   game.phaseStart = now();
   game.ringTime = RULES.RING_TIME * game.profile.ringTime; // 강하게 치면 링이 더 빨리 줄어요
   // 서버가 정한 서브 범위를 보고 상대 선수들이 각자 "여기 오겠다" 예측 (서브 전 예측 범위)
-  game.pres = game.opp.map((r) => RULES.preServePrediction(r, game.target, game.radius));
+  game.pres = game.opp.map((r) => RULES.preServePrediction({ ...r, ...RULES.serveRead(game.profile, serveKnow(r, server(), game.profile.id)) }, game.target, game.radius));
   ui.servePick();
   if (isCoach()) {
     // 감독 모드: 타이밍 맞추기가 없어요. 잘 맞았는지는 서브 정확도에 따른 확률로 정하고, 잠시 뒤 선수가 때려요
-    game.auto = RULES.autoTiming(game.profile.acc);
+    game.auto = RULES.autoTiming(game.profile);
     ui.button('...', true);
     ui.hint(`${server().num}번 ${server().name} 선수가 서브를 넣어요...`);
     return;
@@ -279,9 +279,8 @@ function weakenServe(prof) {
 //  떨어지는 곳과 판정: outcome = 'out' | 'net' | null(인)
 function serveLanding(prof, target, radius, timing, e) {
   const landing = RULES.landingPoint(target, radius, timing, e);
-  if (Math.random() < RULES.netChance(prof, target)) return { landing: { x: landing.x, y: RULES.NET_Y + 0.15 }, outcome: 'net' };
-  const fx = RULES.fixLanding(landing, prof.minGap);
-  return { landing: fx.landing, outcome: fx.net ? 'net' : RULES.isIn(fx.landing) ? null : 'out' };
+  if (RULES.serveInNet(landing, prof.minGap)) return { landing: { x: landing.x, y: RULES.NET_Y + 0.15 }, outcome: 'net' };
+  return { landing, outcome: RULES.isIn(landing) ? null : 'out' };
 }
 
 function hit() {
@@ -362,7 +361,8 @@ function hit() {
   const { runner, early } = game.form.opp, motion = serveMotionT(); // motion = 서브 동작 시작부터 때리기까지 걸린 시간
   if (outcome !== 'net') {
     // 미리 뛰던 선수는 지금 있는 곳에서 시작해요. 서브 전 예측은 원래 자리에서 한 거라 안 써요
-    const plan = RULES.planReceive(game.opp.map((r, i) => ({ ...r, ...earlyPos('opp', i, motion) })), landing, game.pres.map((q, i) => (early[i] ? null : q)), {
+    const know = game.opp.map((r) => serveKnow(r, server(), prof.id)); // 상대 리시버마다 이 서브에 얼마나 익숙한지 (js/core/adapt.js)
+    const plan = RULES.planReceive(game.opp.map((r, i) => ({ ...r, ...RULES.serveRead(prof, know[i]), ...earlyPos('opp', i, motion) })), landing, game.pres.map((q, i) => (early[i] ? null : q)), {
       flight, power: netCord ? prof.speed * 0.3 : prof.speed, timing, move: prof.move, spin: prof.spin,
       floaty: FLOATY.includes(prof.id), penalty, receiverPenalty, failAt: RULES.SERVE_FAIL,
       ballAt: netCord ? null : (q) => ballPath(base, q),
@@ -390,6 +390,8 @@ function hit() {
       }
     }
     plan.notes.forEach((t) => effects.push(t));
+    const strange = adaptText(game.opp[plan.idx], know[plan.idx]);
+    if (strange && !outcome) effects.push(strange);
   }
 
   // 아무도 못 받고 떨어진 공: 아슬아슬하면 주심이 틀릴 수 있어요 (js/core/referee.js)
@@ -556,7 +558,7 @@ function finish() {
   refreshProfile();
   ui.tree();
   endPoint();
-  if (newLv) ui.hint(`🎉 ${SERVES[shot.serveId].name} 서브 LV${newLv} 달성! 스킬 포인트 +1`);
+  if (newLv) ui.hint(`🎉 ${SERVES[shot.serveId].name} 서브 ${newLv} 달성! 스킬 포인트 +1`);
 }
 
 // 랠리에서 이긴 팀 (null = 랠리 중단 → 점수 없이 다시)
@@ -814,7 +816,7 @@ function afterTreeEdit() {
   if (canChoose()) refreshProfile();
   ui.tree();
 }
-function learnServe(id) { learn(server(), id); afterTreeEdit(); }
+function learnServe(id) { learn(server(), id, inLeagueCtx() && season ? seasonYear(season) : 0); afterTreeEdit(); }
 // 메인·서브 슬롯에 넣기 (이미 다른 슬롯에 있으면 자리 맞바꾸기)
 function setServeSlot(slot, id) {
   const p = server();
@@ -842,13 +844,16 @@ function clampStat(k, raw) {
   if (k === 'hand') return raw === 'L' ? 'L' : 'R';
   let v = Math.round(Number(raw));
   if (!isFinite(v)) v = 0;
+  if (k === 'serveA' || k === 'serveT') return Math.max(1, Math.min(SERVE_LV_MAX, v));
   if (ABILITY_KEYS.includes(k)) return toAbility(v);
   return Math.max(0, Math.min({ num: 99, height: 230, wingspan: 250, jump: 120 }[k] || 100, v));
 }
 // team = 'our' | 'opp', i = 선수 순서, k = 능력치 이름, v = clampStat 으로 고친 값
 // i = 명단(14명) 순서
 function setPlayerStat(team, i, k, v) {
-  game.roster[team][i][k] = v;
+  const p = game.roster[team][i];
+  if (k === 'serveA' || k === 'serveT') p.skills[p.main][k === 'serveA' ? 'a' : 't'] = v; // 메인 서브의 정확도·기술
+  else p[k] = v;
   placeOpp(); // 능력치가 바뀌면 두 팀 다 다시 자리 잡기
   savePlayers();
   refreshProfile();

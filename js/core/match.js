@@ -71,6 +71,7 @@ function newMatch(prev) {
     history: cont ? prev.history.slice() : [],           // 끝난 세트 점수 [{ our, opp }, ...]
     flow: [],            // 점수 흐름 (득점한 팀 차례대로)
     entry: cont ? prev.entry || null : { our: null, opp: null }, // 이번 경기 엔트리와 리베로 (js/core/entry.js). 경기 내내 그대로예요
+    seen: cont ? prev.seen || {} : {}, // 이번 경기에서 받아 본 낯선 서브 (js/core/adapt.js)
     lineupDone: false,   // 이번 세트 선발을 정했는지 (js/core/squad.js)
     // 공격 시스템 5-1·6-2·4-2 (js/core/formation.js). 다음 세트에도 이어서 써요. 상대(CPU)는 5-1
     system: { our: cont && prev.system ? prev.system.our : '5-1', opp: '5-1' },
@@ -208,7 +209,7 @@ function pickOppServe() {
     si, def, prof, radius, target,
     who: `${p.num}번 ${p.name}`,
     what: def.name + (def.canPower ? ` · ${POWER_MODES[pick.mode].label}` : ''),
-    stars: stars(p.skills[pick.id].lv),
+    lv: serveLvText(p.skills[pick.id], pick.id),
   };
 }
 
@@ -216,7 +217,7 @@ function pickOppServe() {
 function buildOppServe(o) {
   const { def, radius, target, si } = o;
   const prof = { ...o.prof };
-  const auto = RULES.autoTiming(prof.acc);
+  const auto = RULES.autoTiming(prof);
   if (auto.timing === 'miss') weakenServe(prof);
   const { landing, outcome } = serveLanding(prof, target, radius, auto.timing, auto.e); // 아웃 공도 우리 리시버가 잘못 보고 받을 수 있어요
   const effects = [];
@@ -267,13 +268,16 @@ function buildOppServe(o) {
   } else {
     // 우리 리시버들의 서브 전 예측 범위 (우리 팀 기준 좌표)
     const early = game.form.our.early;
-    const pres = game.our.map((r, i) => early[i] ? null : RULES.preServePrediction({ ...r, ...flip('our', game.ourRecv[i]) }, target, radius));
+    const know = game.our.map((r) => serveKnow(r, game.opp[si], prof.id)), reads = know.map((k) => RULES.serveRead(prof, k)); // 우리 리시버마다 이 서브에 얼마나 익숙한지
+    const pres = game.our.map((r, i) => early[i] ? null : RULES.preServePrediction({ ...r, ...reads[i], ...flip('our', game.ourRecv[i]) }, target, radius));
     rallyBuilder(rallyTeams(), tl).incoming('our', {
       t0: 0, from: path(0), land: flip('our', landing), dur: flight, arc: 0, path,
-      power: prof.speed, kind: 'serve', early, pres, descent: descentOf(prof.id, prof.mode),
+      power: prof.speed, kind: 'serve', early, pres, reads, descent: descentOf(prof.id, prof.mode),
       recv: { timing: auto.timing, move: prof.move, spin: prof.spin, floaty: FLOATY.includes(prof.id), penalty, failAt: RULES.SERVE_FAIL },
     });
     settleMoves(tl);
+    const got = (tl.ev || []).find((v) => v.k === 'rec'), strange = got && adaptText(game.our[got.i], know[got.i]);
+    if (strange) effects.push(strange);
     // 서브 에이스면 득점 멘트를 서버 이름으로 (우리 서브 에이스와 같게)
     const last = tl.calls[tl.calls.length - 1];
     if (/^서브 에이스/.test(last.word)) Object.assign(last, { who: game.opp[si].name, act: '서브 에이스!', word: '' });

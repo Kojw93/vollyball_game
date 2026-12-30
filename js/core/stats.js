@@ -82,6 +82,8 @@ function recordRally(shot) {
     }
   }
   if (shot.tl) evs.push(...(shot.tl.ev || []));
+  const got = evs.find((e) => e.k === 'rec'); // 서브 리시브 → 그 서브에 익숙해지기 (js/core/adapt.js)
+  if (got) adaptSaw(baseOf(game[got.team][got.i]), baseOf(game[sv][match.rot[sv][0]]), shot.serveId, got.g);
   for (const e of evs) {
     if (e.k === 'srv') {
       server.sv++;

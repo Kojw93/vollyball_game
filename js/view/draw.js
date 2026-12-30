@@ -671,7 +671,7 @@ function drawOppAnnounce() {
   ctx.font = `${u * 0.5}px sans-serif`;
   ctx.fillText(`🔴 상대 서브 · ${o.who}`, mid, by + bh * 0.28);
   ctx.fillStyle = '#ff9f9f';
-  const text = `${o.what} ${o.stars}`;
+  const text = `${o.what} ${o.lv || o.stars || ''}`;
   let fs = u * 0.8;
   ctx.font = `800 ${fs}px sans-serif`;
   const w = ctx.measureText(text).width;

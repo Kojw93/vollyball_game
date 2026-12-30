@@ -194,6 +194,7 @@ function loadRoster(team, id) {
   saved.forEach(commToTeamwork);
   toNewScale(saved, fresh.roster);
   fillRatings(saved, fresh.roster);
+  toServeLevels(saved); // 서브 레벨이 기술·정확도로 나뉘기 전의 저장 (js/core/players.js)
   // 예전 저장에는 고유 이름(id)이 없어요
   for (const p of saved) if (!p.id) p.id = (fresh.roster.find((q) => q.num === p.num && q.name === p.name) || {}).id;
   // 부상 표시는 명단을 따라가요 (12/27 사용자 요청으로 부상 표시를 모두 뗐어요. 예전 저장에 남은 표시도 지워요)

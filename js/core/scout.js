@@ -16,7 +16,7 @@ const SCOUT_RULES = {
     dig: ['디그 수비', ['L', 'OH', 'S'], (p) => (p.reflex + p.agility) / 2],
     block: ['블로킹', ['MB', 'OP', 'OH', 'S'], (p) => p.block],
     height: ['높이(키)', ['MB', 'OP', 'OH', 'S'], (p) => p.height],
-    serve: ['서브', ['S', 'OH', 'OP', 'MB'], (p) => (p.acc + p.pow) / 2],
+    serve: ['서브', ['S', 'OH', 'OP', 'MB'], (p) => serveScore(p)],
     toss: ['세터 토스', ['S'], (p) => p.toss],
   },
   BENCH: '후보 선수층', // 포지션마다 선발 다음으로 좋은 한 명이 얼마나 좋은지
@@ -25,10 +25,10 @@ const SCOUT_RULES = {
   STARS: 3,    // 키플레이어 몇 명 (첫 번째는 늘 공격이 가장 좋은 선발 = 주포)
   // 포지션마다 키플레이어의 이유로 볼 능력치: [이름, 값]
   STAR_STATS: {
-    S: [['토스', (p) => p.toss], ['블로킹', (p) => p.block], ['서브', (p) => Math.round((p.acc + p.pow) / 2)]],
-    OH: [['공격', (p) => p.spike], ['리시브', (p) => p.skill], ['블로킹', (p) => p.block], ['서브', (p) => Math.round((p.acc + p.pow) / 2)]],
-    OP: [['공격', (p) => p.spike], ['블로킹', (p) => p.block], ['서브', (p) => Math.round((p.acc + p.pow) / 2)]],
-    MB: [['블로킹', (p) => p.block], ['공격', (p) => p.spike], ['서브', (p) => Math.round((p.acc + p.pow) / 2)]],
+    S: [['토스', (p) => p.toss], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
+    OH: [['공격', (p) => p.spike], ['리시브', (p) => p.skill], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
+    OP: [['공격', (p) => p.spike], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
+    MB: [['블로킹', (p) => p.block], ['공격', (p) => p.spike], ['서브', (p) => Math.round(serveScore(p))]],
     L: [['리시브', (p) => p.skill], ['스텝', (p) => p.step], ['반사신경', (p) => p.reflex], ['민첩성', (p) => p.agility]],
   },
 };

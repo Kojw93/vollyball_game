@@ -138,6 +138,7 @@ async function replayFromText(text) {
   const bytes = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
   const rec = JSON.parse(new TextDecoder().decode(m[1] ? await replayBytes(bytes, DecompressionStream) : bytes));
   toNewScale([...(rec.game.our || []), ...(rec.game.opp || [])]); // 능력치가 1~10 이던 때 공유한 코드 (js/core/teams.js)
+  toServeLevels([...(rec.game.our || []), ...(rec.game.opp || [])]);
   const s = rec.shot;
   if (s.tl) for (const b of [...s.tl.balls, s.tl.lastBall]) if (b && b.path) b.path = (q) => flip('our', ballPath(s.serve, q));
   return rec;

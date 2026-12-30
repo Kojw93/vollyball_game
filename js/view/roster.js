@@ -15,8 +15,8 @@ const ROSTER_COLS = [
   ['궤적|예측', '궤적 예측', (p) => p.predict, true],
   ['팀|워크', '팀워크', (p) => p.teamwork, true],
   ['토스', '토스', (p) => p.toss, true],
-  ['서브|정확', '서브 정확도', (p) => p.acc, true],
-  ['서브|파워', '서브 파워', (p) => p.pow, true],
+  ['메인|서브', '메인 서브 레벨 (기술 + 정확도, 10점 만점. 언더는 5점 만점)', (p) => serveLv(p.skills[p.main], p.main), false],
+  ['파워', '파워 (서브 세기)', (p) => p.pow, true],
   ['키', '키 (cm)', (p) => p.height, false],
   ['나이', '나이 (시즌 개막일의 만 나이)', (p) => ageOf(p.id) ?? '-', false],
 ];

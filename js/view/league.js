@@ -43,7 +43,7 @@ function leagueStep() {
   leagueRun.cur = n;
   renderLeague();
   try {
-    getSimWorker().postMessage({ id: `${n.day}:${n.gi}`, home: n.game.home, away: n.game.away, format: matchFormat, squads: leagueSquads });
+    getSimWorker().postMessage({ id: `${n.day}:${n.gi}`, home: n.game.home, away: n.game.away, format: matchFormat, squads: leagueSquads, know: leagueAdapt() });
   } catch (e) { leagueFail(String(e.message || e)); }
 }
 function onSimDone(e) {
