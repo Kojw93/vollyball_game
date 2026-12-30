@@ -20,7 +20,7 @@ const inEntry = (team, ri) => { const e = entryOf(team); return !e || e.list.inc
 function markLiberos(team, e = entryOf(team)) {
   game.roster[team].forEach((p, i) => { if (e) p.lib = e.lib.includes(i); else delete p.lib; });
 }
-const liberoScore = (p) => p.skill + p.dig + p.step + p.reflex; // js/core/teams.js starterScore 의 리베로 줄과 같아요
+const liberoScore = (p) => p.skill * 2 + p.step + p.reflex; // js/core/teams.js starterScore 의 리베로 줄과 같아요
 
 // 기본 엔트리: 기본 선발 → 포지션마다 후보 → 남은 선수 순서로. 리베로 포지션이 한 명뿐이면 남은 선수 중 수비가 가장 좋은 선수가 두 번째 리베로
 function defaultEntry(team) {

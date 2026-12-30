@@ -132,7 +132,7 @@ const RULES = {
   // =================================================================
   //  CPU 리시브 시스템 (메모 3장)
   //  리시버 능력치(1~20). 아래 계산은 등급(tierOf, js/core/players.js: V-리그 보통 선수 = 0)으로 해요:
-  //    skill 리시브 기술, dig 디그 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측
+  //    skill 리시브 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측
   //  신체(cm): height 키, wingspan 윙스팬, jump 점프력
   // =================================================================
 
@@ -177,14 +177,14 @@ const RULES = {
   PANCAKE: {
     REACH: 0.3,              // 다이빙보다 더 닿는 거리(m)
     BASE: 0.4,               // 느린 공일 때 성공 확률 (수비 능력이 모두 보통인 선수)
-    REFLEX: 0.05, AGILITY: 0.05, SKILL: 0.03, // SKILL = 디그 기술. 등급 1마다
+    REFLEX: 0.05, AGILITY: 0.05, SKILL: 0.03, // 등급 1마다
     MIN: 0.05, MAX: 0.85,
     SLOW: 8, FAST: 18,       // 공 속도(m/초): 8 이하면 그대로, 빨라질수록 줄다가 18 이상이면 못 해요
   },
   pancakeChance(r, speed) {
     const K = this.PANCAKE;
     if (!(speed < K.FAST)) return 0; // 속도를 모르면(NaN 등) 안 해요
-    const able = K.BASE + tierOf(r.reflex) * K.REFLEX + tierOf(r.agility) * K.AGILITY + tierOf(r.dig) * K.SKILL;
+    const able = K.BASE + tierOf(r.reflex) * K.REFLEX + tierOf(r.agility) * K.AGILITY + tierOf(r.skill) * K.SKILL;
     return Math.max(K.MIN, Math.min(K.MAX, able)) * Math.min(1, (K.FAST - speed) / (K.FAST - K.SLOW));
   },
 
@@ -397,7 +397,7 @@ const RULES = {
     const ranges = this.receiveRanges(r);
     const start = { x: r.x, y: r.y };
     const wf = this.checkWrongFoot(start, pre, post.c0, r, rand);
-    const go = this.REACTION + (r.delay || 0) + (r.react || 0) + (wf ? wf.stop : 0); // delay = 블록 뛰고 내려오는 시간 같은 추가 지연
+    const go = this.REACTION + (r.delay || 0) + (r.react || 0) * this.turnScale(r) + (wf ? wf.stop : 0); // delay = 블록 뛰고 내려오는 시간 같은 추가 지연
     const speed = this.moveSpeed(r);
     const DT = 1 / 30;
     const pos = { ...start };
@@ -584,16 +584,29 @@ const RULES = {
   },
 
   // 서브 리시브는 닿기만 하면 리시브 점수가 이보다 낮을 때만 에이스예요 (다른 공은 -3). 그 위는 바로 넘어가는 공(/)
-  SERVE_FAIL: -16,
+  SERVE_FAIL: -19,
 
-  DIG_BASE: 70, // 모든 능력이 보통인 선수의 디그 점수 (리시브는 73). 디그 기술을 나눈 뒤에도 공격 성공률이 그대로이게 맞췄어요 (12/30)
+  // ---------- 받는 점수에 능력치가 들어가는 만큼 (등급 1마다 점수) ----------
+  //  서브는 팔로 정확히 보내는 리시브 기술이 가장 중요하고, 상대 공격은 빨라서 반사신경과 민첩성도 크게 봐요 (12/30 사용자 결정: 리시브 수치는 하나로)
+  //  BASE = 모든 능력치가 보통인 선수의 점수. HIT_QUICK = 빠른 공격(속공)일수록 리시브 기술 대신 반사신경이 더 중요해져요
+  TOUCH: {
+    PASS: { BASE: 73, skill: 6.5, step: 0.8, reflex: 0.5, agility: 0 }, // 서브, 쉽게 넘어온 공
+    HIT: { BASE: 73, skill: 3, step: 0.8, reflex: 3, agility: 2 },      // 스파이크·팁·블록 맞고 온 공
+    HIT_QUICK: { skill: -1.5, reflex: 1.5 },
+  },
+  // 볼 변화·회전에 얼마나 흔들리는지 (1 = 보통 리시버). 반사신경과 민첩성이 좋으면 갑자기 바뀐 공에 맞춰 고쳐 받아요 (12/30 사용자 결정)
+  TURN: { MID: 0.9, PER: 0.2, MIN: 0.4, MAX: 1.6 }, // MID = 보통 리시버의 두 능력치 평균 등급
+  turnScale(r) {
+    const K = this.TURN, able = (tierOf(r.reflex) + tierOf(r.agility)) / 2;
+    return Math.max(K.MIN, Math.min(K.MAX, 1 + (K.MID - able) * K.PER));
+  },
 
   // 리시브 판정 (공에 닿았을 때 등급 정하기)
-  //  r: 리시버, o: { zone, moveDist, wrongFoot, outsidePre, power, timing, move, spin, floaty, penalty, extra, dig }
+  //  r: 리시버, o: { zone, moveDist, wrongFoot, outsidePre, power, timing, move, spin, floaty, penalty, extra, hit 상대 공격인지, quick 공격이 빠른 정도, failAt·overAt 이보다 낮으면 범실·바로 넘어감 }
   judgeReception(r, o, rand = Math.random) {
-    let q = (o.dig ? this.DIG_BASE : 73) + tierOf(o.dig ? r.dig : r.skill) * 6.5; // 상대 공격은 디그 기술, 서브와 쉽게 넘어온 공은 리시브 기술 (73 = 모든 능력이 보통인 선수)
-    q += tierOf(r.step) * 0.8;        // 스텝: 리시브 확률 소폭 ↑
-    q += tierOf(r.reflex) * 0.5;      // 반사신경: 모든 서브 조금 ↑
+    const W = o.hit ? this.TOUCH.HIT : this.TOUCH.PASS, quick = o.hit ? o.quick || 0 : 0, Q = this.TOUCH.HIT_QUICK;
+    let q = W.BASE;
+    for (const k of ['skill', 'step', 'reflex', 'agility']) q += tierOf(r[k]) * (W[k] + (Q[k] || 0) * quick);
     if (o.floaty) q += 5 + tierOf(r.reflex); // 플로터·하이브리드는 더 ↑
     q -= o.power * 0.5;                // 서브가 셀수록 어려움
     q -= o.moveDist * o.moveDist * 3;  // 많이 움직일수록 어려움
@@ -601,8 +614,7 @@ const RULES = {
     if (o.wrongFoot) q -= this.WRONG_FOOT_PENALTY;
     if (o.outsidePre) q -= 5;          // 예측 못 한 곳으로 옴
     if (o.timing === 'perfect') q -= 6; // 퍼펙트 타이밍은 더 날카로운 서브
-    q -= (o.move || 0) * 0.17;         // 볼 변화(흔들리는 공). 예측과 반응도 나빠져요 (SERVE_READ)
-    q -= (o.spin || 0) * 0.085;        // 회전
+    q -= ((o.move || 0) * 0.17 + (o.spin || 0) * 0.085) * this.turnScale(r); // 볼 변화(흔들리는 공)와 회전. 예측과 반응도 나빠져요 (SERVE_READ)
     q -= o.penalty || 0;               // 하이브리드 콤보, 갑작스러운 서브 같은 특수 효과
     q -= o.extra || 0;                 // 이 리시버만의 감점 (당황)
     q += gaussian(rand) * 14;          // 운
@@ -614,7 +626,7 @@ const RULES = {
     else if (q >= 36) grade = '+';
     else if (q >= 22) grade = '!';
     else if (q < (o.failAt ?? -3)) grade = '='; // 스파이크는 더 쉽게 튕겨 나가고(js/core/rally.js SPIKE_DIG), 서브는 덜 나가요(SERVE_FAIL)
-    else if (q >= 6) grade = '-';
+    else if (q >= (o.overAt ?? 6)) grade = '-';
     else grade = '/';
     return { grade, quality: q };
   },

@@ -13,7 +13,7 @@ const SCOUT_RULES = {
     right: ['라이트 공격', ['OP'], (p) => p.spike],
     middle: ['가운데 공격', ['MB'], (p) => p.spike],
     receive: ['서브 리시브', ['L', 'OH'], (p) => (p.skill * 2 + p.step + p.predict) / 4],
-    dig: ['디그 수비', ['L', 'OH', 'S'], (p) => (p.dig * 2 + p.reflex + p.agility) / 4],
+    dig: ['디그 수비', ['L', 'OH', 'S'], (p) => (p.reflex + p.agility) / 2],
     block: ['블로킹', ['MB', 'OP', 'OH', 'S'], (p) => p.block],
     height: ['높이(키)', ['MB', 'OP', 'OH', 'S'], (p) => p.height],
     serve: ['서브', ['S', 'OH', 'OP', 'MB'], (p) => serveScore(p)],
@@ -29,7 +29,7 @@ const SCOUT_RULES = {
     OH: [['공격', (p) => p.spike], ['리시브', (p) => p.skill], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
     OP: [['공격', (p) => p.spike], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
     MB: [['블로킹', (p) => p.block], ['공격', (p) => p.spike], ['서브', (p) => Math.round(serveScore(p))]],
-    L: [['리시브', (p) => p.skill], ['디그', (p) => p.dig], ['스텝', (p) => p.step], ['반사신경', (p) => p.reflex], ['민첩성', (p) => p.agility]],
+    L: [['리시브', (p) => p.skill], ['스텝', (p) => p.step], ['반사신경', (p) => p.reflex], ['민첩성', (p) => p.agility]],
   },
 };
 

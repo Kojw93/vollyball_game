@@ -72,7 +72,6 @@ function defenseHtml(p, L) {
   const reach = reachOf(p);
   let h = '';
   h += statBar('리시브 기술', p.skill);
-  h += statBar('디그 기술', p.dig);
   h += statBar('스텝', p.step);
   h += statBar('반사신경', p.reflex);
   h += statBar('민첩성', p.agility);

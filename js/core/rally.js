@@ -20,8 +20,9 @@ const RALLY_RULES = {
   //  quick = 토스가 빠른 정도(0~1, 속공 1 · 오픈 0): 빠른 공격일수록 수비가 준비할 시간이 없어요
   SPIKE_DIG: {
     CUT: 0.3, CUT_QUICK: 0.8,   // 다이빙으로 닿는 거리가 이만큼(m) 줄어요 + 빠른 공격이면 더. 점프해서 한 손으로 받는 것도 못 해요
-    HARD: 9, HARD_QUICK: 15,    // 받는 점수에서 빼는 값 + 빠른 공격이면 더
-    FAIL: 20,                   // 받는 점수가 이보다 낮으면 공이 튕겨 나가서 못 살려요 (서브 리시브는 -3)
+    HARD: 15, HARD_QUICK: 15,   // 받는 점수에서 빼는 값 + 빠른 공격이면 더
+    FAIL: 14,                   // 받는 점수가 이보다 낮으면 공이 튕겨 나가서 못 살려요 (다른 공은 -3)
+    OVER: 3,                    // FAIL 보다 이만큼 위까지는 바로 넘어가는 공(/)
   },
   TIP_POWER: 15, ROLL_POWER: 25, // 팁 · 연타
   FREE_POWER: 10,     // 찬스볼 (공격 못 하고 넘긴 공, 리시브가 바로 넘어온 공)
@@ -228,7 +229,7 @@ function flyOn(s) {
     to: { x: s.from.x + (s.to.x - s.from.x) * q, y: s.from.y + (s.to.y - s.from.y) * q, h: 0 } };
 }
 
-// 리시브 기술로 받는 공: 서브, 쉽게 넘어온 공(찬스볼), 바로 넘어온 리시브·토스. 나머지(스파이크·팁·블록 맞고 온 공·네트에 걸린 공)는 디그 기술 (12/30)
+// 리시브 기술이 가장 중요한 공: 서브, 쉽게 넘어온 공(찬스볼), 바로 넘어온 리시브·토스. 나머지(스파이크·팁·블록 맞고 온 공·네트에 걸린 공)는 반사신경·민첩성도 크게 봐요 (rules.js TOUCH)
 const PASS_KINDS = ['serve', 'free', 'over'];
 
 // 리시브·디그 방법(js/core/rules.js ZONE) → 화면 동작 이름
@@ -376,7 +377,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   // 스파이크를 받을 때 더 어려워지는 값 (위 SPIKE_DIG)
   function spikeDig(quick = 0) {
     const S = R.SPIKE_DIG;
-    return { penalty: S.HARD + S.HARD_QUICK * quick, reachCut: S.CUT + S.CUT_QUICK * quick, failAt: S.FAIL };
+    return { penalty: S.HARD + S.HARD_QUICK * quick, reachCut: S.CUT + S.CUT_QUICK * quick, failAt: S.FAIL, overAt: S.FAIL + S.OVER };
   }
 
   // 공을 넘긴 팀: 앞줄은 네트 앞 블록 자리, 뒷줄은 수비 자리로 돌아감
@@ -415,7 +416,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const early = b.early || [];
     const plan = RULES.planReceive(recv, flip(D, b.land), b.pres || null, {
       flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0, ...(b.kind === 'spike' ? spikeDig(b.quick) : {}), ...(b.recv || {}),
-      dig: !PASS_KINDS.includes(b.kind), ballSpeed: dist(b.from, b.land) / b.dur,
+      hit: !PASS_KINDS.includes(b.kind), quick: b.quick || 0, ballSpeed: dist(b.from, b.land) / b.dur,
       ballAt: (q) => flip(D, segAt(seg, q)), descent, skip: [...earlySkip(early, teams[D].setter, flip(D, b.land)), ...(b.skip || [])],
       chase: b.kind === 'soft', // 원터치된 공은 나가면 우리 실점이라 끝까지 쫓아가요
     }, rand);
