@@ -132,7 +132,7 @@ const RULES = {
   // =================================================================
   //  CPU 리시브 시스템 (메모 3장)
   //  리시버 능력치(1~20). 아래 계산은 등급(tierOf, js/core/players.js: V-리그 보통 선수 = 0)으로 해요:
-  //    skill 리시브 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측
+  //    skill 리시브 기술, dig 디그 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측
   //  신체(cm): height 키, wingspan 윙스팬, jump 점프력
   // =================================================================
 
@@ -177,14 +177,14 @@ const RULES = {
   PANCAKE: {
     REACH: 0.3,              // 다이빙보다 더 닿는 거리(m)
     BASE: 0.4,               // 느린 공일 때 성공 확률 (수비 능력이 모두 보통인 선수)
-    REFLEX: 0.05, AGILITY: 0.05, SKILL: 0.03, // 등급 1마다
+    REFLEX: 0.05, AGILITY: 0.05, SKILL: 0.03, // SKILL = 디그 기술. 등급 1마다
     MIN: 0.05, MAX: 0.85,
     SLOW: 8, FAST: 18,       // 공 속도(m/초): 8 이하면 그대로, 빨라질수록 줄다가 18 이상이면 못 해요
   },
   pancakeChance(r, speed) {
     const K = this.PANCAKE;
     if (!(speed < K.FAST)) return 0; // 속도를 모르면(NaN 등) 안 해요
-    const able = K.BASE + tierOf(r.reflex) * K.REFLEX + tierOf(r.agility) * K.AGILITY + tierOf(r.skill) * K.SKILL;
+    const able = K.BASE + tierOf(r.reflex) * K.REFLEX + tierOf(r.agility) * K.AGILITY + tierOf(r.dig) * K.SKILL;
     return Math.max(K.MIN, Math.min(K.MAX, able)) * Math.min(1, (K.FAST - speed) / (K.FAST - K.SLOW));
   },
 
@@ -586,10 +586,12 @@ const RULES = {
   // 서브 리시브는 닿기만 하면 리시브 점수가 이보다 낮을 때만 에이스예요 (다른 공은 -3). 그 위는 바로 넘어가는 공(/)
   SERVE_FAIL: -16,
 
+  DIG_BASE: 70, // 모든 능력이 보통인 선수의 디그 점수 (리시브는 73). 디그 기술을 나눈 뒤에도 공격 성공률이 그대로이게 맞췄어요 (12/30)
+
   // 리시브 판정 (공에 닿았을 때 등급 정하기)
-  //  r: 리시버, o: { zone, moveDist, wrongFoot, outsidePre, power, timing, move, spin, floaty, penalty, extra }
+  //  r: 리시버, o: { zone, moveDist, wrongFoot, outsidePre, power, timing, move, spin, floaty, penalty, extra, dig }
   judgeReception(r, o, rand = Math.random) {
-    let q = 73 + tierOf(r.skill) * 6.5; // 리시브 기술 (73 = 모든 능력이 보통인 선수)
+    let q = (o.dig ? this.DIG_BASE : 73) + tierOf(o.dig ? r.dig : r.skill) * 6.5; // 상대 공격은 디그 기술, 서브와 쉽게 넘어온 공은 리시브 기술 (73 = 모든 능력이 보통인 선수)
     q += tierOf(r.step) * 0.8;        // 스텝: 리시브 확률 소폭 ↑
     q += tierOf(r.reflex) * 0.5;      // 반사신경: 모든 서브 조금 ↑
     if (o.floaty) q += 5 + tierOf(r.reflex); // 플로터·하이브리드는 더 ↑

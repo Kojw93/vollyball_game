@@ -52,7 +52,7 @@ function abilityHtml(team, p) {
   return group('체력', statBar('체력', Math.max(0, Math.round(p.stamina)), staminaMax(p))
       + (mul < 1 ? `<p class="ab-tired">지쳐서 지금은 능력의 ${Math.round(mul * 100)}%로 뛰어요</p>` : ''))
     + group('공격 · 블로킹', statBar('공격', p.spike) + statBar('블로킹', p.block))
-    + group('수비', ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork']
+    + group('수비', ['skill', 'dig', 'step', 'reflex', 'agility', 'predict', 'teamwork']
       .map((k) => statBar(OPP_STATS.find(([id]) => id === k)[1], p[k])).join(''))
     + group('서브', serves) + group('파워', power)
     + group('토스', statBar('토스', p.toss) + tosses)

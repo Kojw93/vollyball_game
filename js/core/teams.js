@@ -89,7 +89,7 @@ const starterScore = (p) => ({
   OH: p.spike * 1.5 + p.skill + p.block * 0.5,
   OP: p.spike * 2 + p.block,
   MB: p.spike + p.block * 1.2,
-  L: p.skill * 2 + p.step + p.reflex,
+  L: p.skill + p.dig + p.step + p.reflex,
 }[p.pos]);
 
 // ---------- 선수 한 명 찾기 ----------
@@ -195,6 +195,7 @@ function loadRoster(team, id) {
   toNewScale(saved, fresh.roster);
   fillRatings(saved, fresh.roster);
   fillPower(saved);
+  fillDig(saved);
   toServeLevels(saved); // 서브 레벨이 기술·정확도로 나뉘기 전의 저장 (js/core/players.js)
   // 예전 저장에는 고유 이름(id)이 없어요
   for (const p of saved) if (!p.id) p.id = (fresh.roster.find((q) => q.num === p.num && q.name === p.name) || {}).id;

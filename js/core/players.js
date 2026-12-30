@@ -29,9 +29,9 @@ const fromOldScale = (k, v) => (k === 'acc' || k === 'pow' ? (v - ABILITY.SERVE_
 // skills = 배운 서브와 기술·정확도 레벨 (js/core/serves.js), sp = 남은 스킬 포인트, main/sub = 메인·서브 서브 슬롯, stamina = 체력
 // 체력 최대치 (임시값). 동작(서브·리시브·토스·공격·디그·블록 점프) 하나에 1씩 줄어요 (js/core/squad.js)
 const STAMINA_MAX = 150;
-// 능력치 1~20: skill 리시브 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측, teamwork 팀워크(LV1~20),
+// 능력치 1~20: skill 리시브 기술(서브와 쉽게 넘어온 공), dig 디그 기술(상대 공격과 블록 맞고 온 공), step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측, teamwork 팀워크(LV1~20),
 //   toss 토스, spike 공격, block 블로킹. height 키, wingspan 윙스팬, jump 점프력(cm)
-const ABILITY_KEYS = ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork', 'toss', 'spike', 'block', 'acc', 'pow', 'str', 'burst', 'swing', 'flex'];
+const ABILITY_KEYS = ['skill', 'dig', 'step', 'reflex', 'agility', 'predict', 'teamwork', 'toss', 'spike', 'block', 'acc', 'pow', 'str', 'burst', 'swing', 'flex'];
 
 // ---------- 포지션별 임시 능력치 ----------
 //  리그 7개 팀 선수는 이 값 위에 실제 기록으로 정한 능력치(js/core/ratings.js)를 덮어써요.
@@ -40,12 +40,12 @@ const ABILITY_KEYS = ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork
 const POS_LABEL = { S: '세터', OH: '아웃사이드 히터', OP: '아포짓', MB: '미들 블로커', L: '리베로' };
 const POS_SHORT = { S: 'S', OH: 'OH', OP: 'OP', MB: 'MB', L: 'L' };
 const POS_BASE = {
-  //     서브 정확도·파워, 키·윙스팬·점프력,  리시브 능력 6개(기술·스텝·반사·민첩·예측·팀워크), 토스·공격·블로킹
-  S:  { acc: 8.5, pow: 5.5, height: 178, wingspan: 182, jump: 52, r: [4.9, 6.5, 6.5, 6.5, 6.5, 9.7], toss: 9.7, spike: 3.3, block: 3.3 },
-  OH: { acc: 8.5, pow: 8.5, height: 183, wingspan: 188, jump: 56, r: [8.1, 8.1, 6.5, 8.1, 8.1, 6.5], toss: 4.9, spike: 8.1, block: 4.9 },
-  OP: { acc: 6.75, pow: 10.5, height: 186, wingspan: 191, jump: 58, r: [4.9, 4.9, 6.5, 4.9, 4.9, 6.5], toss: 4.9, spike: 9.7, block: 6.5 },
-  MB: { acc: 5.5, pow: 8, height: 188, wingspan: 194, jump: 55, r: [3.3, 4.9, 6.5, 4.9, 3.3, 4.9], toss: 3.3, spike: 8.1, block: 9.7 },
-  L:  { acc: 3, pow: 1, height: 168, wingspan: 172, jump: 45, r: [11.3, 11.3, 9.7, 11.3, 11.3, 9.7], toss: 6.5, spike: 1, block: 1 },
+  //     서브 정확도·파워, 키·윙스팬·점프력,  리시브 능력 6개(기술·스텝·반사·민첩·예측·팀워크), 토스·공격·블로킹, 디그 기술
+  S:  { acc: 8.5, pow: 5.5, height: 178, wingspan: 182, jump: 52, r: [4.9, 6.5, 6.5, 6.5, 6.5, 9.7], toss: 9.7, spike: 3.3, block: 3.3, dig: 6.5 },
+  OH: { acc: 8.5, pow: 8.5, height: 183, wingspan: 188, jump: 56, r: [8.1, 8.1, 6.5, 8.1, 8.1, 6.5], toss: 4.9, spike: 8.1, block: 4.9, dig: 8.1 },
+  OP: { acc: 6.75, pow: 10.5, height: 186, wingspan: 191, jump: 58, r: [4.9, 4.9, 6.5, 4.9, 4.9, 6.5], toss: 4.9, spike: 9.7, block: 6.5, dig: 6 },
+  MB: { acc: 5.5, pow: 8, height: 188, wingspan: 194, jump: 55, r: [3.3, 4.9, 6.5, 4.9, 3.3, 4.9], toss: 3.3, spike: 8.1, block: 9.7, dig: 5 },
+  L:  { acc: 3, pow: 1, height: 168, wingspan: 172, jump: 45, r: [11.3, 11.3, 9.7, 11.3, 11.3, 9.7], toss: 6.5, spike: 1, block: 1, dig: 11.3 },
 };
 // 실제 키(cm)로 키·윙스팬 정하기. 윙스팬은 실제 값을 몰라서 키 + 포지션별 임시 차이 (임시)
 const bodyOf = (pos, height) => ({ height, wingspan: height + (POS_BASE[pos].wingspan - POS_BASE[pos].height) });
@@ -71,8 +71,18 @@ function benchPlayer(num, name, pos, d = 0, extra = {}) {
     ...extra,
   };
   fillPower([p]);
+  fillDig([p]);
   return p.skills ? p : Object.assign(p, startServes(p));
 }
+// ---------- 디그 기술 (12/30 사용자 결정: 리시브 기술과 나누기) ----------
+//  처음 값: 실제 디그 기록(성공률, 세트당 개수)이 같은 포지션 선수보다 좋은 만큼. 그 기록은 이미 반사신경·민첩성에 들어 있어서(tools/make-ratings.js) 거기서 가져와요
+//  포지션 기본값(POS_BASE.dig)은 임시: 실제 디그 성공률은 리베로 85, 아웃사이드 83, 미들 83, 아포짓 82, 세터 82% 로 리시브만큼 차이가 크지 않아요 (KOVO 세 시즌)
+function startDig(p) {
+  const b = POS_BASE[p.pos];
+  return toAbility(b.dig + (p.reflex - b.r[2] + p.agility - b.r[3]) / 2);
+}
+// 디그 기술이 생기기 전의 저장
+function fillDig(list) { for (const p of list) if (p.dig == null) p.dig = startDig(p); }
 // ---------- 파워 (12/30 사용자 결정) ----------
 //  진짜 능력치는 근력·폭발력·유연성·스윙 기술이고, 파워는 넷을 합쳐 보여주고 계산에 쓰는 값이에요. 숫자 = 파워에서 차지하는 몫 (임시, 모두 더하면 1)
 //  순발력 = 근력 + 폭발력
@@ -147,6 +157,6 @@ function toServeLevels(list) {
 const DEFAULT_LINEUP = { our: [0, 1, 2, 3, 4, 5], opp: [0, 1, 2, 3, 4, 5] };
 const DEFAULT_LIBERO = { our: null, opp: null };
 const OPP_STATS = [
-  ['skill', '리시브 기술'], ['step', '스텝'], ['reflex', '반사신경'], ['agility', '민첩성'], ['predict', '궤적 예측'],
+  ['skill', '리시브 기술'], ['dig', '디그 기술'], ['step', '스텝'], ['reflex', '반사신경'], ['agility', '민첩성'], ['predict', '궤적 예측'],
   ['teamwork', '팀워크'], ['toss', '토스'], ['spike', '공격'], ['block', '블로킹'],
 ];

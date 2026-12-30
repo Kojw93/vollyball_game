@@ -9,6 +9,7 @@ const ROSTER_COLS = [
   ['공격', '공격', (p) => p.spike, true],
   ['블로|킹', '블로킹', (p) => p.block, true],
   ['리시|브', '리시브 기술', (p) => p.skill, true],
+  ['디그', '디그 기술', (p) => p.dig, true],
   ['스텝', '스텝', (p) => p.step, true],
   ['반사|신경', '반사신경', (p) => p.reflex, true],
   ['민첩|성', '민첩성', (p) => p.agility, true],

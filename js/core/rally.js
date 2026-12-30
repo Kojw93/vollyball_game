@@ -228,6 +228,9 @@ function flyOn(s) {
     to: { x: s.from.x + (s.to.x - s.from.x) * q, y: s.from.y + (s.to.y - s.from.y) * q, h: 0 } };
 }
 
+// 리시브 기술로 받는 공: 서브, 쉽게 넘어온 공(찬스볼), 바로 넘어온 리시브·토스. 나머지(스파이크·팁·블록 맞고 온 공·네트에 걸린 공)는 디그 기술 (12/30)
+const PASS_KINDS = ['serve', 'free', 'over'];
+
 // 리시브·디그 방법(js/core/rules.js ZONE) → 화면 동작 이름
 //  몸쪽·리시브 범위 = 언더핸드 리시브, 다이빙 범위 = 몸 던지기, 머리 위 = 오버핸드, 머리 위 높이 = 점프 오버핸드
 //  dig = 서브가 아닌 공(스파이크 등)을 받을 때는 더 낮은 디그 자세
@@ -412,7 +415,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const early = b.early || [];
     const plan = RULES.planReceive(recv, flip(D, b.land), b.pres || null, {
       flight: b.dur, power: b.power, timing: 'good', move: 0, spin: 0, floaty: false, penalty: 0, ...(b.kind === 'spike' ? spikeDig(b.quick) : {}), ...(b.recv || {}),
-      ballSpeed: dist(b.from, b.land) / b.dur,
+      dig: !PASS_KINDS.includes(b.kind), ballSpeed: dist(b.from, b.land) / b.dur,
       ballAt: (q) => flip(D, segAt(seg, q)), descent, skip: [...earlySkip(early, teams[D].setter, flip(D, b.land)), ...(b.skip || [])],
       chase: b.kind === 'soft', // 원터치된 공은 나가면 우리 실점이라 끝까지 쫓아가요
     }, rand);
