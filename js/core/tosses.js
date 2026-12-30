@@ -14,19 +14,20 @@
 //                  └→ 백토스     → 점프 백토스     ┴→ 원핸드 토스
 //    세터 덤프 = 2단 공격 : 토스하는 척하면서 두 번째 터치에 넘기는 공격 (아래 TOSS_RULES.DUMP)
 //  모든 선수는 처음부터 언더핸드 토스를 가지고 있어요. 언더핸드로는 높은 공만 올려요.
-//  지금은 레벨업이 없어요. 선수마다 정해진 토스 스킬과 레벨(1~5)을 가지고 있어요.
+//  토스 능력치는 토스마다 레벨(1~5, 소수) 하나예요. 레벨이 방향·높이·miss 를 모두 정해요 (12/30 사용자 결정: 전체 '토스' 능력치는 뺐어요)
+//  지금은 레벨업이 없어요. 처음 레벨은 아래 startTosses
 // =====================================================================
 
 // dirs = 그 토스로 공을 보낼 수 있는 방향 (몸 기준): front 앞, back 뒤
 // acc = 기본 정확도(0~100), accPerLv = 레벨 1마다 더해지는 정확도, flight = 토스가 날아가는 시간(초)
 // range = 근력이 보통(등급 0)인 선수가 안정적으로 보낼 수 있는 거리(m). 언더 > 프론트 > 백 > 점프 프론트 > 점프 백 > 원핸드 (사용자 결정)
 const TOSSES = {
-  under:     { name: '언더핸드 토스',   prereq: [],                      dirs: ['front', 'back'], acc: 55, accPerLv: 4, flight: 1.3, range: 9 },
-  front:     { name: '프론트 토스',     prereq: ['under'],               dirs: ['front'],         acc: 78, accPerLv: 4, flight: 1.1, range: 6.5 },
-  back:      { name: '백토스',          prereq: ['under'],               dirs: ['back'],          acc: 74, accPerLv: 4, flight: 1.1, range: 5.7 },
-  jumpFront: { name: '점프 프론트 토스', prereq: ['front'],               dirs: ['front'],         acc: 72, accPerLv: 4, flight: 0.85, range: 5.2, jump: true },
-  jumpBack:  { name: '점프 백토스',      prereq: ['back'],                dirs: ['back'],          acc: 68, accPerLv: 4, flight: 0.85, range: 4.5, jump: true },
-  oneHand:   { name: '원핸드 토스',      prereq: ['jumpFront', 'jumpBack'], dirs: ['front', 'back'], acc: 60, accPerLv: 4, flight: 1.0, range: 3.5 },
+  under:     { name: '언더핸드 토스',   prereq: [],                      dirs: ['front', 'back'], acc: 52, accPerLv: 6, flight: 1.3, range: 9 },
+  front:     { name: '프론트 토스',     prereq: ['under'],               dirs: ['front'],         acc: 78, accPerLv: 6, flight: 1.1, range: 6.5 },
+  back:      { name: '백토스',          prereq: ['under'],               dirs: ['back'],          acc: 73, accPerLv: 6, flight: 1.1, range: 5.7 },
+  jumpFront: { name: '점프 프론트 토스', prereq: ['front'],               dirs: ['front'],         acc: 71, accPerLv: 6, flight: 0.85, range: 5.2, jump: true },
+  jumpBack:  { name: '점프 백토스',      prereq: ['back'],                dirs: ['back'],          acc: 68, accPerLv: 6, flight: 0.85, range: 4.5, jump: true },
+  oneHand:   { name: '원핸드 토스',      prereq: ['jumpFront', 'jumpBack'], dirs: ['front', 'back'], acc: 61, accPerLv: 6, flight: 1.0, range: 3.5 },
   dump:      { name: '2단 공격(세터 덤프)', prereq: [], dirs: [], acc: 0, accPerLv: 0, flight: 0, attack: true }, // 토스가 아니라 공격 (TOSS_RULES.DUMP)
 };
 const TOSS_ORDER = ['under', 'front', 'jumpFront', 'back', 'jumpBack', 'oneHand', 'dump'];
@@ -47,7 +48,6 @@ const TOSS_RULES = {
   HARD_PENALTY: 20,  // 어려운 토스는 정확도 -20
   RUSH_PENALTY: 8,   // 여유 없이 겨우 도착하면 정확도 -8
   STRETCH_PER_M: 12, // 공이 몸에서 1m 떨어질 때마다 정확도 -12
-  STAT_PER_PT: 4,    // 토스 등급(tierOf, js/core/players.js: V-리그 보통 선수 0, 능력치 1.6 마다 1) 1마다 정확도 +4
   FAIL_BASE: 0.005,  // 부채꼴 밖으로 크게 빗나갈(miss) 기본 확률. 아주 드물어요
   FAIL_HARD: 0.05,   // 어려운 토스면 +5%
   FAIL_PER_ACC: 0.0005, // 정확도 100에서 1 모자랄 때마다 +0.05%
@@ -92,8 +92,18 @@ const TOSS_RULES = {
 
   // 선수가 이 토스를 가지고 있는지 (언더핸드는 모두 가지고 있음)
   // 세터는 토스 기술을 전부 가지고 있어요 (12/18 사용자 결정. 레벨은 정해진 것, 없으면 1)
-  owns(p, id) { return id === 'under' || !!(p.setter || p.pos === 'S') || !!(p.tosses && p.tosses[id]); },
-  level(p, id) { return (p.tosses && p.tosses[id]) || 1; },
+  owns(p, id) { return id === 'under' || !!(p.setter || p.pos === 'S') || !!(p.tossLv && p.tossLv[id]); },
+  level(p, id) { return (p.tossLv && p.tossLv[id]) || 1; },
+  // 지금 체력으로 낼 수 있는 레벨 (지치면 떨어져요)
+  levelNow(p, id) {
+    const tired = typeof fatigueMul === 'function' && p.stamina != null ? fatigueMul(p) : 1;
+    return (this.level(p, id) + 1) * tired - 1;
+  },
+  // 토스 평균 레벨 (자주 쓰는 토스일수록 크게). 팀 전력·기본 선발·표에서 선수끼리 비교할 때 써요
+  avgLevel(p) {
+    if (p.pos !== 'S' && !p.setter) return this.level(p, 'under');
+    return Object.entries(TOSS_START.USE).reduce((s, [id, w]) => s + this.level(p, id) * w, 0);
+  },
 
   // ---------- 높은 공 ----------
   //  리시브가 흔들렸거나 세터가 아닌 선수가 올릴 때(2단 연결), 그리고 언더핸드로 올릴 때. 멀리서 올리면 방향 오차와 거리 때문에 저절로 어려워요
@@ -127,28 +137,27 @@ const TOSS_RULES = {
   DUMP: {
     GRADES: ['#', '+'],  // 리시브·디그가 이만큼 좋아야 노려요
     NET: 2.2,            // 공이 네트에서 이 거리(m) 안일 때만
-    TRY: 0.12, TRY_STAT: 0.02, // 할 확률: 기본 12%, 토스 등급 1마다 +2%
+    TRY: 0.1, TRY_LV: 0.03, // 할 확률: 기본 10%, 토스 평균 레벨이 1보다 1 높을 때마다 +3%
     FOOL: 0.3,           // 상대가 속을 확률: 기본 (점프 토스를 못 하는 세터)
     FOOL_JUMP: 0.2,      //   점프 토스를 할 수 있으면 +20% (12/26 사용자 결정)
     FOOL_LV: 0.05,       //   점프 토스 레벨이 1보다 높을 때마다 +5%
-    FOOL_STAT: 0.04,     //   토스 등급 1마다 +4%
     BLOCK_ADD: 0.25,     // 안 속으면 블로커가 기다리고 있어서 블록에 맞을 확률이 이만큼 더 높아요
     // 노리는 곳 후보 [때리는 방법, x, y] (공격하는 팀 기준, 상대 코트는 y 9~18). 수비가 가장 먼 빈 곳으로 넘겨요
     SPOTS: [['tip', 2.0, 10.6], ['tip', 4.5, 11.0], ['tip', 7.0, 10.6], ['roll', 1.6, 15.5], ['roll', 4.5, 14.8], ['roll', 7.4, 15.5]],
     LATE: 0.35,          // 속은 팀은 이만큼(초) 늦게 움직여요
   },
-  dumpTry(p) { return this.DUMP.TRY + tierOf(p.toss) * this.DUMP.TRY_STAT; },
+  dumpTry(p) { return this.DUMP.TRY + (this.avgLevel(p) - 1) * this.DUMP.TRY_LV; },
   dumpFool(p) {
     const D = this.DUMP;
     const lv = Math.max(...['jumpFront', 'jumpBack'].map((id) => (this.owns(p, id) ? this.level(p, id) : 0)));
-    const c = D.FOOL + (lv ? D.FOOL_JUMP + (lv - 1) * D.FOOL_LV : 0) + tierOf(p.toss) * D.FOOL_STAT;
+    const c = D.FOOL + (lv ? D.FOOL_JUMP + (lv - 1) * D.FOOL_LV : 0);
     return Math.max(0.1, Math.min(0.9, c));
   },
 
   // 이 토스의 정확도 (0~100)
   accuracy(p, id, { hard, rush, stretch }) {
     const t = TOSSES[id];
-    let a = t.acc + (this.level(p, id) - 1) * t.accPerLv + tierOf(p.toss) * this.STAT_PER_PT;
+    let a = t.acc + (this.levelNow(p, id) - 1) * t.accPerLv;
     if (hard) a -= this.HARD_PENALTY;
     if (rush) a -= this.RUSH_PENALTY;
     a -= stretch * this.STRETCH_PER_M;
@@ -249,6 +258,27 @@ const TOSS_RULES = {
   },
 };
 
+// ---------- 처음 토스 레벨 (임시) ----------
+//  실제 기록에는 토스 종류별 숫자가 없어요. 기록에서 나온 토스 점수(p.toss, 1~20)로 평균 레벨을 정하고,
+//  쉬운 토스는 높게(TILT) + 선수마다 잘하는 토스가 조금씩 다르게(VARY) 나눠요. 같은 선수는 늘 같은 값이 나와요
+//  p.toss 는 이때만 쓰고 경기 계산에는 안 써요
+const TOSS_START = {
+  MID: 9.7, LV: 3.1, PER: 0.32, // 토스 점수 9.7(V-리그 주전 세터) → 평균 레벨 3.1, 1마다 0.32
+  TILT: { under: 0.3, front: 0.3, back: 0, jumpFront: -0.6, jumpBack: -0.8, oneHand: -1 },
+  USE: { under: 0.1, front: 0.45, back: 0.2, jumpFront: 0.2, jumpBack: 0.05 }, // 경기에서 쓰는 비율 (합 1)
+  VARY: 0.5,
+};
+function startTosses(p) {
+  const S = TOSS_START, mid = S.LV + (p.toss - S.MID) * S.PER;
+  if (p.pos !== 'S') return { under: clampLv(mid) };
+  const rand = textRandom('toss' + p.name), ids = Object.keys(S.TILT);
+  const d = Object.fromEntries(ids.map((id) => [id, (rand() + rand() - 1) * S.VARY * 1.5]));
+  const m = Object.entries(S.USE).reduce((s, [id, w]) => s + d[id] * w, 0); // 평균은 그대로 두려고 빼요
+  return Object.fromEntries(ids.map((id) => [id, clampLv(Math.round((mid + S.TILT[id] + d[id] - m) * 10) / 10)]));
+}
+// 토스 능력치 하나와 정해진 레벨(tosses)이던 때의 저장 (12/30)
+function fillTosses(list) { for (const p of list) if (!p.tossLv) { p.tossLv = startTosses(p); delete p.tosses; } }
+
 // ---------- 리듬 (12/30 사용자 결정) ----------
 //  선수마다 좋아하는 박자: 0 느림, 1 보통, 2 빠름. 세터는 토스 리듬, 공격수는 공격 리듬으로 봐요.
 //  둘이 같으면 호흡이 좋아서 공 높이가 더 잘 맞고, 두 단계 다르면 잘 안 맞아요 (TOSS_RULES.HEIGHT.SYNC)
@@ -266,4 +296,4 @@ function rhythmOf(p) {
   return rhythmCache.get(k);
 }
 
-if (typeof module !== 'undefined') module.exports = { TOSSES, TOSS_ORDER, TOSS_QUAD, TOSS_RULES, rhythmOf, RHYTHM_LABEL };
+if (typeof module !== 'undefined') module.exports = { TOSSES, TOSS_ORDER, TOSS_QUAD, TOSS_RULES, startTosses, fillTosses, rhythmOf, RHYTHM_LABEL };

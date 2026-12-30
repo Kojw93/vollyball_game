@@ -14,7 +14,7 @@ const PREVIEW_RULES = {
     receive: ['리시브·수비', 0.35, (p) => score10((p.skill * 2 + p.step + p.reflex + p.agility + p.predict) / 6), { L: 1, OH: 1 }],
     block: ['블로킹', 0.15, (p) => score10(p.block), { MB: 1, OP: 0.7, OH: 0.5, S: 0.5 }],
     serve: ['서브', 0.1, (p) => servePct(serveScore(p)) / 10, { S: 1, OH: 1, OP: 1, MB: 1 }],
-    toss: ['토스', 0.1, (p) => score10(p.toss), { S: 1 }],
+    toss: ['토스', 0.1, (p) => 5 + (TOSS_RULES.avgLevel(p) - 2.1) * 2, { S: 1 }],
   },
   BENCH: 0.15, // 후보(포지션마다 선발 다음으로 좋은 한 명)를 선발의 몇 배로 볼지
 };

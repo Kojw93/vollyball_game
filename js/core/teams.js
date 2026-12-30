@@ -85,7 +85,7 @@ function parsePlayer(txt) {
 
 // 기본 선발을 고를 때 쓰는 점수: 포지션마다 중요한 능력치를 더 크게 봐요 (12/27 사용자 결정: 능력치 좋은 순. 비율은 임시)
 const starterScore = (p) => ({
-  S: p.toss * 3 + p.block,
+  S: TOSS_RULES.avgLevel(p) * 9 + p.block,
   OH: p.spike * 1.5 + p.skill + p.block * 0.5,
   OP: p.spike * 2 + p.block,
   MB: p.spike + p.block * 1.2,
@@ -195,6 +195,7 @@ function loadRoster(team, id) {
   toNewScale(saved, fresh.roster);
   fillRatings(saved, fresh.roster);
   fillPower(saved);
+  fillTosses(saved);
   toServeLevels(saved); // 서브 레벨이 기술·정확도로 나뉘기 전의 저장 (js/core/players.js)
   // 예전 저장에는 고유 이름(id)이 없어요
   for (const p of saved) if (!p.id) p.id = (fresh.roster.find((q) => q.num === p.num && q.name === p.name) || {}).id;

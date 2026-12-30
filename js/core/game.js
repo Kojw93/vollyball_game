@@ -845,6 +845,7 @@ function clampStat(k, raw) {
   let v = Math.round(Number(raw));
   if (!isFinite(v)) v = 0;
   if (k === 'serveA' || k === 'serveT') return Math.max(1, Math.min(SERVE_LV_MAX, v));
+  if (k.startsWith('toss:')) return Math.max(1, Math.min(SERVE_LV_MAX, Math.round(Number(raw) * 10) / 10 || 1));
   if (ABILITY_KEYS.includes(k)) return toAbility(v);
   return Math.max(0, Math.min({ num: 99, height: 230, wingspan: 250, jump: 120 }[k] || 100, v));
 }
@@ -853,6 +854,7 @@ function clampStat(k, raw) {
 function setPlayerStat(team, i, k, v) {
   const p = game.roster[team][i];
   if (k === 'serveA' || k === 'serveT') p.skills[p.main][k === 'serveA' ? 'a' : 't'] = v; // 메인 서브의 정확도·기술
+  else if (k.startsWith('toss:')) p.tossLv[k.slice(5)] = v; // 토스마다 레벨
   else p[k] = v;
   placeOpp(); // 능력치가 바뀌면 두 팀 다 다시 자리 잡기
   savePlayers();

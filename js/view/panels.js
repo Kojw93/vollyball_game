@@ -244,8 +244,12 @@ function renderSettings() {
     const sk = p.skills[p.main], cell = (k, v) => `<td><input type="number" data-t="${team}" data-i="${i}" data-k="${k}" value="${lvOf(v)}" min="1" max="${SERVE_LV_MAX}"></td>`;
     return `<td>${SERVES[p.main].name}</td>${cell('serveA', sk.a)}${SERVES[p.main].noTech ? '<td>-</td>' : cell('serveT', sk.t)}`;
   };
+  // 토스마다 레벨 (js/core/tosses.js). 세터가 아니면 언더핸드만
+  const tossIds = TOSS_ORDER.filter((id) => !TOSSES[id].attack), tossHead = tossIds.map((id) => `<th>${tossName(id)} (1~5)</th>`).join('');
+  const tossCells = (team, i, p) => tossIds.map((id) => (TOSS_RULES.owns(p, id)
+    ? `<td><input type="number" data-t="${team}" data-i="${i}" data-k="toss:${id}" value="${TOSS_RULES.level(p, id)}" min="1" max="${SERVE_LV_MAX}" step="0.1"></td>` : '<td>-</td>')).join('');
   ourT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>쓰는 손</th><th>체력</th><th>메인 서브</th><th>정확도 (1~5)</th><th>기술 (1~5)</th>' + powerHead + '<th>키</th><th>윙스팬</th><th>점프력</th><th>타점 (스탠딩/제자리/러닝)</th>' +
-    OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') + '</tr>' +
+    OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') + tossHead + '</tr>' +
     game.roster.our.map((p, i) => {
       const r = reachOf(p);
       return `<tr class="${match.lineup.our.includes(i) ? 'on-court' : ''}">
@@ -255,13 +259,13 @@ function renderSettings() {
       ${serveCells('our', i, p)}${POWER_KEYS.map((k) => stat(i, k, p[k])).join('')}
       ${num(i, 'height', p.height, 230)}${num(i, 'wingspan', p.wingspan, 250)}${num(i, 'jump', p.jump, 120)}
       <td class="reach">${r.standing} / ${r.standJump} / ${r.running}</td>
-      ${OPP_STATS.map(([k]) => stat(i, k, p[k])).join('')}
+      ${OPP_STATS.map(([k]) => stat(i, k, p[k])).join('')}${tossCells('our', i, p)}
     </tr>`;
     }).join('');
 
   const oppT = document.getElementById('oppTable');
   const onum = (i, k, v, min, max) => `<td><input type="number" data-t="opp" data-i="${i}" data-k="${k}" value="${v}" min="${min}" max="${max}"></td>`;
-  oppT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>쓰는 손</th><th>체력</th><th>메인 서브</th><th>정확도 (1~5)</th><th>기술 (1~5)</th>' + powerHead + OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') +
+  oppT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>쓰는 손</th><th>체력</th><th>메인 서브</th><th>정확도 (1~5)</th><th>기술 (1~5)</th>' + powerHead + OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') + tossHead +
     '<th>키</th><th>윙스팬</th><th>점프력</th><th>범위 (리시브/다이빙/인지)</th><th>가진 서브</th></tr>' +
     game.roster.opp.map((p, i) => {
       const rg = RULES.receiveRanges(p);
@@ -270,7 +274,7 @@ function renderSettings() {
       <td><input data-t="opp" data-i="${i}" data-k="name" value="${escapeHtml(p.name)}"></td>
       <td>${posTag(p)}</td>${hand('opp', i, p)}<td>${Math.floor(p.stamina)}/${staminaMax(p)}</td>
       ${serveCells('opp', i, p)}${POWER_KEYS.map((k) => onum(i, k, p[k], 1, ABILITY.MAX)).join('')}
-      ${OPP_STATS.map(([k]) => onum(i, k, p[k], 1, ABILITY.MAX)).join('')}
+      ${OPP_STATS.map(([k]) => onum(i, k, p[k], 1, ABILITY.MAX)).join('')}${tossCells('opp', i, p)}
       ${onum(i, 'height', p.height, 0, 230)}${onum(i, 'wingspan', p.wingspan, 0, 250)}${onum(i, 'jump', p.jump, 0, 120)}
       <td class="reach">${rg.recv.toFixed(2)} / ${rg.dive.toFixed(2)} / ${rg.aware.toFixed(2)}m</td>
       <td class="reach">${SERVE_ORDER.filter((id) => p.skills[id]).map((id) => `${SERVES[id].name} ${serveLvText(p.skills[id], id)}`).join(', ')}</td>
@@ -281,13 +285,6 @@ function renderSettings() {
     <label><input type="checkbox" data-know="${id}" ${game.oppKnows[id] ? 'checked' : ''}>
     상대 팀에 ${SERVES[id].name} 서브를 하는 선수가 있음</label>`).join('');
 
-  // 두 팀 세터의 토스 스킬 (지금은 레벨업 없이 정해진 값)
-  const tossLine = (team, st) => st ? `<b>${team} 세터: ${st.num}번 ${escapeHtml(st.name)}</b> (토스 능력 ${st.toss}) ·
-    가진 토스: ${TOSS_ORDER.filter((id) => !TOSSES[id].attack && TOSS_RULES.owns(st, id))
-      .map((id) => `${TOSSES[id].name} ${stars(TOSS_RULES.level(st, id))}`).join(', ')}<br>` : '';
-  document.getElementById('tossSkills').innerHTML = `<p class="note">${tossLine(TEAM_NAME.our, game.our.find((r) => r.setter))}
-    ${tossLine(TEAM_NAME.opp, game.opp[setterIndex()])}
-    세터 덤프(투 어택)는 아직 없어요. 토스 스킬 레벨업도 나중에.</p>`;
 }
 
 // 팀 옷 색을 CSS 변수로 (점수판 점·숫자 색). 글자용은 어두운 바탕에서 보이게 흰색을 섞어요

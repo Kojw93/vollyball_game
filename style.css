@@ -497,6 +497,7 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 .hc-bar { flex: 1; height: 6px; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; }
 .hc-bar i { display: block; height: 100%; background: #5fd08a; }
 .hc-row b { width: 30px; text-align: right; font-variant-numeric: tabular-nums; font-size: 11px; }
+.hc-far { width: 28px; text-align: right; opacity: 0.7; font-size: 10px; }
 .hc-two { flex: 1; }
 .hc-two .hc-bar { display: flex; }
 .hc-two .hc-bar.half { width: 50%; }

@@ -24,13 +24,14 @@ const fromOldScale = (k, v) => (k === 'acc' || k === 'pow' ? (v - ABILITY.SERVE_
 
 // ---------- 기본 선수 데이터 ----------
 // str 근력, burst 폭발력, swing 스윙 기술, flex 유연성 (1~20) → 합쳐서 파워 (powerOf, 지금은 서브에만 써요). 근력은 토스 거리에도 써요
-// acc·pow = 실제 기록에서 나온 서브 정확도와 파워 (1~20). 처음 서브 레벨과 네 능력치를 만들 때만 쓰고, 경기 계산에는 안 써요
+// acc·pow·toss = 실제 기록에서 나온 서브 정확도, 파워, 토스 점수 (1~20). 처음 서브·토스 레벨과 네 능력치를 만들 때만 쓰고, 경기 계산에는 안 써요
+// tossLv = 토스마다 레벨 1~5 (js/core/tosses.js)
 // height = 키(cm), wingspan = 윙스팬(cm), jump = 점프력(cm) → 타점 계산에 쓰여요
 // skills = 배운 서브와 기술·정확도 레벨 (js/core/serves.js), sp = 남은 스킬 포인트, main/sub = 메인·서브 서브 슬롯, stamina = 체력
 // 체력 최대치 (임시값). 동작(서브·리시브·토스·공격·디그·블록 점프) 하나에 1씩 줄어요 (js/core/squad.js)
 const STAMINA_MAX = 150;
 // 능력치 1~20: skill 리시브 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측, teamwork 팀워크(LV1~20),
-//   toss 토스, spike 공격, block 블로킹. height 키, wingspan 윙스팬, jump 점프력(cm)
+//   spike 공격, block 블로킹. height 키, wingspan 윙스팬, jump 점프력(cm)
 const ABILITY_KEYS = ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork', 'toss', 'spike', 'block', 'acc', 'pow', 'str', 'burst', 'swing', 'flex'];
 
 // ---------- 포지션별 임시 능력치 ----------
@@ -66,11 +67,12 @@ function benchPlayer(num, name, pos, d = 0, extra = {}) {
     height: b.height, wingspan: b.wingspan, jump: b.jump,
     skill, step, reflex, agility, predict, teamwork, toss: t(b.toss), spike: t(b.spike), block: t(b.block),
     sp: 0, stamina: STAMINA_MAX, scale: ABILITY.MAX, // scale = 몇 점 만점으로 적은 능력치인지 (없으면 예전 저장)
-    ...(pos === 'S' ? { setter: true, tosses: { under: 3, front: 3, back: 2, jumpFront: 1, jumpBack: 1, oneHand: 1 } } : { tosses: { under: 1 } }),
+    ...(pos === 'S' ? { setter: true } : {}),
     ...(pos === 'L' ? { libero: true } : {}),
     ...extra,
   };
   fillPower([p]);
+  fillTosses([p]);
   return p.skills ? p : Object.assign(p, startServes(p));
 }
 // ---------- 파워 (12/30 사용자 결정) ----------
@@ -148,5 +150,5 @@ const DEFAULT_LINEUP = { our: [0, 1, 2, 3, 4, 5], opp: [0, 1, 2, 3, 4, 5] };
 const DEFAULT_LIBERO = { our: null, opp: null };
 const OPP_STATS = [
   ['skill', '리시브 기술'], ['step', '스텝'], ['reflex', '반사신경'], ['agility', '민첩성'], ['predict', '궤적 예측'],
-  ['teamwork', '팀워크'], ['toss', '토스'], ['spike', '공격'], ['block', '블로킹'],
+  ['teamwork', '팀워크'], ['spike', '공격'], ['block', '블로킹'],
 ];
