@@ -91,6 +91,7 @@ function confirmEntry() {
   if (err) { ui.hint('⚠ ' + err); return; }
   match.entry.our = e;
   game.entryDraft = null;
+  if (typeof playLogOpen !== 'undefined') playLogOpen = null; // 1세트를 다시 하면서 엔트리를 바꿨을 수 있어서, 플레이 기록의 경기 정보도 다시 적어요
   if (!scenarioOn()) save(ENTRY_KEY, { sign: rosterSign(r), list: e.list.map((i) => entryName(r[i])), lib: e.lib.map((i) => entryName(r[i])) });
   startLineup();
 }

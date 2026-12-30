@@ -3,7 +3,7 @@
 //  - 직접 한 경기를 랠리마다 짧게 적어 둬요: 그때의 지시·선수 자리, 누가 어디로 때렸고 누가 어떻게 받았는지.
 //    나중에 파일로 내보내서 Claude 가 검토하고 밸런스를 맞출 때 써요 (12/29 사용자 요청). 읽는 도구: tools/review-playlog.js
 //  - 큰 저장소(js/core/bigstore.js)에 넣어요. 세이브 슬롯을 지워도 기록은 남아요 (bigClean 이 'play/' 는 안 치워요).
-//      play/m/경기번호/0000   경기 정보: 두 팀, 선수 능력치, 어떤 경기인지
+//      play/m/경기번호/0000   경기 정보: 두 팀, 선수 능력치, 엔트리와 리베로, 어떤 경기인지
 //      play/m/경기번호/0001…  랠리 하나씩 (또는 세트 다시 시작·항의 같은 일)
 //      play/k/시각            이적시장 소식과 우리가 부른 금액
 //  - 다른 팀끼리 하는 경기(리그 계산기)는 안 적어요. 그쪽에서는 이 파일을 안 불러와요.
@@ -11,6 +11,7 @@
 //    좌표는 [x, y] m, 공을 다루는 팀 기준 (자기 코트 y 0~9, 네트 9, 상대 코트 9~18. x 는 작을수록 그 팀의 오른쪽). 서브는 받는 팀 기준
 //      랠리: set 세트, sc 랠리 전 점수, sv 서브 팀, lu 1~6번 자리 선수, st 그 선수들 체력, au 0 직접·1 자동 관전·2 결과만 보기,
 //            od 우리 지시, srv 서브, ev 일어난 일(순서대로), win 득점 팀, why 이유, call 아슬아슬한 판정, news 랠리 전의 교체·작전타임, over·mo 세트·경기 승자, end 세트 점수
+//      경기 정보의 en: 그 팀 엔트리 { list 엔트리 선수, lib 그중 리베로 } (명단 순서 번호. 엔트리가 없던 때 시작한 경기에는 없음)
 //      다른 줄: again 그 세트를 0:0 부터 다시, protest 항의 결과
 //      od: sys 공격 시스템, def 수비 대형, a1·a2 공격 지시 1·2순위, fail 득점 못 하면, g 상대 공격 예측, sv 서브 지시(spot 지정·auto 자율·hand 선수 모드), lib·all 자동 교대·자동 교체
 //      ev: rec 리시브·dig 디그 (g 등급, z 방법, at 받은 곳, kd 공 종류, mc 미스커뮤니케이션), set 토스 (how 누가 정했는지, er 오차, hi 2단 연결),
@@ -45,7 +46,7 @@ const playLogOver = () => (match.over ? { over: match.over, end: [match.score.ou
 // 경기 정보
 function playLogHead() {
   const p = typeof leaguePending === 'function' && inLeagueCtx() ? leaguePending() : null;
-  const side = (t) => ({ id: game.teams[t], name: teamInfo(game.teams[t]).name,
+  const side = (t) => ({ id: game.teams[t], name: teamInfo(game.teams[t]).name, en: (match.entry && match.entry[t]) || undefined,
     players: game.roster[t].map((q) => [q.id || '', q.num, q.name, q.pos, ...PLAYLOG_BODY.map((k) => q[k]), ...ABILITY_KEYS.map((k) => q[k])]) });
   return { head: true, v: PLAYLOG_V, id: match.logId, at: parseInt(match.logId.slice(0, -4), 36), slot: activeSlot, type: slotType(activeSlot), format: matchFormat,
     league: p ? { year: seasonYear(season), day: p.day, name: dayName(season, p.day), home: season.days[p.day].games[p.gi].home } : null,

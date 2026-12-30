@@ -36,11 +36,18 @@ for (const { no, head: h, rows } of matches) {
   const au = [0, 1, 2].map((k) => ra.filter((r) => r.au === k).length);
   console.log(`${no}. ${day(h.at)} ${h.our.name} vs ${h.opp.name} [${h.league ? h.league.year + ' ' + h.league.name : h.type}${h.format === 'speed' ? ', 스피드' : ''}] 세트 ${sets.join(', ') || '-'} ${end ? (end.mo === 'our' ? '승' : '패') : '(안 끝남)'}`
     + ` · 랠리 ${ra.length} (직접 ${au[0]}, 자동 관전 ${au[1]}, 결과만 ${au[2]})`);
+  for (const t of [h.our, h.opp]) {
+    if (!t.en) continue; // 엔트리가 생기기 전에 한 경기
+    const nm = (i) => t.players[i][2], out = t.players.map((_, i) => i).filter((i) => !t.en.list.includes(i));
+    console.log(`   ${t.name} 엔트리 ${t.en.list.length}명 · 리베로 ${t.en.lib.map((i) => nm(i) + (t.players[i][3] === 'L' ? '' : `(원래 ${t.players[i][3]})`)).join(', ') || '없음'}${out.length ? ` · 빠진 선수 ${out.map(nm).join(', ')}` : ''}`);
+  }
 }
 
 // ---------- 모든 랠리를 한 줄로: 선수 번호를 이름으로 ----------
 const rallies = matches.flatMap(({ head, rows }) => rows.filter((r) => r.sc && (!mine || !r.au)).map((r) => ({ ...r, head })));
-const man = (r, t, p) => { const q = r.head[t].players[p]; return q ? { name: q[2], pos: q[3], team: r.head[t].name } : { name: '?', pos: '?', team: '' }; };
+// 포지션은 그 경기에서 맡은 것으로: 리베로로 나온 다른 포지션 선수, 일반 선수로 나온 리베로를 구별해요
+const posOf = (t, p) => { const pos = t.players[p][3], lib = t.en && t.en.lib.includes(p); return !t.en || lib === (pos === 'L') ? pos : lib ? `${pos}→리베로` : 'L→일반'; };
+const man = (r, t, p) => { const q = r.head[t].players[p]; return q ? { name: q[2], pos: posOf(r.head[t], p), team: r.head[t].name } : { name: '?', pos: '?', team: '' }; };
 const count = (map, key, add) => { const o = (map[key] ||= {}); for (const [k, v] of Object.entries(add)) o[k] = (o[k] || 0) + Number(v || 0); };
 const show = (title, map, line, min = 1) => {
   const L = Object.entries(map).filter(([, o]) => o.n >= min).sort((a, b) => b[1].n - a[1].n);
