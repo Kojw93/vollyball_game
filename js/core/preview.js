@@ -28,7 +28,7 @@ function startersOf(t) {
     const n = STARTERS[pos] - list.filter((p) => p.pos === pos).length;
     for (let i = 0; i < n; i++) {
       const v = EMPTY_LEVEL;
-      list.push({ pos, empty: true, height: pos === 'L' ? 168 : 178, spike: v, block: v, skill: v, step: v, reflex: v, agility: v, predict: v, teamwork: v, toss: v, acc: v, pow: v });
+      list.push({ pos, empty: true, height: pos === 'L' ? 168 : 178, spike: v, block: v, skill: v, step: v, reflex: v, agility: v, predict: v, teamwork: v, toss: v, acc: v, pow: v, str: v, burst: v, swing: v, flex: v });
     }
   }
   return list;

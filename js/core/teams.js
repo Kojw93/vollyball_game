@@ -194,6 +194,7 @@ function loadRoster(team, id) {
   saved.forEach(commToTeamwork);
   toNewScale(saved, fresh.roster);
   fillRatings(saved, fresh.roster);
+  fillPower(saved);
   toServeLevels(saved); // 서브 레벨이 기술·정확도로 나뉘기 전의 저장 (js/core/players.js)
   // 예전 저장에는 고유 이름(id)이 없어요
   for (const p of saved) if (!p.id) p.id = (fresh.roster.find((q) => q.num === p.num && q.name === p.name) || {}).id;

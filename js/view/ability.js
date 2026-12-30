@@ -16,6 +16,21 @@ function statBar(label, v, max = ABILITY.MAX, unit = '') {
 function textRow(label, text) {
   return `<div class="hc-row"><span class="hc-lab">${label}</span><span class="hc-txt">${text}</span></div>`;
 }
+// 서브 막대 (12/30 사용자 결정): 한 막대에 정확도와 기술을 다른 색으로 이어서. 언더는 5점 만점이라 막대도 절반 길이예요
+function serveBar(p, id) {
+  const sk = p.skills[id], a = lvOf(sk.a), t = SERVES[id].noTech ? 0 : lvOf(sk.t), w = (v) => `style="width:${(v / serveLvMax(id)) * 100}%"`;
+  return `<div class="hc-row"><span class="hc-lab">${SERVES[id].name}</span>
+    <span class="hc-two"><span class="hc-bar${SERVES[id].noTech ? ' half' : ''}" title="${serveLvMore(sk, id)}"><i class="sv-a" ${w(a)}></i><i class="sv-t" ${w(t)}></i></span></span><b>${a + t}</b></div>`;
+}
+// 보기·접기: 접으면 head 줄만, 펼치면 body 도. 펼친 상태는 모든 선수에게 같이 써요
+const abOpen = { serve: false, power: false };
+const foldBox = (k, head, body) => `<details class="ab-fold" data-fold="${k}"${abOpen[k] ? ' open' : ''}><summary>${head}</summary><div class="ab-in">${body}</div></details>`;
+document.addEventListener('toggle', (e) => {
+  const k = e.target.dataset && e.target.dataset.fold;
+  if (!k || abOpen[k] === e.target.open) return;
+  abOpen[k] = e.target.open;
+  cardKey = ''; // 창 높이가 바뀌어서 자리를 다시 봐요
+}, true);
 // 이번 경기 기록 줄 (없으면 null). 읽기만 해요
 function boxLine(team, p) {
   const b = match.box;
@@ -28,8 +43,10 @@ function boxLine(team, p) {
 function abilityHtml(team, p) {
   const r = reachOf(p), rg = RULES.receiveRanges(p), L = boxLine(team, p), mul = fatigueMul(p);
   const group = (title, rows) => `<section class="ab-group"><h5>${title}</h5>${rows}</section>`;
-  const serves = SERVE_ORDER.filter((id) => p.skills && p.skills[id])
-    .map((id) => textRow(SERVES[id].name, `<b>${serveLvText(p.skills[id], id)}</b> <small>${serveLvMore(p.skills[id], id)}</small>${p.main === id ? ' · 메인' : p.sub === id ? ' · 서브 슬롯' : ''}`)).join('');
+  const others = SERVE_ORDER.filter((id) => p.skills[id] && id !== p.main);
+  const serves = foldBox('serve', serveBar(p, p.main), others.map((id) => serveBar(p, id)).join('')
+    + '<p class="ab-key"><i class="sv-a"></i>정확도 <i class="sv-t"></i>기술</p>');
+  const power = foldBox('power', statBar('파워', Math.round(powerOf(p))), POWER_PARTS.map(([k, n]) => statBar(n, p[k])).join(''));
   const tosses = TOSS_ORDER.filter((id) => !TOSSES[id].attack && TOSS_RULES.owns(p, id))
     .map((id) => textRow(TOSSES[id].name.replace(' 토스', ''), `Lv${TOSS_RULES.level(p, id)}`)).join('');
   return group('체력', statBar('체력', Math.max(0, Math.round(p.stamina)), staminaMax(p))
@@ -37,7 +54,7 @@ function abilityHtml(team, p) {
     + group('공격 · 블로킹', statBar('공격', p.spike) + statBar('블로킹', p.block))
     + group('수비', ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork']
       .map((k) => statBar(OPP_STATS.find(([id]) => id === k)[1], p[k])).join(''))
-    + group('서브', serves + statBar('파워', p.pow))
+    + group('서브', serves) + group('파워', power)
     + group('토스', statBar('토스', p.toss) + tosses)
     + group('몸 · 타점', (ageText(p.id) ? textRow('나이', ageText(p.id)) : '') + textRow('키 · 윙스팬', `${p.height}·${p.wingspan}cm`) + textRow('점프력', `${p.jump}cm`) + textRow('쓰는 손', HAND_LABEL[handOf(p)])
       + textRow('공격 타점', `${r.running}cm`) + textRow('블로킹 타점', `${r.standJump}cm`)

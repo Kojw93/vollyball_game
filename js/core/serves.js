@@ -4,7 +4,7 @@
 //  - 서브마다 기술(최대 5)과 정확도(최대 5)가 따로 있고, 화면에는 둘을 더해 10점 만점으로 보여줘요. 언더 서브는 기술 없이 정확도만 5점 만점
 //      정확도 = 노린 곳에 꽂는 능력 (원 크기)
 //      기술   = 회전량, 무회전 변화, 임팩트(파워가 서브 세기로 바뀌는 정도), 서브 토스 일관성(miss 확률)
-//      파워   = 선수의 힘 (p.pow). 서브 종류마다 세기로 바뀌는 비율이 달라요
+//      파워   = 선수의 힘 (근력·폭발력·스윙 기술·유연성, js/core/players.js powerOf). 서브 종류마다 세기로 바뀌는 비율이 달라요
 //  - 선수 신체(키·윙스팬·점프력) → 타점 계산
 //  - 숫자는 전부 "임시값"이에요. 밸런스는 나중에 여기서 고치면 됩니다.
 //
@@ -179,8 +179,8 @@ const serveLvMore = (sk, id) => `정확도 ${lvOf(sk.a)}${SERVES[id].noTech ? ''
 // 메인 서브가 얼마나 좋은지 1~20 (팀 분석·전력 예측·원포인트 서버 고르기). 정확도 절반, 기술과 파워 절반
 function serveScore(p) {
   const sk = p.skills && p.skills[p.main];
-  if (!sk) return p.pow; // 빈자리 선수 (js/core/preview.js)
-  return (fromServeLv(sk.a) + (fromServeLv(techOf(sk, p.main)) + p.pow) / 2) / 2;
+  if (!sk) return powerOf(p); // 빈자리 선수 (js/core/preview.js)
+  return (fromServeLv(sk.a) + (fromServeLv(techOf(sk, p.main)) + powerOf(p)) / 2) / 2;
 }
 
 function canLearn(p, id) {
@@ -239,7 +239,7 @@ const stars = (lv) => '★'.repeat(lv) + '☆'.repeat(5 - lv); // 토스 레벨
 //  세기(speed) = 서브 종류 + 파워 × 종류별 비율 × 임팩트(기술) + 강약
 //  정확도(acc → 원 크기) = 서브 종류 + 정확도 레벨 + 강약
 //  변화(move·spin) = 서브 종류 + 기술 + 강약(회전만)
-//  지치면 파워(js/core/squad.js FATIGUE_KEYS)와 정확도가 떨어져요
+//  지치면 파워의 재료(js/core/squad.js FATIGUE_KEYS)와 정확도가 떨어져요
 //  결과: { id, tech 기술, mode, speed, acc, move, spin, minGap, ringTime, reachType, reach }
 function serveProfile(p, id, modeKey) {
   const s = SERVES[id], sk = p.skills[id] || newSkill();
@@ -247,7 +247,7 @@ function serveProfile(p, id, modeKey) {
   const mode = POWER_MODES[s.canPower ? modeKey : 'none'];
   const tired = typeof fatigueMul === 'function' && p.stamina != null ? fatigueMul(p) : 1;
 
-  const speed = s.speed + servePct(p.pow) * s.powUse * (IMPACT.BASE + IMPACT.PER_LV * tech) + mode.speed;
+  const speed = s.speed + servePct(powerOf(p)) * s.powUse * (IMPACT.BASE + IMPACT.PER_LV * tech) + mode.speed;
   const acc = (s.acc + s.accPerLv * (sk.a - 1)) * ((1 + tired) / 2) + mode.acc;
   const move = s.move ? s.move + s.movePerLv * (tech - 1) : 0;
   const spin = s.spin ? s.spin + s.spinPerLv * (tech - 1) + mode.spin : 0;

@@ -23,14 +23,15 @@ const toAbility = (v) => Math.max(1, Math.min(ABILITY.MAX, Math.round(v)));
 const fromOldScale = (k, v) => (k === 'acc' || k === 'pow' ? (v - ABILITY.SERVE_BASE) / ABILITY.SERVE_PER : ABILITY.MID + (v - 5) * ABILITY.STEP);
 
 // ---------- 기본 선수 데이터 ----------
-// pow = 파워 (1~20, 지금은 서브에만 써요), acc = 기록에서 나온 서브 정확도 (1~20, 처음 서브 레벨을 만들 때만 써요. 경기에서는 서브마다 따로인 정확도를 써요)
+// str 근력, burst 폭발력, swing 스윙 기술, flex 유연성 (1~20) → 합쳐서 파워 (powerOf, 지금은 서브에만 써요)
+// acc·pow = 실제 기록에서 나온 서브 정확도와 파워 (1~20). 처음 서브 레벨과 네 능력치를 만들 때만 쓰고, 경기 계산에는 안 써요
 // height = 키(cm), wingspan = 윙스팬(cm), jump = 점프력(cm) → 타점 계산에 쓰여요
 // skills = 배운 서브와 기술·정확도 레벨 (js/core/serves.js), sp = 남은 스킬 포인트, main/sub = 메인·서브 서브 슬롯, stamina = 체력
 // 체력 최대치 (임시값). 동작(서브·리시브·토스·공격·디그·블록 점프) 하나에 1씩 줄어요 (js/core/squad.js)
 const STAMINA_MAX = 150;
 // 능력치 1~20: skill 리시브 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측, teamwork 팀워크(LV1~20),
 //   toss 토스, spike 공격, block 블로킹. height 키, wingspan 윙스팬, jump 점프력(cm)
-const ABILITY_KEYS = ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork', 'toss', 'spike', 'block', 'acc', 'pow'];
+const ABILITY_KEYS = ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork', 'toss', 'spike', 'block', 'acc', 'pow', 'str', 'burst', 'swing', 'flex'];
 
 // ---------- 포지션별 임시 능력치 ----------
 //  리그 7개 팀 선수는 이 값 위에 실제 기록으로 정한 능력치(js/core/ratings.js)를 덮어써요.
@@ -69,34 +70,74 @@ function benchPlayer(num, name, pos, d = 0, extra = {}) {
     ...(pos === 'L' ? { libero: true } : {}),
     ...extra,
   };
+  fillPower([p]);
   return p.skills ? p : Object.assign(p, startServes(p));
 }
-// 처음 가진 서브와 레벨 (임시): 실제 기록으로 정한 서브 정확도(acc)와 파워(pow)에서 만들어요. 기록에는 서브 종류별 숫자가 없어서요
-//  정확도 = 서브 정확도. 기술 = 같은 포지션 보통 선수보다 에이스가 많을수록 높게 (파워가 센 아포짓이라고 기술까지 좋은 건 아니라서 포지션 평균을 빼요)
-//  메인 서브보다 쉬운 서브는 조금 더 높게
-const START_TECH = 7.5; // 포지션 평균인 선수의 기술 (1~20)
-function startServes(p) {
-  const a = toServeLv(p.acc), t = toServeLv(START_TECH + p.pow - POS_BASE[p.pos].pow);
-  const lv = (d) => ({ t: clampLv(t + d), a: clampLv(a + d) });
-  const under = { t: FIXED_TECH, a: clampLv(a + 1.5) };
-  return p.pos === 'S' || p.pos === 'L'
-    ? { skills: { under, float: lv(0) }, main: 'float', sub: 'under' }
-    : { skills: { under, float: lv(0.4), jumpFloat: lv(0) }, main: 'jumpFloat', sub: 'float' };
+// ---------- 파워 (12/30 사용자 결정) ----------
+//  진짜 능력치는 근력·폭발력·유연성·스윙 기술이고, 파워는 넷을 합쳐 보여주고 계산에 쓰는 값이에요. 숫자 = 파워에서 차지하는 몫 (임시, 모두 더하면 1)
+//  순발력 = 근력 + 폭발력
+const POWER_PARTS = [['str', '근력', 0.3], ['burst', '폭발력', 0.3], ['swing', '스윙 기술', 0.25], ['flex', '유연성', 0.15]];
+const POWER_KEYS = POWER_PARTS.map(([k]) => k);
+const powerOf = (p) => POWER_PARTS.reduce((s, [k, , w]) => s + p[k] * w, 0);
+// 처음 네 능력치 (임시): 실제 기록에는 이런 숫자가 없어서, 기록에서 나온 파워(pow)와 합이 같아지게 나눠요.
+//  포지션마다 조금씩 다르게(POWER_TILT) + 선수마다 다르게. 같은 선수는 늘 같은 값이 나와요
+const POWER_TILT = {
+  S:  { str: -0.5, burst: 0, swing: -0.5, flex: 1 },
+  OH: { str: -0.5, burst: 0.5, swing: 0.5, flex: 0 },
+  OP: { str: 1, burst: 0, swing: 0.5, flex: -1 },
+  MB: { str: 0.5, burst: 0.5, swing: -1.5, flex: 0 },
+  L:  { str: -1, burst: 1, swing: -1.5, flex: 1.5 },
+};
+const LIBERO_POWER = 4; // 리베로는 서브를 안 넣어서 기록의 파워가 너무 낮게 나와요. 그만큼 더해 줘요
+function startPower(p) {
+  const rand = textRandom('power' + p.name), want = toAbility(p.pow + (p.pos === 'L' ? LIBERO_POWER : 0));
+  const d = Object.fromEntries(POWER_KEYS.map((k) => [k, POWER_TILT[p.pos][k] + (rand() + rand() - 1) * 3]));
+  const mid = powerOf(d), out = Object.fromEntries(POWER_KEYS.map((k) => [k, toAbility(want + d[k] - mid)]));
+  // 반올림 때문에 어긋난 만큼 하나씩 맞춰요
+  for (let n = 0; n < 12; n++) {
+    const gap = want - powerOf(out), step = Math.sign(gap);
+    const k = POWER_PARTS.filter(([q, , w]) => Math.abs(gap - step * w) < Math.abs(gap) - 1e-9 && toAbility(out[q] + step) !== out[q])
+      .sort((x, y) => Math.abs(gap - step * x[2]) - Math.abs(gap - step * y[2]))[0];
+    if (!k) break;
+    out[k[0]] += step;
+  }
+  return out;
 }
-// 예전 저장(서브마다 레벨 lv 하나)을 기술·정확도로 (12/30). 연습해서 올린 레벨은 둘 다에 더해 주고, 없앤 사이드 서브는 포인트로 돌려줘요
+// 네 능력치가 생기기 전의 저장
+function fillPower(list) { for (const p of list) if (p.str == null) Object.assign(p, startPower(p)); }
+
+// ---------- 처음 가진 서브 (임시, 12/30 사용자 결정) ----------
+//  외국인(아시아쿼터 포함): 점프 스파이크 / 국내 아웃사이드 히터·아포짓: 파워가 포지션 보통 이상이면 점프 스파이크, 아니면 탑스핀(서서 때리는 스파이크 서브)
+//  미들 블로커: 점프 플로터 / 세터·리베로: 플로터
+//  레벨은 실제 기록으로 정한 서브 정확도(acc)와 파워(pow)에서 만들어요. 기록에는 서브 종류별 숫자가 없어서요
+//   정확도 = 서브 정확도. 기술 = 같은 포지션 보통 선수보다 에이스가 많을수록 높게 (파워가 센 아포짓이라고 기술까지 좋은 건 아니라서 포지션 평균을 빼요)
+//   메인 서브보다 쉬운 서브는 조금 더 높게
+const IMPORT_NAMES = ['킨델란', '자스티스', '타나차', '실바', '마미', '모마', '조던', '메가', '미와', '빅토리아', '종휘', '부키리치', '오드리아나', '이즈쉬에', // js/core/contracts.js 의 외국인·아시아쿼터
+  '인쿠시', '타미라']; // 시나리오 팀
+const isImport = (p) => IMPORT_NAMES.includes(p.name) || !!(p.id && p.id.startsWith('new:'));
+const START_TECH = 7.5; // 포지션 평균인 선수의 기술 (1~20)
+function startLevel(p, d = 0) {
+  return { t: clampLv(toServeLv(START_TECH + p.pow - POS_BASE[p.pos].pow) + d), a: clampLv(toServeLv(p.acc) + d) };
+}
+function startServes(p) {
+  const under = { t: FIXED_TECH, a: startLevel(p, 1.5).a }, main = startLevel(p), easy = startLevel(p, 0.4);
+  if (p.pos === 'S' || p.pos === 'L') return { skills: { under, float: main }, main: 'float', sub: 'under' };
+  if (isImport(p) || (p.pos !== 'MB' && p.pow >= POS_BASE[p.pos].pow)) return { skills: { under, topspin: easy, jumpSpike: main }, main: 'jumpSpike', sub: 'topspin' };
+  if (p.pos !== 'MB') return { skills: { under, float: easy, topspin: main }, main: 'topspin', sub: 'float' };
+  return { skills: { under, float: easy, jumpFloat: main }, main: 'jumpFloat', sub: 'float' };
+}
+// 예전 저장(서브마다 레벨 lv 하나)을 기술·정확도로 (12/30). 메인·서브 서브는 새로 정한 것으로 바꾸고, 전에 가진 서브도 그대로 남겨요.
+//  연습해서 올린 레벨은 둘 다에 더해 주고, 없앤 사이드 서브는 포인트로 돌려줘요
 function toServeLevels(list) {
   for (const p of list) {
     if (!p.skills || !Object.values(p.skills).some((sk) => sk.a == null)) continue;
-    const old = p.skills, fresh = startServes(p), was = p.pos === 'S' || p.pos === 'L' ? { under: 4, float: 3 } : { under: 5, float: 3, jumpFloat: 2 };
-    p.skills = {};
+    const old = p.skills, was = p.pos === 'S' || p.pos === 'L' ? { under: 4, float: 3 } : { under: 5, float: 3, jumpFloat: 2 };
+    Object.assign(p, startServes(p));
     for (const [id, sk] of Object.entries(old)) {
       if (!SERVES[id] || SERVES[id].gone) { p.sp = (p.sp || 0) + 1; continue; }
-      const f = fresh.skills[id], d = (sk.lv || 1) - (was[id] || 1);
-      p.skills[id] = f ? { t: clampLv(f.t + d), a: clampLv(f.a + d) } : { t: clampLv(1 + d), a: clampLv(1 + d) };
+      const f = p.skills[id] || (was[id] ? startLevel(p) : { t: 1, a: 1 }), d = (sk.lv || 1) - (was[id] || 1);
+      p.skills[id] = { t: SERVES[id].noTech ? FIXED_TECH : clampLv(f.t + d), a: clampLv(f.a + d) };
     }
-    p.skills.under ||= fresh.skills.under;
-    if (!p.skills[p.main]) p.main = 'under';
-    if (!p.skills[p.sub] || p.sub === p.main) p.sub = Object.keys(p.skills).find((id) => id !== p.main) || null;
   }
 }
 // 기본 선발 (경기장 6자리에 들어가는 명단 순서 번호)과 리베로

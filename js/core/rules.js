@@ -56,7 +56,7 @@ const RULES = {
   },
 
   // 선수가 알아서 노리는 곳: 떨어뜨릴 수 있는 곳 어디든 랜덤이지만, 아웃·네트가 잘 안 나게 선과 네트 앞 띠에서 원 반지름의 AIM_IN 배만큼 안쪽을 노려요
-  AIM_IN: 0.4,
+  AIM_IN: 0.44,
   autoAim(profile, rand = Math.random) {
     const depth = this.NET_Y - profile.minGap; // 뒷라인에서 떨어뜨릴 수 있는 가장 네트 가까운 곳까지
     const m = this.circleRadius(profile.acc) * this.AIM_IN;

@@ -39,7 +39,7 @@ const SQUAD_RULES = {
 // ---------- 체력과 능력치 ----------
 //  팀워크는 팀과 맞춰 본 정도라서 지쳐도 안 떨어져요
 //  숫자 = 배율을 곱하기 전에 더했다가 다시 빼는 값. 능력치 1 도 "아예 못 하는 것"은 아니라서, 낮은 선수도 지치면 제대로 떨어지게 해요
-const FATIGUE_KEYS = new Map([...ABILITY_KEYS.filter((k) => k !== 'teamwork').map((k) => [k, 1.5]), ['acc', 7], ['pow', 7], ['jump', 0]]);
+const FATIGUE_KEYS = new Map([...ABILITY_KEYS.filter((k) => k !== 'teamwork').map((k) => [k, 1.5]), ['acc', 7], ['pow', 7], ...POWER_KEYS.map((k) => [k, 7]), ['jump', 0]]);
 const staminaMax = (p) => p.staminaMax || STAMINA_MAX;
 // 체력에 따른 능력치 배율 (절반 이상이면 1, 0이면 MIN_MUL)
 function fatigueMul(p) {
