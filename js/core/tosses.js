@@ -252,15 +252,15 @@ const TOSS_RULES = {
 // ---------- 리듬 (12/30 사용자 결정) ----------
 //  선수마다 좋아하는 박자: 0 느림, 1 보통, 2 빠름. 세터는 토스 리듬, 공격수는 공격 리듬으로 봐요.
 //  둘이 같으면 호흡이 좋아서 공 높이가 더 잘 맞고, 두 단계 다르면 잘 안 맞아요 (TOSS_RULES.HEIGHT.SYNC)
-//  실제 자료가 없어서 이름으로 정한 임시값이에요. 미들 블로커는 빠른 쪽이 많게. 같은 선수는 늘 같아요. p.rhythm 이 있으면 그 값
+//  실제 자료가 없어서 이름으로 정한 임시값이에요. 같은 선수는 늘 같아요. p.rhythm 이 있으면 그 값
 const RHYTHM_LABEL = ['느림', '보통', '빠름'];
-const RHYTHM_SHARE = { MB: [0.1, 0.45], other: [0.25, 0.5] }; // [느림, 보통] 비율, 나머지는 빠름
+const RHYTHM_SHARE = [0.1, 0.8]; // [느림, 보통] 비율, 나머지 10% 는 빠름 (12/30 사용자 결정)
 const rhythmCache = new Map();
 function rhythmOf(p) {
   if (p.rhythm != null) return p.rhythm;
   const k = p.pos + p.name;
   if (!rhythmCache.has(k)) {
-    const [slow, mid] = RHYTHM_SHARE[p.pos] || RHYTHM_SHARE.other, r = textRandom('rhythm' + k)();
+    const [slow, mid] = RHYTHM_SHARE, r = textRandom('rhythm' + k)();
     rhythmCache.set(k, r < slow ? 0 : r < slow + mid ? 1 : 2);
   }
   return rhythmCache.get(k);
