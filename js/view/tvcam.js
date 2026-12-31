@@ -95,7 +95,7 @@ function tvTurnTo(c, b, X) {
   for (let n = 0; n < 4; n++) c.yaw += Math.atan((tvProject(c, b).X - X) / (c.k * (c.DIST + 4.5)));
 }
 
-const tvServerSpot = () => ({ ...(game.phase === 'oppServe' || (game.phase === 'rally' && match.serving === 'opp') ? OPP_SERVE_SPOT : SERVER_SPOT), h: 0 });
+const tvServerSpot = () => ({ ...(game.phase === 'oppServe' || (game.phase === 'rally' && match.serving === 'opp') ? oppServeSpot() : ourServeSpot()), h: 0 });
 
 // 지금 비출 것(shot)에 맞는 카메라 자리
 function tvTarget(shot, W, H) {

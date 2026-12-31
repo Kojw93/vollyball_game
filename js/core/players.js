@@ -51,11 +51,25 @@ const POS_BASE = {
 // 실제 키(cm)로 키·윙스팬 정하기. 윙스팬은 실제 값을 몰라서 키 + 포지션별 임시 차이 (임시)
 const bodyOf = (pos, height) => ({ height, wingspan: height + (POS_BASE[pos].wingspan - POS_BASE[pos].height) });
 // 왼손으로 때리는 선수 (나머지는 오른손). 선수마다 hand: 'L' | 'R' 로 저장하고, 설정의 능력치 표에서 바꿀 수 있어요
-//  지금은 그림에만 쓰고 경기 계산에는 안 써요
+//  그림과 서브 자리(아래 serveSpotOf)에 써요
 //  출처: 나무위키 "왼손잡이/인물"의 배구 여자부 명단 중 게임에 있는 선수 (2026-12-24에 확인). 명단에 없는 왼손잡이가 더 있을 수 있어요
 const LEFT_HANDED = ['나현수', '문정원', '신은지', '이나연', '황연주'];
 const HAND_LABEL = { R: '오른손', L: '왼손' };
 const handOf = (p) => (p && (p.hand || (LEFT_HANDED.includes(p.name) ? 'L' : 'R'))) || 'R'; // 예전 저장에는 hand 가 없어요
+// ---------- 서브 자리 (12/31 사용자 결정) ----------
+//  선수마다 엔드라인 뒤 자기 자리 하나에서 서브해요. 서브 종류와는 상관없고, 자리에 따른 차이는 공의 길과 각도에서만 나와요.
+//  오른손은 오른쪽과 일부 가운데, 왼손은 대부분 오른쪽과 가운데, 일부 왼쪽. 비율은 임시
+//  실제 자료가 없어서 이름으로 정한 임시값이에요. 같은 선수는 늘 같아요. p.serveSpot('R' | 'C' | 'L') 이 있으면 그 값
+const SERVE_SPOTS = { R: { label: '오른쪽', x: 7.3 }, C: { label: '가운데', x: 4.5 }, L: { label: '왼쪽', x: 1.7 } }; // x = 네트를 보고 왼쪽 사이드라인에서 잰 거리(m)
+const SERVE_SPOT_SHARE = { R: [0.75, 0.25], L: [0.45, 0.3] }; // 쓰는 손마다 [오른쪽, 가운데] 비율, 나머지는 왼쪽
+const spotRoll = new Map();
+function serveSpotOf(p) {
+  if (SERVE_SPOTS[p.serveSpot]) return p.serveSpot;
+  const k = p.pos + p.name;
+  if (!spotRoll.has(k)) spotRoll.set(k, textRandom('serveSpot' + k)());
+  const [right, mid] = SERVE_SPOT_SHARE[handOf(p)], v = spotRoll.get(k);
+  return v < right ? 'R' : v < right + mid ? 'C' : 'L';
+}
 // d = 능력치를 기본값보다 얼마나 올리거나 내릴지
 function benchPlayer(num, name, pos, d = 0, extra = {}) {
   const b = POS_BASE[pos];

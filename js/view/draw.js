@@ -441,7 +441,7 @@ function drawTopPlayer(e) {
 function lookOfPlayer(e, pos) {
   if (game.phase === 'swap') return swapLook(e.team + ':' + e.i, pos);
   if (inRally() || e.team === 'opp') return lookAt(pos, e.facing != null ? e.facing : e.i);
-  if (game.phase === 'oppServe') return OPP_SERVE_SPOT;
+  if (game.phase === 'oppServe') return oppServeSpot();
   return { x: pos.x, y: pos.y - 5 }; // 우리 서브 전후: 네트 쪽
 }
 // 선수가 화면에서 어느 쪽을 보는지: 'back'(화면 위쪽을 봄 = 등이 보임) 'front' 'left' 'right'
@@ -629,7 +629,7 @@ function announceBox(top, tall, server) {
 // 선수 자율: 선수가 고른 서브를 2초 동안 크게 보여줌
 function drawAnnounce() {
   if (game.phase !== 'announce' || !game.announce) return;
-  const { bx, by, bw, bh, u } = announceBox(P(4.5, 11.2).Y, 3.6, SERVER_SPOT);
+  const { bx, by, bw, bh, u } = announceBox(P(4.5, 11.2).Y, 3.6, ourServeSpot());
   const mid = bx + bw / 2;
   ctx.fillStyle = 'rgba(10,18,32,0.9)';
   roundRect(bx, by, bw, bh, 14); ctx.fill();
@@ -653,7 +653,7 @@ function drawAnnounce() {
 function drawOppAnnounce() {
   if (game.phase !== 'oppServe' || !game.pending || game.oppWait) return; // 고르는 중에는 아래 고르기 창이 보여요
   const o = game.pending;
-  const { bx, by, bw, bh, u } = announceBox(P(4.5, 1.6).Y, 3.2, OPP_SERVE_SPOT);
+  const { bx, by, bw, bh, u } = announceBox(P(4.5, 1.6).Y, 3.2, oppServeSpot());
   const mid = bx + bw / 2;
   ctx.fillStyle = 'rgba(10,18,32,0.9)';
   roundRect(bx, by, bw, bh, 14); ctx.fill();

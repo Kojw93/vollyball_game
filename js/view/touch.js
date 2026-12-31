@@ -76,17 +76,17 @@ const SERVE_BALL = {
   G: 9.8, MAX: 2.2,            // 띄운 공이 떨어지는 빠르기(m/초²), 손보다 이만큼(m)까지만 높이
 };
 const serveHand = (id) => (UNDER_SERVES.includes(id) ? 'recv' : 'hit');
-const serverAt = (team) => (team === 'our' ? SERVER_SPOT : OPP_SERVE_SPOT);
+const serverAt = (team, i) => (team === 'our' ? ourServeSpot(i) : oppServeSpot(i));
 // 서버의 손 자리. pose = 서브 동작. 서브하는 내내 네트 쪽 앞을 봐요
 function serverHand(team, i, pose, hand) {
-  const S = serverAt(team);
+  const S = serverAt(team, i);
   return touchAt(team, i, pose.kind, S, { x: S.x, y: S.y + (team === 'our' ? -5 : 5) }, pose, hand);
 }
 const serveHit = (team, i, serve) => serverHand(team, i, { kind: 'serve', q: 0, serve }, serveHand(serve));
 // 서브 전에 보이는 공 (sv = js/core/scene.js servingNow)
 ballShow.serve = ({ team, i, serve, q, T }) => {
   const w = subWalkOf(team, i) || backWalkOf(team, i); // 교체로 들어오거나 서브 자리로 돌아가는 서버: 공을 들고 걸어와요 (js/view/bench.js)
-  if (w) { const { pos } = walkIn(w, team === 'our' ? SERVER_SPOT : OPP_SERVE_SPOT); return { x: pos.x, y: pos.y, h: 0.9 }; }
+  if (w) { const { pos } = walkIn(w, serverAt(team, i)); return { x: pos.x, y: pos.y, h: 0.9 }; }
   if (!touchOn()) return null;
   const B = SERVE_BALL, under = UNDER_SERVES.includes(serve), hold = serverHand(team, i, { kind: 'serveHold', q: 0 }, 'recv');
   const from = under ? B.UNDER_UP : B.UP;
@@ -149,7 +149,7 @@ function rallyTouches(tl) {
       const look = turned ? { x: pos.x + turned.dir.x * 3, y: pos.y + turned.dir.y * 3 }
         : HAND_OF[q.kind] === 'hit' ? { x: b.to.x, y: netAhead(q.key.split(':')[0], b.to.y) } // 블록에 막혀 되돌아오는 공이어도 네트 쪽을 보고 때려요
         : /^set/.test(q.kind) ? b.to
-        : k ? tl.balls[k - 1].from : SERVER_SPOT; // 받을 때는 공이 온 쪽
+        : k ? tl.balls[k - 1].from : ourServeSpot(); // 받을 때는 공이 온 쪽
       if (dist(pos, from) < TOUCH.FAR) add[k] = minus(touch(q.key, q.kind, b.t0, look, q.side, from), from);
     }
     via[k] = b.via ? touch(b.via, 'block', b.t0, from) : null;
@@ -157,7 +157,7 @@ function rallyTouches(tl) {
   for (const o of tl.poses || []) { // 몸을 던지거나 놓친 공
     if (!o.to || !(o.miss || fliesIn(o.kind))) continue;
     const b = tl.balls.filter((s) => s.t0 < o.t - 0.02).pop();
-    faces.push({ key: o.key, kind: o.kind, t: o.t, down: o.down, ...reachFace(tlPos(tl, o.key, o.t - 0.35), o.to, b ? b.from : SERVER_SPOT) });
+    faces.push({ key: o.key, kind: o.kind, t: o.t, down: o.down, ...reachFace(tlPos(tl, o.key, o.t - 0.35), o.to, b ? b.from : ourServeSpot()) });
   }
   touchMemo = { tl, view, n: tl.balls.length, faces, add, via, gap: [] };
   return touchMemo;
@@ -234,7 +234,7 @@ function flightTouch(s) {
   if (kind && HAND_OF[kind]) {
     const i = plan.idx, pos = receiverEnd(i), end = ballPath(s, s.flightEnd);
     if (dist(pos, end) < TOUCH.FAR) {
-      const h = touchAt('opp', i, kind, pos, SERVER_SPOT, { kind, q: 0, side: (s.hitPoint || s.landing).x - pos.x });
+      const h = touchAt('opp', i, kind, pos, ourServeSpot(), { kind, q: 0, side: (s.hitPoint || s.landing).x - pos.x });
       Object.assign(flightMemo, { i, kind, dir: h.dir, face: h.face, add: minus(h, end) });
     }
   }
@@ -242,7 +242,7 @@ function flightTouch(s) {
   const idx = plan && plan.idx, miss = plan && !plan.touched && plan.actualIn, to = s.hitPoint || s.landing;
   if (miss || fliesIn(kind)) {
     const end = receiverEnd(idx);
-    Object.assign(flightMemo, { i: idx, kind: kind || planPose(plan, false, dist(end, to)), miss: true, ...reachFace(end, to, SERVER_SPOT) });
+    Object.assign(flightMemo, { i: idx, kind: kind || planPose(plan, false, dist(end, to)), miss: true, ...reachFace(end, to, ourServeSpot()) });
   }
   return flightMemo;
 }
