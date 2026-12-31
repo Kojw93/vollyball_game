@@ -49,13 +49,7 @@ function draw() {
 
   if (hd) floorBegin(); // 입체 도트: 여기부터 바닥에 붙는 원·선은 바닥 그림판에 그려요
 
-  // 지난 서브 낙하 지점
   const swapping = game.phase === 'swap'; // 코트 체인지: 선수들이 반대쪽으로 걸어가는 중 (원·표시는 숨겨요)
-  if (!swapping) for (const h of game.history) {
-    ctx.fillStyle = GRADE_COLOR[h.key];
-    ctx.globalAlpha = 0.55;
-    circle(h.x, h.y, 0.16, true);
-  }
   ctx.globalAlpha = 1;
 
   // 네트 바로 앞: 이 서브로는 떨어뜨릴 수 없는 곳 (감독 모드는 지정을 골랐을 때만)

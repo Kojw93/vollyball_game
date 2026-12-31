@@ -482,7 +482,7 @@ document.querySelectorAll('.ov-fold').forEach((b) => b.addEventListener('click',
   renderCoach();
 }));
 
-// 작전타임 버튼 (중계 글 위): 우리 서브 전이나 결과 화면에서, 이번 세트에 남아 있을 때만
+// 작전타임 버튼 (중계 글 위): 서브 전이나 결과 화면에서, 이번 세트에 남아 있을 때만
 const timeoutBtnEl = document.getElementById('timeoutBtn');
 function renderTimeoutBtn() {
   if (replay.on) return;

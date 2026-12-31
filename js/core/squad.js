@@ -270,7 +270,7 @@ function callTimeout(team, why = '') {
   if (err) return err;
   match.timeouts[team]++;
   match.lastTO[team] = pointsPlayed();
-  match.defWindow = match.flow.length; // 어느 팀이 부른 작전타임이든 우리 수비 대형을 바꿀 수 있어요 (js/core/lineup.js)
+  match.sysWindow = match.defWindow = match.flow.length; // 어느 팀이 부른 작전타임이든 우리 공격 시스템과 수비 대형을 바꿀 수 있어요 (js/core/lineup.js)
   restCourt(team);
   news(team, `⏸ 작전타임 ${match.timeouts[team]}/${SQUAD_RULES.TIMEOUTS_PER_SET}${why ? ' (' + why + ')' : ''} · 경기장 선수 체력 +${SQUAD_RULES.TIMEOUT_REST}`);
   return '';

@@ -18,7 +18,7 @@ const replay = {
 
 // 서브하는 순간에 적어 두는 것 (랠리가 끝나면 점수·로테이션·체력이 바뀌어서 그 전에 베껴 둬요)
 const REPLAY_FIELDS = ['teams', 'our', 'opp', 'serverIdx', 'ourDef', 'ourStand', 'ourRecv', 'oppDef', 'oppStand', 'form',
-  'target', 'radius', 'pres', 'panic', 'history'];
+  'target', 'radius', 'pres', 'panic'];
 // 다시 보는 동안 비워 두는 것 (자동 진행, 상대 서브 준비, 코트 체인지, 선발 고르기 ...)
 const REPLAY_EMPTY = { autoPlay: null, pending: null, announce: null, oppWait: false, swap: null, draft: null };
 
