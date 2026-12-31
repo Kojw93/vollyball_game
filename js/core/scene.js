@@ -14,7 +14,7 @@ function ourPos(i) {
   // 우리 서브가 날아가는 동안: 서버가 베이스 자리로 들어와요 (js/core/game.js ourSwitchPos). 랠리 없이 끝나면(에이스·범실) 결과 화면에서도 그대로 이어져요
   const sh = game.shot;
   if (['flight', 'receive', 'result'].includes(game.phase) && sh && sh.hitAt != null && !sh.oppServe) return ourSwitchPos(i, now() - sh.hitAt);
-  return i === game.serverIdx ? SERVER_SPOT : game.ourStand[i];
+  return i === game.serverIdx ? ourServeSpot(i) : game.ourStand[i];
 }
 
 // 리시버 위치 (서브가 날아오는 동안 미리 계산해 둔 움직임을 그대로 보여줌)
@@ -25,7 +25,7 @@ function receiverPos(i) {
   const tr = plan && plan.tracks[i];
   if (inRally()) return { ...base, ...tlPos(shot.tl, 'opp:' + i, rallyT()) };
   if (game.phase === 'swap') return { ...base, ...swapPos('opp:' + i) };
-  if (game.phase === 'oppServe') return { ...base, ...(i === match.rot.opp[0] ? OPP_SERVE_SPOT : game.oppStand[i]) };
+  if (game.phase === 'oppServe') return { ...base, ...(i === match.rot.opp[0] ? oppServeSpot(i) : game.oppStand[i]) };
   if (!tr) {
     // 미리 뛰는 선수들: 우리 서버가 서브 동작을 시작하면 뛰어요. 서브가 네트에 걸려도(리시브 계산이 없음) 뛰던 대로 가요
     const t = game.phase === 'toss' ? serveMotionT() : shot && shot.motion != null && !shot.oppServe ? shot.motion + now() - shot.hitAt : 0;
@@ -171,7 +171,7 @@ function ballView() {
   if (held) {
     // 서버가 공을 들고 있거나 띄우는 중
     const b = ballShow.serve && ballShow.serve(held);
-    const S = held.team === 'our' ? SERVER_SPOT : OPP_SERVE_SPOT, d = held.team === 'our' ? -0.3 : 0.3;
+    const S = held.team === 'our' ? ourServeSpot(held.i) : oppServeSpot(held.i), d = held.team === 'our' ? -0.3 : 0.3;
     if (b) add(b.x, b.y, b.h);
     else add(S.x + d, S.y + d, 1.2 + Math.sin(held.q * Math.PI * 0.85) * 3);
   } else if (game.phase === 'flight') {
@@ -215,7 +215,7 @@ function ballView() {
 
 // 선수가 바라보는 곳 (공 또는 서버 쪽). 랠리 중이면 key = 'opp:2' 같은 타임라인 키, 아니면 상대 선수 번호
 function lookAt(pos, key) {
-  let look = game.phase === 'oppServe' ? { x: pos.x, y: RULES.COURT_L } : SERVER_SPOT; // 상대 서브 전: 상대 선수는 네트 쪽을 봐요
+  let look = game.phase === 'oppServe' ? { x: pos.x, y: RULES.COURT_L } : ourServeSpot(); // 상대 서브 전: 상대 선수는 네트 쪽을 봐요
   if (game.shot && game.phase === 'flight') look = ballPath(game.shot, flightProgress());
   if (inRally()) {
     // 랠리: 공을 봐요. 세터는 토스하러 출발하면 네트 기준 오른쪽으로 몸을 돌림

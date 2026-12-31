@@ -53,7 +53,7 @@ function abilityHtml(team, p) {
   const group = (title, rows) => `<section class="ab-group"><h5>${title}</h5>${rows}</section>`;
   const others = SERVE_ORDER.filter((id) => p.skills[id] && id !== p.main);
   const serves = foldBox('serve', serveBar(p, p.main), others.map((id) => tree(serveBar(p, id), id)).join('')
-    + '<p class="ab-key"><i class="sv-a"></i>정확도 <i class="sv-t"></i>기술</p>');
+    + textRow('서브 자리', SERVE_SPOTS[serveSpotOf(p)].label) + '<p class="ab-key"><i class="sv-a"></i>정확도 <i class="sv-t"></i>기술</p>');
   const power = foldBox('power', statBar('파워', Math.round(powerOf(p))), POWER_PARTS.map(([k, n]) => statBar(n, p[k])).join(''));
   // 레벨 · 안정적으로 보낼 수 있는 거리 (근력이 좋을수록 멀리)
   const tosses = TOSS_ORDER.filter((id) => !TOSSES[id].attack && TOSS_RULES.owns(p, id))

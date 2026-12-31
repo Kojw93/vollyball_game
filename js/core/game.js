@@ -8,10 +8,14 @@
 //  - 버튼·터치는 화면 쪽(js/view/input.js)이 받아서 아래 "명령" 함수를 불러요.
 // =====================================================================
 
-// 서버 자리 (코트 좌표, m)
-const SERVER_SPOT = { x: 7.3, y: 19.6 };
-// 상대 서버 자리 = 우리 서버 자리를 코트 가운데 기준으로 180° 돌린 곳 (상대 팀의 오른쪽 뒤)
-const OPP_SERVE_SPOT = { x: RULES.COURT_W - SERVER_SPOT.x, y: RULES.COURT_L - SERVER_SPOT.y };
+// 서버 자리 (코트 좌표, m). 선수마다 오른쪽·가운데·왼쪽 중 자기 자리가 있어요 (js/core/players.js serveSpotOf)
+const SERVE_Y = 19.6;
+const serveFrom = (p) => ({ x: SERVE_SPOTS[serveSpotOf(p)].x, y: SERVE_Y }); // 그 선수의 팀이 화면 아래쪽일 때의 자리
+const ourServeSpot = (i = game.serverIdx) => serveFrom(game.our[i]);
+// 상대 팀은 코트 가운데 기준으로 180° 돌린 곳
+const oppServeSpot = (i = match.rot.opp[0]) => { const s = serveFrom(game.opp[i]); return { x: RULES.COURT_W - s.x, y: RULES.COURT_L - s.y }; };
+// 서브가 날아가는 시간(초). 대각선으로 치면 길이 길어진 만큼 더 걸려요
+const serveFlight = (prof, def, from, land) => RULES.flightTime(prof.speed, def.extraFlight || 0) * dist(from, land) / Math.abs(from.y - land.y);
 const FLOATY = ['float', 'jumpFloat', 'hybrid']; // 반사신경이 더 잘 받는 서브 (플로터 계열·하이브리드)
 
 // ---------- 화면에 알리기 ----------
@@ -166,7 +170,7 @@ function earlyPos(team, i, t) {
 // 우리 서브 뒤: 서브가 맞고 t초 뒤 선수 i 의 위치 (서브 전 자리 → 베이스 자리. 서버는 서브 자리에서 걸어 들어옴)
 function ourSwitchPos(i, t) {
   const sv = i === game.serverIdx;
-  const from = sv ? SERVER_SPOT : game.ourStand[i], to = game.ourDef[i];
+  const from = sv ? ourServeSpot(i) : game.ourStand[i], to = game.ourDef[i];
   const d = dist(from, to);
   const go = sv ? Math.max(0, t - 0.3) * RULES.moveSpeed(game.our[i]) : t * DEF_RULES.speed(game.our[i]);
   const k = d < 1e-6 ? 1 : Math.min(1, go / d);
@@ -336,17 +340,18 @@ function hit() {
   };
 
   // 공이 날아가는 모양 (리시버가 머리 위 공을 오버핸드로 받을 수 있는지 계산할 때도 써요)
+  const from = ourServeSpot();
   const toNet = RULES.flightTime(prof.speed, def.extraFlight || 0) * 0.55; // 네트까지 걸리는 시간 (대략)
   const flight = outcome === 'net' ? 0.7
     : netCord ? toNet + RULES.NET_CORD_DROP
-    : RULES.flightTime(prof.speed, def.extraFlight || 0);
+    : serveFlight(prof, def, from, landing);
   const base = {
     timing, e, landing, outcome,
     serveId: prof.id, mode: prof.mode, speed: prof.speed, move: prof.move, spin: prof.spin,
     contact: FLIGHT[prof.id].contact || (prof.reach ? prof.reach / 100 : 2.5),
     curveDir: Math.random() < 0.5 ? -1 : 1,                 // 바나나가 어느 쪽으로 휘는지
     seed: [Math.random(), Math.random(), Math.random()],    // 흔들림 모양 (서브마다 다름)
-    from: { x: SERVER_SPOT.x, y: SERVER_SPOT.y },
+    from,
     flight, flightEnd: 1, hitPoint: null, netCord,
     netSplit: netCord ? toNet / flight : 1, // 비행 중 네트에 닿는 시점 (0~1)
   };
@@ -673,8 +678,8 @@ function startSwap(from) {
   const oppServes = match.lineupDone && match.serving === 'opp';
   const sv = match.lineupDone ? match.rot.our[0] : game.serverIdx;
   const to = {
-    our: game.our.map((_, i) => (oppServes ? game.ourRecv[i] : i === sv ? SERVER_SPOT : game.ourStand[i])),
-    opp: game.opp.map((r, i) => (!oppServes ? r : i === match.rot.opp[0] ? OPP_SERVE_SPOT : game.oppStand[i])),
+    our: game.our.map((_, i) => (oppServes ? game.ourRecv[i] : i === sv ? ourServeSpot(i) : game.ourStand[i])),
+    opp: game.opp.map((r, i) => (!oppServes ? r : i === match.rot.opp[0] ? oppServeSpot(i) : game.oppStand[i])),
   };
   const paths = {};
   let far = 0;

@@ -192,7 +192,7 @@ function setPointTeam() {
 const isMatchPoint = (t) => match.sets[t] + 1 >= MATCH_RULES.SETS_TO_WIN;
 
 // ---------- 상대 서브 ----------
-//  계산은 "받는 팀(우리 팀) 기준 좌표"로 해요: 우리 코트가 위쪽(y 0~9), 서버는 SERVER_SPOT.
+//  계산은 "받는 팀(우리 팀) 기준 좌표"로 해요: 우리 코트가 위쪽(y 0~9), 서버는 serveFrom(선수).
 //  그러면 우리가 서브할 때와 똑같은 함수(landingPoint, ballPath ...)를 그대로 쓸 수 있고,
 //  화면에 그릴 때만 flip('our', ...) 으로 돌려요.
 
@@ -229,13 +229,14 @@ function buildOppServe(o) {
     effects.push('공이 너무 높아서 우리 리시버가 공을 놓쳤어요!');
   }
 
-  const flight = outcome === 'net' ? 0.7 : RULES.flightTime(prof.speed, def.extraFlight || 0);
+  const from = serveFrom(game.opp[si]);
+  const flight = outcome === 'net' ? 0.7 : serveFlight(prof, def, from, landing);
   const base = {
     landing, outcome, serveId: prof.id, mode: prof.mode, speed: prof.speed, move: prof.move, spin: prof.spin,
     contact: FLIGHT[prof.id].contact || (prof.reach ? prof.reach / 100 : 2.5),
     curveDir: Math.random() < 0.5 ? -1 : 1,
     seed: [Math.random(), Math.random(), Math.random()],
-    from: { x: SERVER_SPOT.x, y: SERVER_SPOT.y }, netCord: null,
+    from, netCord: null,
   };
   const path = (q) => flip('our', ballPath(base, q)); // 화면 좌표
 
@@ -245,7 +246,7 @@ function buildOppServe(o) {
   game.our.forEach((_, i) => { tl.tracks['our:' + i] = [{ t: 0, ...earlyPos('our', i, motion) }]; });
   // 상대 팀: 서브 전 자리 → 베이스 자리 (서버는 서브 자리에서 걸어 들어옴)
   game.opp.forEach((r, i) => {
-    tl.tracks['opp:' + i] = [{ t: 0, ...(i === si ? OPP_SERVE_SPOT : game.oppStand[i]) }];
+    tl.tracks['opp:' + i] = [{ t: 0, ...(i === si ? oppServeSpot(i) : game.oppStand[i]) }];
     tlMove(tl, 'opp:' + i, i === si ? 0.3 : 0, game.oppDef[i], i === si ? RULES.moveSpeed(r) : DEF_RULES.speed(r));
   });
   tl.log.push({ team: 'opp', text: `${o.who} 서브: ${o.what}` });
