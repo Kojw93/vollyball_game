@@ -77,7 +77,7 @@ function renderResult() {
       const g = RULES.GRADES[s.rec.grade];
       const rcv = game.opp[s.rec.receiverIndex];
       add(`리시브 ${s.rec.grade} ${g.label} — ${g.desc}`, GRADE_COLOR[s.rec.grade], true);
-      add(`리시버: ${rcv.num}번 ${rcv.name} (리시브 기술 ${rcv.skill} · 궤적 예측 ${rcv.predict})`, '#9fb0c8');
+      add(`리시버: ${rcv.num}번 ${rcv.name} (리시브 기술 ${rcv.skill} · 수비 센스 ${rcv.predict})`, '#9fb0c8');
     }
     s.effects.forEach((t) => add('⚡ ' + t, '#eef3fa'));
   }
@@ -244,11 +244,15 @@ function renderSettings() {
     return `<td>${SERVES[p.main].name}</td>${cell('serveA', sk.a)}${SERVES[p.main].noTech ? '<td>-</td>' : cell('serveT', sk.t)}`;
   };
   // 토스마다 레벨 (js/core/tosses.js). 세터가 아니면 언더핸드만
+  // 공격 코스·종류마다 레벨 (js/core/attackskills.js)
+  const atkCols = [...Object.entries(COURSE_SKILLS).map(([k, n]) => ['course', k, n]), ...Object.entries(KIND_SKILLS).map(([k, n]) => ['kind', k, n])];
+  const atkHead = atkCols.map(([, , n]) => `<th>${n}</th>`).join('');
+  const atkCells = (team, i, p) => atkCols.map(([g, k]) => `<td><input type="number" data-t="${team}" data-i="${i}" data-k="${g}:${k}" value="${p[g + 'Lv'][k]}" min="1" max="${ABILITY.MAX}"></td>`).join('');
   const tossIds = TOSS_ORDER.filter((id) => !TOSSES[id].attack), tossHead = tossIds.map((id) => `<th>${tossName(id)} </th>`).join('');
   const tossCells = (team, i, p) => tossIds.map((id) => (TOSS_RULES.owns(p, id)
     ? `<td><input type="number" data-t="${team}" data-i="${i}" data-k="toss:${id}" value="${TOSS_RULES.level(p, id)}" min="1" max="${ABILITY.MAX}"></td>` : '<td>-</td>')).join('');
   ourT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>쓰는 손</th><th>체력</th><th>메인 서브</th><th>정확도 (1~10)</th><th>기술 (1~10)</th>' + powerHead + '<th>키</th><th>윙스팬</th><th>점프력</th><th>타점 (스탠딩/제자리/러닝)</th>' +
-    OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') + tossHead + '</tr>' +
+    OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') + atkHead + tossHead + '</tr>' +
     game.roster.our.map((p, i) => {
       const r = reachOf(p);
       return `<tr class="${match.lineup.our.includes(i) ? 'on-court' : ''}">
@@ -258,13 +262,13 @@ function renderSettings() {
       ${serveCells('our', i, p)}${POWER_KEYS.map((k) => stat(i, k, p[k])).join('')}
       ${num(i, 'height', p.height, 230)}${num(i, 'wingspan', p.wingspan, 250)}${num(i, 'jump', p.jump, 120)}
       <td class="reach">${r.standing} / ${r.standJump} / ${r.running}</td>
-      ${OPP_STATS.map(([k]) => stat(i, k, p[k])).join('')}${tossCells('our', i, p)}
+      ${OPP_STATS.map(([k]) => stat(i, k, p[k])).join('')}${atkCells('our', i, p)}${tossCells('our', i, p)}
     </tr>`;
     }).join('');
 
   const oppT = document.getElementById('oppTable');
   const onum = (i, k, v, min, max) => `<td><input type="number" data-t="opp" data-i="${i}" data-k="${k}" value="${v}" min="${min}" max="${max}"></td>`;
-  oppT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>쓰는 손</th><th>체력</th><th>메인 서브</th><th>정확도 (1~10)</th><th>기술 (1~10)</th>' + powerHead + OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') + tossHead +
+  oppT.innerHTML = '<tr><th>번호</th><th>이름</th><th>포지션</th><th>쓰는 손</th><th>체력</th><th>메인 서브</th><th>정확도 (1~10)</th><th>기술 (1~10)</th>' + powerHead + OPP_STATS.map(([, n]) => `<th>${n}</th>`).join('') + atkHead + tossHead +
     '<th>키</th><th>윙스팬</th><th>점프력</th><th>범위 (리시브/다이빙/인지)</th><th>가진 서브</th></tr>' +
     game.roster.opp.map((p, i) => {
       const rg = RULES.receiveRanges(p);
@@ -273,7 +277,7 @@ function renderSettings() {
       <td><input data-t="opp" data-i="${i}" data-k="name" value="${escapeHtml(p.name)}"></td>
       <td>${posTag(p)}</td>${hand('opp', i, p)}<td>${Math.floor(p.stamina)}/${staminaMax(p)}</td>
       ${serveCells('opp', i, p)}${POWER_KEYS.map((k) => onum(i, k, p[k], 1, ABILITY.MAX)).join('')}
-      ${OPP_STATS.map(([k]) => onum(i, k, p[k], 1, ABILITY.MAX)).join('')}${tossCells('opp', i, p)}
+      ${OPP_STATS.map(([k]) => onum(i, k, p[k], 1, ABILITY.MAX)).join('')}${atkCells('opp', i, p)}${tossCells('opp', i, p)}
       ${onum(i, 'height', p.height, 0, 230)}${onum(i, 'wingspan', p.wingspan, 0, 250)}${onum(i, 'jump', p.jump, 0, 120)}
       <td class="reach">${rg.recv.toFixed(2)} / ${rg.dive.toFixed(2)} / ${rg.aware.toFixed(2)}m</td>
       <td class="reach">${SERVE_ORDER.filter((id) => p.skills[id]).map((id) => `${SERVES[id].name} ${serveLvText(p.skills[id], id)}`).join(', ')}</td>
@@ -405,6 +409,32 @@ function defRow(full) {
     (full ? `<p class="note">${escapeHtml(DEF_SYSTEMS[ds].desc)}</p>` : '');
 }
 
+// 블록 지시와 공격 코스 지시 (js/core/lineup.js setTactic). 줄이 많아서 접어 둬요. 수비 대형과 같은 때에만 바꿀 수 있어요
+function tacticBox() {
+  const P = match.blkPlan, b = (k, who, v, text, on) => `<button class="pick${on ? ' on' : ''}" data-tac="${k}" data-who="${who}" data-v="${v}">${text}</button>`;
+  const line = (lab, html) => `<div class="ov-row tac"><span class="ov-lab">${lab}</span>${html}</div>`;
+  const man = (p) => `${p.num} ${escapeHtml(p.name)}`, d = game.phase === 'lineup' && game.draft;
+  const ours = (d ? d.pos.map((i) => game.roster.our[i]) : game.our.map(baseOf)).filter((p) => p && !isLibero(p));
+  const foes = match.lineup.opp.map((i) => game.roster.opp[i]).filter((p) => p && p.pos !== 'L' && p.pos !== 'S');
+  return foldBox('tactic', '<b>🧱 블록 · 공격 코스 지시</b>',
+    line('진형', b('shape', '', 'spread', '스프레드', P.shape === 'spread') + b('shape', '', 'bunch', '번치', P.shape === 'bunch'))
+    + line('3인 블록', Object.entries(THIRD_BLOCK).map(([v, t]) => b('third', '', v, t, P.third === v)).join(''))
+    + '<p class="tac-h">상대 공격수마다 막을 코스 <small>(이웃한 둘을 누르면 그 사이, 안 누르면 자율)</small></p>'
+    + foes.map((p) => line(man(p), [['line', '직선'], ['cross', '크로스'], ['short', '숏크로스']].map(([v, t]) => b('course', p.num, v, t, blockCourseParts(P.course[p.num]).includes(v))).join(''))).join('')
+    + '<p class="tac-h">우리 블로커마다 따라가는 방법 <small>(리드: 보고 따라감, 커밋: 맡은 공격에 먼저, 게스: 짐작)</small></p>'
+    + ours.map((p) => line(man(p), b('type', p.num, '', '자율', !P.type[p.num]) + Object.entries(BLOCK_TYPES).map(([v, t]) => b('type', p.num, v, t, P.type[p.num] === v)).join(''))).join('')
+    + '<p class="tac-h">우리 공격수마다 노릴 코스</p>'
+    + ours.filter((p) => p.pos !== 'S').map((p) => line(man(p), b('atk', p.num, '', '자율', !match.atkCourse[p.num]) + Object.entries(ATK_COURSE).map(([v, t]) => b('atk', p.num, v, t.replace(' 위주', ''), match.atkCourse[p.num] === v)).join(''))).join(''));
+}
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('[data-tac]');
+  if (!t) return;
+  // 누르면 창이 다시 그려져서, 내려 보던 자리를 그대로 돌려놔요
+  const home = t.closest('#lineupPanel, #squadBox, #atkPanel, #serveDef'), list = () => home && home.querySelector('[data-fold="tactic"] .ab-in'), y = list() ? list().scrollTop : 0;
+  setTactic(t.dataset.tac, t.dataset.who, t.dataset.v || null);
+  if (list()) list().scrollTop = y;
+});
+
 // 공격 유형 버튼 8개 (공격 지시와 공격 예측이 같이 써요). attr = 버튼에 붙일 data 이름, players = 때리는 팀 선수들
 //  any = 이번 로테이션에서 못 하는 것도 고를 수 있게 (공격 지시는 다음 랠리에도 계속 쓰니까)
 const playGrid = (attr, list, cur, players, any) => `<div class="pick-grid four">${list.map((c) =>
@@ -512,7 +542,7 @@ function renderCoach() {
   // 상대 공격 예측은 서브할 때도 골라요 (서브 다음에 우리가 수비하니까). 작전타임 뒤에는 수비 대형도 바꿀 수 있어요
   const defEl = document.getElementById('serveDef');
   defEl.hidden = !(game.phase === 'aim' && !ap);
-  if (!defEl.hidden) defEl.innerHTML = atkRows() + guessRow() + (defWindowOpen() ? defRow(false) : '');
+  if (!defEl.hidden) defEl.innerHTML = atkRows() + guessRow() + (defWindowOpen() ? defRow(false) + tacticBox() : '');
   renderFold();
   // 상대 서브 전 창
   renderAtkOrder(waiting);
@@ -539,7 +569,7 @@ function renderAtkOrder(show) {
   const pd = game.pending;
   document.getElementById('recvHead').innerHTML = pd
     ? `🔴 다음 상대 서브 · ${escapeHtml(pd.who)} · ${escapeHtml(pd.what)}` : '🔴 다음 상대 서브';
-  atkPanelEl.innerHTML = atkRows() + guessRow() + (defWindowOpen() ? defRow(true)
+  atkPanelEl.innerHTML = atkRows() + guessRow() + (defWindowOpen() ? defRow(true) + tacticBox()
     : guessGridOpen || atkPickOpen ? '' // 버튼이 펼쳐져 있으면 창이 길어서 이 줄은 빼요
     : `<p class="note">🛡 수비 대형: ${DEF_SYSTEMS[match.defSys.our].label} (세트 전·작전타임에 바꿔요)</p>`);
 }

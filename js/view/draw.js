@@ -74,6 +74,7 @@ function draw() {
   const rangeMark = inRally() ? activeMarks(rt).find((m) => m.type === 'range') : null;
 
   drawSetterRun(oppServing);
+  if (inRally()) drawReach(rt);
 
   // 선수 목록 (우리 → 상대). 먼저 바닥에 붙는 것(원·그림자·자리 고리)을 다 그리고, 그다음 선수를 먼 쪽부터 세워요
   const people = [];

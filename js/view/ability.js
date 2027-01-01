@@ -23,7 +23,7 @@ function serveBar(p, id) {
     <span class="hc-two"><span class="hc-bar${SERVES[id].noTech ? ' half' : ''}" title="${serveLvMore(sk, id)}"><i class="sv-a" ${w(a)}></i><i class="sv-t" ${w(t)}></i></span></span><b>${a + t}</b></div>`;
 }
 // 보기·접기: 접으면 head 줄만, 펼치면 body 도. 펼친 상태는 모든 선수에게 같이 써요
-const abOpen = { serve: false, power: false, toss: false };
+const abOpen = { serve: false, power: false, toss: false, attack: false, tactic: false };
 const foldBox = (k, head, body) => `<details class="ab-fold" data-fold="${k}"${abOpen[k] ? ' open' : ''}><summary>${head}</summary><div class="ab-in">${body}</div></details>`;
 document.addEventListener('toggle', (e) => {
   const k = e.target.dataset && e.target.dataset.fold;
@@ -59,10 +59,16 @@ function abilityHtml(team, p) {
   const tosses = TOSS_ORDER.filter((id) => !TOSSES[id].attack && TOSS_RULES.owns(p, id))
     .map((id) => tossBar(p, id)).join('');
   const toss = foldBox('toss', statBar('토스', Math.round(TOSS_RULES.avgLevel(p))), // 평균 레벨 (12/30 사용자 결정: 파워처럼 접기)
-    (p.pos === 'S' ? textRow('토스 리듬', RHYTHM_LABEL[rhythmOf(p)]) : '') + tosses);
+    statBar('토스 센스', p.tossSense) + (p.pos === 'S' ? textRow('토스 리듬', RHYTHM_LABEL[rhythmOf(p)]) : '') + tosses);
+  // 공격 기술 (1/1 사용자 결정): 접으면 평균, 펼치면 코스 5개와 종류 5개
+  const lvBars = (names, lv) => Object.entries(names).map(([k, n]) => statBar(n, lv[k])).join('');
+  const attack = foldBox('attack', statBar('공격 기술', Math.round(ATK_SKILL.level(p))),
+    `<p class="ab-key">코스 (정확도)</p>${lvBars(COURSE_SKILLS, p.courseLv)}<p class="ab-key">종류 (세기)</p>${lvBars(KIND_SKILLS, p.kindLv)}`
+    + (p.pos === 'L' ? '' : textRow('좋아하는 코스', COURSE_SKILLS[ATK_SKILL.prefs(p)[0]])));
   return group('체력', statBar('체력', Math.max(0, Math.round(p.stamina)), staminaMax(p))
       + (mul < 1 ? `<p class="ab-tired">지쳐서 지금은 능력의 ${Math.round(mul * 100)}%로 뛰어요</p>` : ''))
-    + group('공격 · 블로킹', statBar('공격', p.spike) + statBar('블로킹', p.block) + (p.pos === 'L' || p.pos === 'S' ? '' : textRow('공격 리듬', RHYTHM_LABEL[rhythmOf(p)])))
+    + group('공격', statBar('공격 센스', p.atkSense) + attack + (p.pos === 'L' || p.pos === 'S' ? '' : textRow('공격 리듬', RHYTHM_LABEL[rhythmOf(p)])))
+    + group('블록', statBar('블록 센스', p.blkSense) + statBar('블록 기술', p.block))
     + group('수비', ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork']
       .map((k) => statBar(OPP_STATS.find(([id]) => id === k)[1], p[k])).join(''))
     + group(at < 0 ? '서브' : tree('서브 ›', p.main), serves) + group('파워', power)

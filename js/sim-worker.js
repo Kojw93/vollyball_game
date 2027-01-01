@@ -5,7 +5,7 @@
 //  - 고교·대학·실업 경기도 이 계산기를 하나 더 띄워서 해요 (js/view/draft.js amaPump).
 //  받는 값: { id, home, away, format(경기 방식), squads(팀별 명단), know(서버 적응도) }  돌려주는 값: { id, res } 또는 { id, error }
 // =====================================================================
-importScripts(...['storage', 'formats', 'rules', 'serves', 'adapt', 'tosses', 'attacks', 'cast', 'referee', 'rally', 'match', 'formation', 'coach', 'players', 'ratings', 'newcomers', 'teams', 'corps', 'amateur',
+importScripts(...['storage', 'formats', 'rules', 'serves', 'adapt', 'tosses', 'attackskills', 'attacks', 'hitting', 'blocking', 'cast', 'referee', 'rally', 'match', 'formation', 'coach', 'players', 'ratings', 'newcomers', 'teams', 'corps', 'amateur',
   'squad', 'entry', 'stats', 'scene', 'replay', 'game', 'lineup', 'autoplay', 'league'].map((f) => `core/${f}.js`));
 clock.now = () => 0; // 진짜 시간은 안 섞고 넘긴 시간(clock.skip)만 써요. 기기가 빠르고 느린 것에 결과가 흔들리지 않게 (tools/simulate.js 와 같아요)
 replay.off = true; // 여기서는 랠리를 다시 볼 일이 없어요 (js/core/replay.js)

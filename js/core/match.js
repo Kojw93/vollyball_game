@@ -81,6 +81,10 @@ function newMatch(prev) {
     atkLog: cont && prev.atkLog ? prev.atkLog.slice() : [],
     // 수비 대형 (js/core/formation.js DEF_SYSTEMS). 상대는 퍼리미터
     defSys: { our: cont && prev.defSys ? prev.defSys.our : 'perimeter', opp: 'perimeter' },
+    // 우리 블록 지시 (js/core/blocking.js newBlockPlan)와 우리 공격수마다의 코스 지시 { 선수 번호: 'cross' | 'straight' }. 세트 전·작전타임에 바꿔요
+    blkPlan: cont && prev.blkPlan ? prev.blkPlan : newBlockPlan(),
+    atkCourse: cont && prev.atkCourse ? prev.atkCourse : {},
+    hitSeen: cont && prev.hitSeen ? prev.hitSeen : { our: {}, opp: {} }, // 막는 팀이 본 상대 공격수마다의 공격 (js/core/rally.js seenBy). 경기 동안 이어져요
     // 이번 랠리의 상대 공격 예측 { play 공격 유형, at } (js/core/lineup.js setGuess). at = 고른 때까지 난 점수 수, 점수가 나면 저절로 풀려요
     guess: null,
     sysWindow: -1,       // 작전타임·교체를 한 쉬는 시간(그때까지 난 점수 수)이면 시스템을 바꿀 수 있어요
@@ -111,6 +115,7 @@ function loadMatch() {
     m.atkPlan = { first: PLAYS[old] ? old : null, second: null, onFail: 'keep' };
     delete m.atkOrder;
   }
+  m.blkPlan ||= newBlockPlan(); m.atkCourse ||= {}; m.hitSeen ||= { our: {}, opp: {} }; // 블록·코스 지시가 생기기 전에 저장된 경기
   m.atkLog ||= []; // 상대가 공격을 읽기 전에 저장된 경기
   if (m.swapped == null) m.swapped = courtOfSet(m.setNo); // 코트를 세트마다 바꾸던 때 저장된 경기
   if (m.entry === undefined) m.entry = null; // 엔트리가 생기기 전에 저장된 경기: 끝날 때까지 모두 나올 수 있어요

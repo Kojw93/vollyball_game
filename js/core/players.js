@@ -30,9 +30,9 @@ const fromOldScale = (k, v) => (k === 'acc' || k === 'pow' ? (v - ABILITY.SERVE_
 // skills = 배운 서브와 기술·정확도 레벨 (js/core/serves.js), sp = 남은 스킬 포인트, main/sub = 메인·서브 서브 슬롯, stamina = 체력
 // 체력 최대치 (임시값). 동작(서브·리시브·토스·공격·디그·블록 점프) 하나에 1씩 줄어요 (js/core/squad.js)
 const STAMINA_MAX = 150;
-// 능력치 1~20: skill 리시브 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 궤적 예측, teamwork 팀워크(LV1~20),
-//   spike 공격, block 블로킹. height 키, wingspan 윙스팬, jump 점프력(cm)
-const ABILITY_KEYS = ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork', 'toss', 'spike', 'block', 'acc', 'pow', 'str', 'burst', 'swing', 'flex'];
+// 능력치 1~20: skill 리시브 기술, step 스텝, reflex 반사신경, agility 민첩성, predict 수비 센스, teamwork 팀워크(LV1~20),
+//   spike 기록에서 나온 공격 점수(처음 공격 기술을 만들 때만 써요, js/core/attackskills.js), block 블록 기술, atkSense·blkSense·tossSense 공격·블록·토스 센스. height 키, wingspan 윙스팬, jump 점프력(cm)
+const ABILITY_KEYS = ['skill', 'step', 'reflex', 'agility', 'predict', 'teamwork', 'toss', 'spike', 'block', 'atkSense', 'blkSense', 'tossSense', 'acc', 'pow', 'str', 'burst', 'swing', 'flex'];
 
 // ---------- 포지션별 임시 능력치 ----------
 //  리그 7개 팀 선수는 이 값 위에 실제 기록으로 정한 능력치(js/core/ratings.js)를 덮어써요.
@@ -87,6 +87,7 @@ function benchPlayer(num, name, pos, d = 0, extra = {}) {
   };
   fillPower([p]);
   fillTosses([p]);
+  fillAttack([p]);
   return p.skills ? p : Object.assign(p, startServes(p));
 }
 // ---------- 파워 (12/30 사용자 결정) ----------
@@ -164,6 +165,6 @@ function toServeLevels(list) {
 const DEFAULT_LINEUP = { our: [0, 1, 2, 3, 4, 5], opp: [0, 1, 2, 3, 4, 5] };
 const DEFAULT_LIBERO = { our: null, opp: null };
 const OPP_STATS = [
-  ['skill', '리시브 기술'], ['step', '스텝'], ['reflex', '반사신경'], ['agility', '민첩성'], ['predict', '궤적 예측'],
-  ['teamwork', '팀워크'], ['spike', '공격'], ['block', '블로킹'],
+  ['skill', '리시브 기술'], ['step', '스텝'], ['reflex', '반사신경'], ['agility', '민첩성'], ['predict', '수비 센스'],
+  ['teamwork', '팀워크'], ['atkSense', '공격 센스'], ['block', '블록 기술'], ['blkSense', '블록 센스'], ['tossSense', '토스 센스'],
 ];

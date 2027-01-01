@@ -23,6 +23,8 @@ const ATTACKS = {
 const ATTACK_ORDER = ['cross', 'straight', 'shortCross', 'tip'];
 // 연타: 힘을 빼고 블록 위로 넘겨 코트 가운데 깊은 곳에 떨어뜨리는 공. 2단 연결과 2단 공격에서만 골라요 (그래서 weight 0)
 ATTACKS.roll = { name: '연타', aim: { x: 4.5, y: 14.8 }, r: 1.7, diff: -0.15, weight: 0, speed: 9, arc: 1.3 };
+// 쳐내기: 블로커 손 바깥쪽을 노려서 밖으로 튀게 (js/core/hitting.js 가 골라요. 좋은 길이 없을 때만)
+ATTACKS.tool = { name: '쳐내기', aim: { x: 8.0, y: 14 }, r: 0.5, diff: 0.05, weight: 0, speed: 20, arc: 0.2 };
 const SOFT_ATTACKS = ['tip', 'roll']; // 블록 위로 살짝 넘기는 공격
 
 // 아래의 "공격 등급" = tierOf(공격) (js/core/players.js: V-리그 보통 선수 0, 능력치 1.6 마다 1)
@@ -45,7 +47,7 @@ const ATTACK_RULES = {
   NET_LOW: 0.05,       // 타점보다 낮은 공 +5%
   NET_STAT: 0.002,     // 공격 등급 1마다 -0.2%
   netChance(p, id, set) {
-    let c = this.NET_BASE + (set.tall === 'low' ? this.NET_LOW : 0) + (set.err || 0) * this.NET_TOSS_PER_M - tierOf(p.spike) * this.NET_STAT;
+    let c = this.NET_BASE + (set.tall === 'low' ? this.NET_LOW : 0) + (set.err || 0) * this.NET_TOSS_PER_M - tierOf(ATK_SKILL.now(p, ATK_SKILL.level(p))) * this.NET_STAT;
     if (RULES.NET_Y - set.land.y < this.NET_TIGHT_M) c += this.NET_TIGHT;
     if (SOFT_ATTACKS.includes(id)) c *= this.NET_TIP;
     return Math.max(0.003, c);
@@ -58,12 +60,12 @@ const ATTACK_RULES = {
   },
 
   radius(p, id) {
-    return ATTACKS[id].r * Math.max(0.5, 1 - tierOf(p.spike) * this.RADIUS_PER_PT);
+    return ATTACKS[id].r * Math.max(0.5, 1 - tierOf(ATK_SKILL.now(p, ATK_SKILL.level(p))) * this.RADIUS_PER_PT);
   },
 
   // 성공 확률 (0~1)
   chance(p, id, tossErr) {
-    const c = this.BASE + tierOf(p.spike) * this.STAT_PER_PT - tossErr * this.TOSS_PER_M - ATTACKS[id].diff;
+    const c = this.BASE + tierOf(ATK_SKILL.now(p, ATK_SKILL.level(p))) * this.STAT_PER_PT - tossErr * this.TOSS_PER_M - ATTACKS[id].diff;
     return Math.max(this.MIN, Math.min(this.MAX, c));
   },
 
@@ -97,7 +99,7 @@ const ATTACK_RULES = {
   highChoice(p, err, rand = Math.random) {
     const H = this.HIGH;
     const q = err <= H.GOOD ? 'good' : err <= H.BAD ? 'mid' : 'bad';
-    const hard = H.HARD[q] + (q === 'good' ? 0 : tierOf(p.spike) * H.HARD_STAT);
+    const hard = H.HARD[q] + (q === 'good' ? 0 : tierOf(ATK_SKILL.now(p, ATK_SKILL.level(p))) * H.HARD_STAT);
     if (rand() < hard) return this.pick(rand, true);
     if (rand() < H.SAFE[q]) return 'safe';
     return SOFT_ATTACKS[rand() < 0.5 ? 0 : 1];
@@ -163,7 +165,7 @@ const PLAYS = {
   openL: { name: '레프트 오픈', type: 'open',  role: 'OH',  row: 'front', spot: { x: 8.2, y: 8.0 }, approach: { x: 8.7, y: 5.6 }, flight: 1.3,  tossPen: 0,  diff: 0,    weight: 30 },
   openR: { name: '라이트 오픈', type: 'open',  role: 'OPP', row: 'front', spot: { x: 0.8, y: 8.0 }, approach: { x: 0.3, y: 5.6 }, flight: 1.3,  tossPen: 0,  diff: 0,    weight: 15 },
   qopen: { name: '퀵오픈',     type: 'qopen', role: 'OH',  row: 'front', spot: { x: 8.0, y: 8.3 }, approach: { x: 8.6, y: 6.0 }, flight: 0.8,  tossPen: 6,  diff: 0, weight: 12 },
-  quick: { name: '속공',       type: 'quick', role: 'MB',  row: 'front', spot: { x: 4.0, y: 8.4 }, approach: { x: 4.4, y: 6.6 }, flight: 0.45, tossPen: 10, diff: 0, weight: 18 },
+  quick: { name: '속공',       type: 'quick', role: 'MB',  row: 'front', spot: { x: 4.0, y: 8.4 }, approach: { x: 4.4, y: 6.6 }, flight: 0.45, tossPen: 10, diff: -0.08, weight: 18 },
   slide: { name: '이동 공격',   type: 'move',  role: 'MB',  row: 'front', spot: { x: 1.4, y: 8.4 }, approach: { x: 3.8, y: 6.8 }, flight: 0.75, tossPen: 10, diff: 0, weight: 6 },
   time:  { name: '시간차',     type: 'time',  role: 'MB',  row: 'front', spot: { x: 4.4, y: 8.3 }, approach: { x: 4.6, y: 6.5 }, flight: 0.65, tossPen: 8,  diff: 0.05, weight: 7, fake: true },
   pipe:  { name: '파이프',     type: 'back',  role: 'OH',  row: 'back',  spot: { x: 4.5, y: 6.3 }, approach: { x: 4.5, y: 3.4 }, flight: 0.95, tossPen: 6,  diff: 0.02, weight: 7 },

@@ -55,6 +55,29 @@ function drawRallyMarks(t) {
   }
 }
 
+// ---------- 공격 범위 (1/1 사용자 디자인) ----------
+//  토스가 올라가면 공격수가 칠 수 있는 곳을 상대 코트에 색으로: 분홍(막혔거나 수비가 있음) → 노랑 → 초록(득점하기 좋음)
+//  공이 날아가는 동안 부드럽게 바뀌고, 때린 뒤에는 마지막 범위가 남아서 공격수의 판단이 좋았는지 볼 수 있어요 (계산은 js/core/hitting.js range)
+const REACH_COLOR = ['255,70,120', '255,120,110', '255,180,80', '240,225,80', '150,230,90', '40,215,95'];
+function drawReach(t) {
+  if (!display.layers.reach) return;
+  const m = activeMarks(t).find((q) => q.type === 'reach');
+  if (!m) return;
+  const C = HIT_RULES.CELL, F = HIT_RULES.FRAMES, n = Math.round(RULES.COURT_W / C);
+  const f = Math.max(0, Math.min(1, (t - m.t0) / Math.max(0.01, m.hit - m.t0)));
+  let k = 0;
+  while (k < F.length - 2 && f > F[k + 1]) k++;
+  const mix = Math.max(0, Math.min(1, (f - F[k]) / (F[k + 1] - F[k]))), a = m.cells[k], b = m.cells[k + 1], fade = Math.min(1, (m.t1 - t) / 0.4);
+  for (let i = 0; i < a.length; i++) {
+    const on = (a[i] !== '.') * (1 - mix) + (b[i] !== '.') * mix;
+    if (on < 0.05) continue;
+    const lv = a[i] === '.' ? +b[i] : b[i] === '.' ? +a[i] : Math.round(+a[i] * (1 - mix) + +b[i] * mix);
+    const q = flip(m.team, { x: ((i % n) + 0.5) * C, y: RULES.NET_Y + (Math.floor(i / n) + 0.5) * C });
+    ctx.fillStyle = `rgba(${REACH_COLOR[lv]},${(0.5 * on * fade).toFixed(2)})`;
+    rectM(q.x - C / 2, q.y - C / 2, C, C);
+  }
+}
+
 // ---------- 리시브 원 그리기 ----------
 const PRE_COLOR = '#7fd3ff';   // 서브 전 예측 범위
 const POST_COLOR = '#c59bff';  // 서브 후 낙하 예상 범위

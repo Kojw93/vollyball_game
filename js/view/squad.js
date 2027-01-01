@@ -96,7 +96,7 @@ function renderLineup() {
       ${libs.map(({ p, i }) => `<option value="${i}" ${d.libero === i ? 'selected' : ''}>${pnameText(p)}</option>`).join('')}</select></label>
     <button class="small" data-ludef="1">기본 선발로</button>
     ${match.entry && match.setNo === 1 ? '<button class="small" data-enback="1">◀ 엔트리 다시 고르기</button>' : ''}
-    ${defRow(true)}
+    ${defRow(true)}${tacticBox()}
     ${err ? `<p class="lu-err">⚠ ${err}</p>` : ''}`;
 }
 
@@ -170,7 +170,7 @@ function renderSquad() {
     <div class="sq-head"><b>🔵 ${escapeHtml(TEAM_NAME.our)}</b> 교체 ${sq.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.our}/${SQUAD_RULES.TIMEOUTS_PER_SET}
       <button class="small" data-to="1" ${can && !toErr ? '' : 'disabled'} title="${escapeHtml(toErr)}">⏸ 작전타임</button></div>
     ${systemBox()}
-    ${defWindowOpen() ? defRow(true) : `<p class="note">🛡 수비 대형: ${DEF_SYSTEMS[match.defSys.our].label} · 세트 시작 전이나 작전타임(상대·테크니컬 포함)에 바꿀 수 있어요</p>`}
+    ${defWindowOpen() ? defRow(true) + tacticBox() : `<p class="note">🛡 수비 대형: ${DEF_SYSTEMS[match.defSys.our].label} · 세트 시작 전이나 작전타임(상대·테크니컬 포함)에 바꿀 수 있어요</p>`}
     ${newsLines ? `<ul class="sq-news">${newsLines}</ul>` : ''}
     ${libBox}
     ${!can && !match.over ? '<p class="note">교체·작전타임은 공이 죽어 있을 때(서브 전, 랠리 결과 화면)만 할 수 있어요.</p>' : ''}
