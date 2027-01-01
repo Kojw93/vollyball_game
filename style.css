@@ -565,7 +565,7 @@ body.card-over #controlsMore, body.card-over #layers { visibility: hidden; }
 /* 작전타임 버튼: 중계 글 바로 위 (js/view/panels.js renderTimeoutBtn) */
 #timeoutBtn { margin: 0 0 6px; border-color: var(--accent); }
 /* 경기 지시 창 (js/view/panels.js renderCoach): 아래 칸(#controls)의 중계 글(#hint) 옆.
-   세로 화면은 글 바로 아래, 가로 화면은 글 오른쪽 (아래 body.land .court-ov) */
+   세로 화면은 글 바로 아래, 가로 화면은 글 오른쪽 (아래 body.full .court-ov) */
 .court-ov {
   box-sizing: border-box; max-width: 460px; margin: 0 auto 8px;
   max-height: 45vh; overflow-y: auto; overscroll-behavior: contain;
@@ -673,70 +673,70 @@ body.tvcam #stage { width: min(calc(100vw - 16px), 1280px); margin-left: calc(50
 #resultBox.open .rs-close { display: inline; }
 
 /* ⏯ 은 가로 화면에서만 (세로 화면은 아래에 그대로 보여요) */
-body:not(.land) #speedBox [data-more] { display: none; }
+body:not(.full) #speedBox [data-more] { display: none; }
 #speedBox [data-more].on, #speedBox [data-full].on { background: var(--accent); color: #111; border-color: var(--accent); }
 
 /* ---------- 가로 화면 (폰을 눕히거나 PC): 코트가 화면 전체 (js/view/layout.js) ---------- */
-body.land { overflow: hidden; }
-body.land header { position: fixed; top: 6px; left: 6px; z-index: 8; padding: 0; margin: 0; max-width: none; background: none; }
-body.land header h1, body.land #backBtn { display: none; }
-body.land .hd-btn { background: rgba(10,18,32,0.85); }
-body.land main { max-width: none; margin: 0; padding: 0; }
-body.land #stage { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; margin: 0; align-items: center; background: #0b1422; }
-body.land #courtWrap { height: auto; }
-body.land #court { border-radius: 0; }
-body.land #scoreBoard {
+body.full { overflow: hidden; }
+body.full header { position: fixed; top: 6px; left: 6px; z-index: 8; padding: 0; margin: 0; max-width: none; background: none; }
+body.full header h1, body.full #backBtn { display: none; }
+body.full .hd-btn { background: rgba(10,18,32,0.85); }
+body.full main { max-width: none; margin: 0; padding: 0; }
+body.full #stage { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; margin: 0; align-items: center; background: #0b1422; }
+body.full #courtWrap { height: auto; }
+body.full #court { border-radius: 0; }
+body.full #scoreBoard {
   position: fixed; top: 6px; left: 52px; z-index: 7; margin: 0; width: auto; max-width: calc(100vw - 420px);
   background: rgba(10,18,32,0.88);
 }
-body.land .sb-tag { flex: none; }
-body.land .sb-bug { width: 220px; }
-body.land #speedBox { position: fixed; top: 6px; right: 6px; z-index: 7; }
-body.land #squadToast { position: fixed; top: 70px; left: 52px; }
-body.land #controls {
+body.full .sb-tag { flex: none; }
+body.full .sb-bug { width: 220px; }
+body.full #speedBox { position: fixed; top: 6px; right: 6px; z-index: 7; }
+body.full #squadToast { position: fixed; top: 70px; left: 52px; }
+body.full #controls {
   position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 6;
   display: flex; align-items: flex-end; gap: 10px; padding: 0; background: none; pointer-events: none;
 }
-body.land #controls > * { pointer-events: auto; }
+body.full #controls > * { pointer-events: auto; }
 /* 아래 자막: TV 중계 하단 자막처럼 */
-body.land #hintCol { flex: 0 1 auto; min-width: 0; max-width: 640px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-body.land #timeoutBtn { margin: 0; background: rgba(10,18,32,0.9); }
-body.land #hint {
+body.full #hintCol { flex: 0 1 auto; min-width: 0; max-width: 640px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+body.full #timeoutBtn { margin: 0; background: rgba(10,18,32,0.9); }
+body.full #hint {
   max-width: 100%; box-sizing: border-box; margin: 0; min-height: 0; justify-content: flex-start; text-align: left;
   padding: 7px 12px; font-size: 14px; color: var(--text);
   background: linear-gradient(90deg, rgba(10,18,32,0.94), rgba(10,18,32,0.78));
   border-left: 4px solid var(--accent); border-radius: 4px;
 }
-body.land #hint:empty { visibility: hidden; }
+body.full #hint:empty { visibility: hidden; }
 /* 지시 창: 자막 오른쪽, 화면 오른쪽 아래. 코트를 덜 가리게 낮고 넓게 */
-body.land .court-ov { flex: 0 1 450px; min-width: 300px; margin: 0 0 0 auto; padding: 4px 8px; max-height: calc(100vh - 90px); }
-body.land #hintCol:has(~ .court-ov:not([hidden])) { flex-shrink: 8; min-width: 170px; } /* 글이 두 줄이 되더라도 창을 넓게 */
-body.land .court-ov.folded { flex: 0 0 auto; min-width: 250px; }
-body.land .court-ov:not([hidden]) ~ #actionBtn { margin-left: 0; min-width: 0; }
-body.land .court-ov .coach-path, body.land .court-ov .ov-head { margin-bottom: 3px; }
-body.land .court-ov .note { margin-bottom: 3px; }
-body.land #serveOverlay:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 84px; column-gap: 6px; }
-body.land #serveOverlay > * { grid-column: 1 / -1; }
-body.land #serveOverlay > #servePick { grid-column: 1; margin-bottom: 3px; }
-body.land #serveOverlay > #powerPick { grid-column: 2; flex-direction: column; gap: 3px; margin-bottom: 3px; }
-body.land #powerPick .pick { padding: 0; font-size: 12px; }
-body.land #serveInfo { font-size: 10.5px; margin: 0; }
-body.land #actionBtn { width: auto; min-width: 150px; white-space: nowrap; flex: none; margin-left: auto; padding: 11px 18px; font-size: 17px; box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
-body.land #actionBtn:disabled { visibility: hidden; } /* 랠리 중 누를 수 없는 버튼(…)이 앞줄 선수를 가리지 않게 */
-body.land #squadAlert { position: fixed; left: 8px; bottom: 96px; max-width: min(380px, 60vw); }
-body.land #controls:has(.court-ov:not([hidden])) #squadAlert { bottom: auto; top: 74px; } /* 지시 창과 겹치지 않게 위로 */
-body.land #lineupPanel {
+body.full .court-ov { flex: 0 1 450px; min-width: 300px; margin: 0 0 0 auto; padding: 4px 8px; max-height: calc(100vh - 90px); }
+body.full #hintCol:has(~ .court-ov:not([hidden])) { flex-shrink: 8; min-width: 170px; } /* 글이 두 줄이 되더라도 창을 넓게 */
+body.full .court-ov.folded { flex: 0 0 auto; min-width: 250px; }
+body.full .court-ov:not([hidden]) ~ #actionBtn { margin-left: 0; min-width: 0; }
+body.full .court-ov .coach-path, body.full .court-ov .ov-head { margin-bottom: 3px; }
+body.full .court-ov .note { margin-bottom: 3px; }
+body.full #serveOverlay:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 84px; column-gap: 6px; }
+body.full #serveOverlay > * { grid-column: 1 / -1; }
+body.full #serveOverlay > #servePick { grid-column: 1; margin-bottom: 3px; }
+body.full #serveOverlay > #powerPick { grid-column: 2; flex-direction: column; gap: 3px; margin-bottom: 3px; }
+body.full #powerPick .pick { padding: 0; font-size: 12px; }
+body.full #serveInfo { font-size: 10.5px; margin: 0; }
+body.full #actionBtn { width: auto; min-width: 150px; white-space: nowrap; flex: none; margin-left: auto; padding: 11px 18px; font-size: 17px; box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
+body.full #actionBtn:disabled { visibility: hidden; } /* 랠리 중 누를 수 없는 버튼(…)이 앞줄 선수를 가리지 않게 */
+body.full #squadAlert { position: fixed; left: 8px; bottom: 96px; max-width: min(380px, 60vw); }
+body.full #controls:has(.court-ov:not([hidden])) #squadAlert { bottom: auto; top: 74px; } /* 지시 창과 겹치지 않게 위로 */
+body.full #lineupPanel {
   position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 9;
   width: min(560px, 94vw); max-height: 84vh; overflow-y: auto; text-align: left;
   background: var(--panel); border: 1px solid #3c5a85; border-radius: 12px; padding: 8px 12px;
   box-shadow: 0 8px 24px rgba(0,0,0,0.6);
 }
 /* 엔트리 목록은 길어서: 점수판보다 앞에, 아래 단추와는 안 겹치게 */
-body.land #controls:has(#lineupPanel.entry:not([hidden])) { z-index: 9; }
-body.land #lineupPanel.entry { top: 6px; bottom: 66px; transform: translateX(-50%); max-height: none; width: min(600px, 94vw); }
-body.land #resultBox { position: fixed; z-index: 6; top: auto; bottom: 60px; left: 50%; right: auto; transform: translateX(-50%); width: min(460px, 56vw); max-height: 60vh; font-size: 12.5px; }
-body.land #moreBox { display: none; }
-body.land.more-open #moreBox {
+body.full #controls:has(#lineupPanel.entry:not([hidden])) { z-index: 9; }
+body.full #lineupPanel.entry { top: 6px; bottom: 66px; transform: translateX(-50%); max-height: none; width: min(600px, 94vw); }
+body.full #resultBox { position: fixed; z-index: 6; top: auto; bottom: 60px; left: 50%; right: auto; transform: translateX(-50%); width: min(460px, 56vw); max-height: 60vh; font-size: 12.5px; }
+body.full #moreBox { display: none; }
+body.full.more-open #moreBox {
   display: block; position: fixed; top: 46px; right: 6px; z-index: 8;
   width: min(430px, 94vw); max-height: calc(100% - 110px); overflow-y: auto;
   background: rgba(10,18,32,0.95); border: 1px solid #3c5a85; border-radius: 12px; padding: 4px 10px 8px;
@@ -759,19 +759,19 @@ body.land.more-open #moreBox {
 body.replaying #timeoutBtn, body.replaying #actionBtn, body.replaying #squadAlert, body.replaying #lineupPanel, body.replaying #resultBox,
 body.replaying .court-ov, body.replaying #squadToast, body.replaying #controlsMore { display: none !important; }
 body.replaying #courtWrap { outline: 2px solid var(--accent); outline-offset: -2px; }
-body.land.replaying #controls { flex-direction: column; align-items: stretch; gap: 6px; }
-body.land.replaying #hint { align-self: flex-start; }
+body.full.replaying #controls { flex-direction: column; align-items: stretch; gap: 6px; }
+body.full.replaying #hint { align-self: flex-start; }
 /* 가로 화면: 코트를 덜 가리게 한 줄로 */
-body.land #replayBar {
+body.full #replayBar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; box-sizing: border-box; width: min(980px, 100%); align-self: center;
   padding: 5px 12px; background: rgba(10,18,32,0.9); border-radius: 12px;
 }
-body.land #replayBar[hidden] { display: none; }
-body.land #replaySeek { flex: 1 1 160px; width: auto; margin: 0; }
-body.land .rp-row { flex-wrap: nowrap; }
-body.land .rp-row button { height: 32px; }
-body.land #replayMsg { flex: 1 0 100%; margin: 0; }
-body.land #replayMsg.tip { display: none; }
+body.full #replayBar[hidden] { display: none; }
+body.full #replaySeek { flex: 1 1 160px; width: auto; margin: 0; }
+body.full .rp-row { flex-wrap: nowrap; }
+body.full .rp-row button { height: 32px; }
+body.full #replayMsg { flex: 1 0 100%; margin: 0; }
+body.full #replayMsg.tip { display: none; }
 
 /* 능력치 표 (js/view/roster.js): 이름 칸은 옆으로 밀어도 붙어 있어요 */
 .ro-table { border-collapse: separate; border-spacing: 1px; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -870,3 +870,46 @@ body.land #replayMsg.tip { display: none; }
 .bd-tools label { font-size: 12px; color: var(--muted); margin-bottom: -4px; }
 .bd-tools .bd-row .pick { padding: 7px 3px; }
 @media (orientation: landscape) { #tacBoard { grid-template: auto 1fr / 1fr 270px; } .bd-head { grid-column: 1 / 3; } .bd-tools { overflow-y: auto; } }
+
+/* ---------- 세로 화면 경기: 코트가 화면을 꽉 채우고 메뉴는 모두 코트 위에 떠요 (js/view/layout.js) ----------
+   body.full = 가로·세로 공통 규칙, body.port = 세로만. 위는 점수판, 아래는 중계 글·지시 창·큰 버튼 */
+body.port #scoreBoard { left: 46px; right: 6px; max-width: none; padding: 5px 6px; }
+/* 점수판은 두 팀을 한 줄에 나란히: 코트를 덜 가리게 */
+body.port .sb-top { gap: 5px; }
+body.port .sb-bug { flex: 1; width: auto; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+body.port .sb-line { grid-template-columns: 8px minmax(0, 1fr) 15px 23px 13px; gap: 3px; padding: 2px 3px; }
+body.port .sb-line .sb-name { font-size: 12px; letter-spacing: -0.5px; }
+body.port .sb-sv .sb-serve { font-size: 11px; }
+body.port .sb-tag { max-width: 74px; font-size: 11px; word-break: keep-all; line-height: 1.2; }
+body.port #speedBox { top: 50px; right: 4px; flex-direction: column; padding: 3px 2px; }
+body.port #speedBox button { width: 34px; height: 32px; min-width: 0; padding: 0; }
+body.port #speedBox [data-cam] { font-size: 15px; line-height: 1; }
+body.port #speedBox [data-cam] span { display: block; font-size: 8px; margin-top: 1px; }
+body.port #squadToast { top: 50px; left: 6px; max-width: calc(100vw - 60px); }
+body.port #controls { left: 6px; right: 6px; bottom: max(6px, env(safe-area-inset-bottom)); flex-wrap: wrap; align-items: stretch; gap: 5px; }
+/* 아래 줄: 중계 글 → 지시 창 → (작전타임 + 큰 버튼). 서브를 고를 때는 큰 버튼이 없어서 작전타임이 글 옆으로 */
+body.port #hintCol { display: contents; }
+body.port #hint { order: 1; flex: 0 1 auto; max-width: 100%; font-size: 13px; padding: 6px 10px; }
+body.port #hint:empty { display: none; }
+body.port #controls::before { content: ''; order: 2; flex: 1 0 100%; height: 0; margin-top: -5px; } /* 글 다음은 줄바꿈 */
+body.port #controls:has(#serveOverlay:not([hidden]))::before { display: none; }
+body.port #controls:has(#serveOverlay:not([hidden])) #hint { flex: 1 1 0; }
+body.port #controls:has(#serveOverlay:not([hidden])) #timeoutBtn { order: 2; }
+body.port #controls:has(#recvOverlay:not([hidden])) #hint { display: none; } /* 창과 버튼이 같은 말을 해요 */
+body.port #timeoutBtn { order: 4; flex: none; }
+body.port .court-ov, body.port .court-ov.folded { order: 3; flex: 1 0 100%; max-width: none; min-width: 0; margin: 0; max-height: 46vh; }
+body.port #actionBtn { order: 5; flex: 1 1 0; margin: 0; padding: 12px; }
+body.port #actionBtn:disabled { display: none; }
+body.port #squadAlert, body.port #controls:has(.court-ov:not([hidden])) #squadAlert { position: static; order: 0; flex: 1 0 100%; max-width: none; }
+body.port #squadAlert .sq-alert { margin: 0; background: rgba(10,18,32,0.94); }
+/* 선수 고르기 창은 중계 글 바로 위에 이어 붙여요 (글이 두 줄이 돼도 안 겹치게) */
+body.port #lineupPanel, body.port #lineupPanel.entry { position: static; order: 0; flex: 1 0 100%; box-sizing: border-box; width: auto; transform: none; max-height: calc(100vh - 210px); max-height: calc(100dvh - 210px); }
+/* 선수를 고르는 동안: 버튼 줄을 점수판 아래에 가로로 눕혀서 창과 안 겹치게 */
+body.port:has(#lineupPanel:not([hidden])) #speedBox { flex-direction: row; }
+body.port.more-open:has(#lineupPanel:not([hidden])) #moreBox { top: 94px; right: 6px; z-index: 10; }
+body.port #moreBox .match-opts { flex-wrap: wrap; gap: 8px 14px; justify-content: flex-start; white-space: nowrap; }
+body.port #resultBox { left: 6px; right: 6px; bottom: 108px; width: auto; transform: none; max-height: 45vh; }
+body.port.more-open #moreBox { top: 50px; right: 44px; left: 6px; width: auto; max-height: calc(100% - 190px); }
+body.port #replayBar { order: 3; flex: 1 0 100%; width: 100%; }
+body.port #replaySeek { flex: 1 1 100%; }
+body.port .rp-row { flex-wrap: wrap; }

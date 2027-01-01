@@ -398,7 +398,8 @@ function topDisc(pos, color, r = TOP_R) {
 function drawTopStaff() {
   const r = TOP_STAFF_R;
   const one = (o, name, fill, edge, text) => {
-    const pos = arenaToCourt(o.x, o.y), c = topDisc(pos, fill, r), w = 0.08;
+    const half = portMode ? canvas.width / dpr / 2 / scale - r - 0.05 : 99; // 세로 화면 양옆에서 안 잘리게
+    const pos = arenaToCourt(Math.max(4.5 - half, Math.min(4.5 + half, o.x)), o.y), c = topDisc(pos, fill, r), w = 0.08;
     ctx.strokeStyle = edge;
     ctx.lineWidth = Math.max(2, w * scale);
     circle(pos.x, pos.y, r - w / 2, false);

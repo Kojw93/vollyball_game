@@ -91,8 +91,8 @@ const CARD = {
   MIN_H: 110,   // 빈 자리가 이보다 낮으면 못 써요
   // 비켜야 하는 다른 창들
   AVOID: ['header', '#scoreBoard', '#speedBox', '#squadToast', '#resultBox', '#squadAlert', '#lineupPanel', '#timeoutBtn', '#hint',
-    '#serveOverlay', '#recvOverlay', '#actionBtn', '#replayBar', '#defTip', 'body.more-open #moreBox', 'body:not(.land) #controls'],
-  SOFT: ['body:not(.land) #controlsMore', 'body:not(.land) #layers'], // 자리가 모자라면 대신 잠깐 숨기는 것 (세로 화면 맨 아래 버튼들)
+    '#serveOverlay', '#recvOverlay', '#actionBtn', '#replayBar', '#defTip', 'body.more-open #moreBox', 'body:not(.full) #controls'],
+  SOFT: ['body:not(.full) #controlsMore', 'body:not(.full) #layers'], // 자리가 모자라면 대신 잠깐 숨기는 것 (세로 화면 맨 아래 버튼들)
 };
 const cardEl = document.createElement('div');
 cardEl.id = 'playerCard';

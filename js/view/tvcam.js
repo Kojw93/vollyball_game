@@ -141,6 +141,7 @@ function tvCamFit() {
 // 매 프레임 그리기 전에 (draw.js draw)
 function tvCamUpdate(W, H) {
   if (!tvSide() || !tvCam.wide) return;
+  if (portMode) H *= PORT.TV; // 세로 화면: 아래쪽은 지시 창 자리라 코트를 위쪽에 (js/view/camera.js PORT)
   const shot = tvShot(), to = tvTarget(shot, W, H);
   const t = now(), dt = tvCam.t == null ? 0 : t - tvCam.t;
   const cut = shot !== tvCam.shot && shot !== 'court'; // 전체 보기 · 서버 쪽으로는 화면을 바로 바꿔요
