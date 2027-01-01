@@ -154,6 +154,7 @@ function subsOf(team) {
 // 탑뷰: 벤치 쪽 구석, 엔드라인 뒤 화면 끝 바로 바깥 (가로 화면은 캔버스가 코트보다 넓어서 flat 만큼 더 멀리)
 function topSubSpot(team, n) {
   const left = (team === 'our') !== flipped, x = -1 - (n % 3) * 0.5 - flat.oy / scale, off = flat.ox / scale + 0.6;
+  if (portMode) { const far = 4.5, sx = -1 - (n % 3) * 0.5; return left ? arenaToCourt(sx, VIEW.y1 + far) : arenaToCourt(sx, VIEW.y0 - far); } // 세로 화면 밖
   return left ? arenaToCourt(x, VIEW.y1 + off) : arenaToCourt(x, VIEW.y0 - off);
 }
 // 후보 구역의 n번째 자리 (코트 좌표)

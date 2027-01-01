@@ -461,7 +461,7 @@ function landed() {
 function rallyTeams() {
   return {
     opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp, guess: oppGuess(), seen: match.hitSeen.opp },
-    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: match.atkPlan.first ? match.atkPlan : null, defSys: match.defSys.our, guess: guessNow(), seen: match.hitSeen.our, orders: { ...match.blkPlan, atk: match.atkCourse } },
+    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: match.atkPlan.first ? match.atkPlan : null, defSys: match.defSys.our, guess: guessNow(), seen: match.hitSeen.our, orders: { ...match.blkPlan, atk: match.atkCourse, rest: match.atkRest } },
   };
 }
 // 랠리 계산: 리시브한 순간(시간 0)부터 공이 죽을 때까지

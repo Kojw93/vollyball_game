@@ -73,6 +73,9 @@ const arenaOn = () => display.arena && tiltOn() && !real3d(); // 도트 경기�
 // 시점 바꾸기 (코트 오른쪽 위 🎥 버튼, 키보드 V)
 //  가로 화면(폰 가로 · PC, js/view/layout.js)과 세로 화면은 시점을 따로 기억해요 (가로는 처음에 중계 시점)
 let landMode = false;
+let portMode = false; // 세로 화면 경기: 코트가 화면을 꽉 채워요 (js/view/layout.js)
+// 세로 화면에서 코트를 놓는 자리 (픽셀): 위 점수판, 아래 중계 글과 버튼, 양옆 버튼 줄을 비워요
+const PORT = { TOP: 84, BOTTOM: 185, SIDE: 40, TV: 0.66 }; // TV = 옆에서 보는 시점은 화면 위쪽 이만큼 안에 코트를 놓아요
 function setCam(id) {
   if (!CAMS[id]) return;
   display.cam = id;
@@ -193,6 +196,13 @@ function resize() {
     cw = vw * scale; ch = vh * scale;
     flat.ox = flat.oy = 0;
     if (landMode) { flat.ox = (w - cw) / 2; flat.oy = (h - ch) / 2; cw = w; ch = h; }
+    if (portMode) {
+      const room = h - PORT.TOP - PORT.BOTTOM;
+      scale = Math.min((w - PORT.SIDE * 2) / 9, room / 18);
+      flat.ox = w / 2 - (4.5 - VIEW.x0) * scale;
+      flat.oy = PORT.TOP + room / 2 - (9 - VIEW.y0) * scale;
+      cw = w; ch = h;
+    }
   } else {
     // 중계 시점: 화면 비율에 맞춰 카메라 높이를 8~14m 사이에서 골라요
     //  (화면이 덜 길쭉할수록 높이 올려서 코트가 위아래로 더 보이게)
@@ -202,12 +212,14 @@ function resize() {
       C.HEIGHT = fitSideHeight(C, w / h);
     }
     const { u0, u1, v0, v1 } = viewBox();
-    tilt.F = Math.min(w / (u1 - u0), h / (v1 - v0));
+    const top = portMode && !C.side ? PORT.TOP - 20 : 0;
+    const room = !portMode ? h : C.side ? h * PORT.TV : h - top - PORT.BOTTOM + 40;
+    tilt.F = Math.min(w / (u1 - u0), room / (v1 - v0));
     tilt.ox = -u0 * tilt.F; tilt.oy = -v0 * tilt.F;
     cw = (u1 - u0) * tilt.F; ch = (v1 - v0) * tilt.F;
     // 가로 화면 배치와 중계 시점에서는 캔버스를 코트 칸 전체 크기로 두고 코트를 가운데에 (남는 곳도 바닥색으로 채워져요)
-    if ((landMode && !real3d()) || C.side) {
-      tilt.ox += (w - cw) / 2; tilt.oy += (h - ch) / 2;
+    if (((landMode || portMode) && !real3d()) || C.side) {
+      tilt.ox += (w - cw) / 2; tilt.oy += top + (room - ch) / 2;
       cw = w; ch = h;
     }
     scale = tilt.F / tiltRaw(4.5, 9).d;

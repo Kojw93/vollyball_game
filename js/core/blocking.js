@@ -7,12 +7,23 @@
 // =====================================================================
 const BLOCK_RULES = {
   // ---------- 움직이기 ----------
-  READ: 0.2, READ_PER: 0.025,       // 토스를 보고 움직이기까지(초). 블록 센스 등급 1마다 줄어요
+  READ: 0.1, READ_PER: 0.025,       // 토스를 보고 움직이기까지(초). 블록 센스 등급 1마다 줄어요
   SETTER: 0.03,                      // 세터의 토스 센스가 블록 센스보다 높으면 등급 차이 1마다 더 늦게 (반대면 더 빨리)
+  // ---------- 미끼에 끌리기 (1/1 사용자 결정): 앞에서 뛰는 공격수 때문에 출발이 늦어요 ----------
+  //  뛰는 선수의 공격 센스 대 블로커의 블록 센스. 토스가 느리면(SLOW) 다시 보고 따라갈 시간이 있어서 효과가 줄어요
+  PULL: {
+    NEAR: 2.7,                       // 블로커 앞 이 거리(m) 안에서 뛰는 공격수만
+    POWER: { quick: 1, pipe: 0.6, wing: 0.5 }, // 정말 점프하는 미들이 가장 잘 속여요
+    WAIT: 0.04, WAIT_PER: 0.012,     // 기본으로 주저하는 시간(초), 센스 차이 등급마다
+    STUCK: 0.13, STUCK_PER: 0.05, STUCK_T: 0.28, // 많이 늦을 확률, 그때 늦는 시간
+    JUMP: 0.11, JUMP_PER: 0.03,      // 완전히 속아서 같이 뛸 확률 (미들을 보던 가운데 블로커만)
+    FAST: 0.8, SLOW: 1.3, SLOW_MUL: 0.4,
+  },
   SPEED: 3.8, SPEED_STEP: 0.1, SPEED_AGI: 0.1, // 옆으로 가는 속도(m/초): 스텝과 민첩성
   COMMIT_GO: 0.05, COMMIT_LATE: 0.4, // 커밋: 맡은 공격이면 토스하기 조금 전에 출발, 다른 공격이면 이만큼(초) 늦어요
   GUESS_GO: 0.2, GUESS_LATE: 0.3, GUESS_HIT: 0.38, GUESS_PER: 0.05, // 게스: 맞힐 확률(센스 등급마다 +5%), 맞으면 먼저, 틀리면 늦게
   AUTO: { COMMIT: 0.12, GUESS: 0.08 }, // 자율일 때 가운데 블로커가 커밋, 블로커마다 게스를 고르는 비율. 나머지는 리드
+  FOLLOW: 0.5, FOLLOW_SIDE: 0.35, FOLLOW_NEAR: 2.8, FOLLOW_T: 0.45, // 뛰어드는 미들을 따라 토스 전에 옮겨 서는 정도(가운데 · 옆 블로커), 따라가는 거리(m), 토스 몇 초 전부터
   GAP: 0.95,                         // 막을 자리까지 이만큼(m) 넘게 남으면 아예 안 떠요
   GAP_LOW: 0.16,                     // 자리까지 1m 모자랄 때마다 손이 이만큼(m) 낮아요
   PAIR: 0.62,                        // 옆 블로커와의 간격(m)
@@ -25,6 +36,8 @@ const BLOCK_RULES = {
   DOUBLE_ARMS: 0.25, DOUBLE_STR: 6,  // 네 손일 때 사이로 빠질 확률의 배수, 공의 힘을 버티는 근력에 더하는 값
   // ---------- 막을 코스 ----------
   ANGLE: { line: 4, cross: 28, short: 53 }, // 감독 지시 코스마다 손을 놓는 각도(도)
+  MID: { front: 0, left: -28, right: 28 }, // 정면 공격 (1/1 사용자: 크로스는 왼쪽·오른쪽을 정해서 막기). 왼쪽·오른쪽은 네트를 보고 선 블로커 기준
+  MID_GUT: 0.65,                     // 정면 공격을 감으로 막을 때 정면에 설 확률. 나머지는 왼쪽·오른쪽 반반
   ANGLE_SEEN: { straight: 5, cross: 27, shortCross: 48 },
   SEEN: 4, CALC: 0.35, CALC_PER: 0.1, // 자율: 같은 공격수를 이만큼 봤으면 자주 온 코스를 계산해서 막을 확률 (나머지는 공격수 정면)
   FRONT: 10,                         // 감으로 막을 때의 각도
@@ -53,7 +66,8 @@ const BLOCK_TYPES = { lead: '리드', commit: '커밋', guess: '게스' };
 const BLOCK_COURSES = ['line', 'cross', 'short']; // 막을 코스 3개 (1/1 사용자 결정: 5개에서 줄임)
 const BLOCK_COURSE_NAME = { line: '직선', cross: '크로스', short: '숏크로스' };
 const BLOCK_PAIRS = { auto: '자율', wide: '벌려 막기', tight: '붙어 막기' }; // 두 블로커의 간격
-const newBlockPlan = () => ({ shape: 'spread', third: 'high', pair: 'auto', type: {}, course: {} }); // type: 우리 선수 번호마다, course: 상대 공격수 번호마다. 없으면 자율
+const BLOCK_MID_NAME = { left: '왼쪽 크로스', front: '정면', right: '오른쪽 크로스' }; // 정면 공격 (블로커가 네트를 보고 섰을 때의 왼쪽·오른쪽)
+const newBlockPlan = () => ({ shape: 'spread', third: 'high', pair: 'auto', type: {}, course: {}, mid: {} }); // type: 우리 선수 번호마다, course·mid: 상대 공격수 번호마다 (사이드 공격 · 정면 공격). 없으면 자율
 const unit01 = (v) => Math.max(0, Math.min(1, v));
 
 const BLOCKING = {
@@ -72,6 +86,18 @@ const BLOCKING = {
     if (BLOCK_TYPES[order] && rand() >= this.disobey(p)) return order;
     return mid && quickOk && r < B.AUTO.COMMIT ? 'commit' : r > 1 - B.AUTO.GUESS ? 'guess' : 'lead';
   },
+  // 미끼 때문에 늦는 시간. decoys = [{ x, sense 공격 센스 등급, kind }], x = 블로커 자리, flight = 토스 시간
+  //  돌려주는 값: { wait 초, big 많이 늦거나 속았는지, jump 같이 떴는지, by 속인 선수 }
+  pull(p, x, decoys, flight, mid, rand) {
+    const Q = BLOCK_RULES.PULL, s = tierOf(p.blkSense);
+    const near = decoys.filter((d) => Math.abs(d.x - x) <= Q.NEAR).map((d) => ({ ...d, k: Q.POWER[d.kind] })).sort((a, b) => b.k - a.k);
+    if (!near.length) return { wait: 0 };
+    const d = near[0], edge = d.sense - s, slow = Math.max(0, Math.min(1, (flight - Q.FAST) / (Q.SLOW - Q.FAST))), mul = d.k * (1 - (1 - Q.SLOW_MUL) * slow);
+    const r = rand(), jump = mid && d.kind === 'quick' && !slow ? Math.max(0.01, Q.JUMP + edge * Q.JUMP_PER) : 0;
+    if (r < jump) return { wait: 0, big: true, jump: true, by: d };
+    if (r < jump + Math.max(0.02, Q.STUCK + edge * Q.STUCK_PER) * mul) return { wait: Q.STUCK_T, big: true, by: d };
+    return { wait: Math.max(0, Q.WAIT + edge * Q.WAIT_PER) * mul * (near.length > 1 ? 1.3 : 1), by: d };
+  },
   disobey: (p) => Math.max(0, BLOCK_RULES.DISOBEY - tierOf(p.blkSense) * BLOCK_RULES.DISOBEY_PER),
 
   // 토스한 뒤 몇 초에 움직이기 시작하는지. mine = 커밋한 블로커가 맡은 공격인지
@@ -86,12 +112,19 @@ const BLOCKING = {
   // 먼저 막는 블로커가 손을 놓을 각도. order = 감독이 정한 코스, seen = 이 공격수가 지금까지 때린 것 { n, straight, cross, shortCross }
   angle(p, order, seen, wing, rand) {
     const B = BLOCK_RULES;
+    if (!wing) { // 정면 공격: 정면 · 왼쪽 크로스 · 오른쪽 크로스. seen.mid = { n, front, left, right }
+      const M = seen && seen.mid, pick = (id, how) => ({ a: B.MID[id], how, mid: id });
+      if (B.MID[order] != null && rand() >= this.disobey(p)) return pick(order, '지시');
+      if (M && M.n >= B.SEEN && rand() < B.CALC + tierOf(p.blkSense) * B.CALC_PER) return pick(Object.keys(B.MID).sort((x, y) => (M[y] || 0) - (M[x] || 0))[0], '계산');
+      const r = rand();
+      return pick(r < B.MID_GUT ? 'front' : r < (1 + B.MID_GUT) / 2 ? 'left' : 'right', '감');
+    }
     if (B.ANGLE[order] != null && rand() >= this.disobey(p)) return { a: B.ANGLE[order], how: '지시' };
     if (seen && seen.n >= B.SEEN && rand() < B.CALC + tierOf(p.blkSense) * B.CALC_PER) {
       const id = Object.keys(B.ANGLE_SEEN).sort((x, y) => (seen[y] || 0) - (seen[x] || 0))[0];
-      return { a: wing ? B.ANGLE_SEEN[id] : id === 'straight' ? 0 : 20, how: '계산' };
+      return { a: B.ANGLE_SEEN[id], how: '계산' };
     }
-    return { a: wing ? B.FRONT : 0, how: '감' };
+    return { a: B.FRONT, how: '감' };
   },
 
   // 두 블로커가 같은 코스에 붙을지. order = 감독 지시, how = angle 의 how
@@ -146,4 +179,4 @@ const BLOCKING = {
   },
 };
 
-if (typeof module !== 'undefined') module.exports = { BLOCK_RULES, BLOCKING, newBlockPlan, BLOCK_PAIRS, BLOCK_COURSES, BLOCK_COURSE_NAME };
+if (typeof module !== 'undefined') module.exports = { BLOCK_RULES, BLOCKING, newBlockPlan, BLOCK_PAIRS, BLOCK_COURSES, BLOCK_COURSE_NAME, BLOCK_MID_NAME };

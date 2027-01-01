@@ -409,45 +409,36 @@ function defRow(full) {
     (full ? `<p class="note">${escapeHtml(DEF_SYSTEMS[ds].desc)}</p>` : '');
 }
 
-// 블록 지시와 공격 코스 지시 (js/core/lineup.js setTactic). 줄이 많아서 접어 둬요. 수비 대형과 같은 때에만 바꿀 수 있어요
+// 블록 지시와 공격 코스 지시는 코트 위 작전판에서 해요 (js/view/board.js). 여기에는 여는 단추와 지금 지시 수만
 function tacticBox() {
-  const P = match.blkPlan, b = (k, who, v, text, on) => `<button class="pick${on ? ' on' : ''}" data-tac="${k}" data-who="${who}" data-v="${v}">${text}</button>`;
-  const line = (lab, html) => `<div class="ov-row tac"><span class="ov-lab">${lab}</span>${html}</div>`;
-  const man = (p) => `${p.num} ${escapeHtml(p.name)}`, d = game.phase === 'lineup' && game.draft;
-  const ours = (d ? d.pos.map((i) => game.roster.our[i]) : game.our.map(baseOf)).filter((p) => p && !isLibero(p));
-  const foes = match.lineup.opp.map((i) => game.roster.opp[i]).filter((p) => p && p.pos !== 'L' && p.pos !== 'S');
-  return foldBox('tactic', '<b>🧱 블록 · 공격 코스 지시</b>',
-    line('진형', b('shape', '', 'spread', '스프레드', P.shape === 'spread') + b('shape', '', 'bunch', '번치', P.shape === 'bunch'))
-    + line('3인 블록', Object.entries(THIRD_BLOCK).map(([v, t]) => b('third', '', v, t, P.third === v)).join(''))
-    + line('둘이 막을 때', Object.entries(BLOCK_PAIRS).map(([v, t]) => b('pair', '', v, t, (P.pair || 'auto') === v)).join(''))
-    + '<p class="note">벌려 막기: 넓게 막아요. 붙어 막기: 같은 코스를 둘이 막아서 좁지만 덜 뚫려요.</p>'
-    + '<p class="tac-h">상대 공격수마다 막을 코스 <small>(다시 누르면 자율)</small></p>'
-    + foes.map((p) => line(man(p), Object.entries(BLOCK_COURSE_NAME).map(([v, t]) => b('course', p.num, v, t, P.course[p.num] === v)).join(''))).join('')
-    + '<p class="tac-h">우리 블로커마다 따라가는 방법 <small>(리드: 보고 따라감, 커밋: 맡은 공격에 먼저, 게스: 짐작)</small></p>'
-    + ours.map((p) => line(man(p), b('type', p.num, '', '자율', !P.type[p.num]) + Object.entries(BLOCK_TYPES).map(([v, t]) => b('type', p.num, v, t, P.type[p.num] === v)).join(''))).join('')
-    + '<p class="tac-h">우리 공격수마다 노릴 코스</p>'
-    + ours.filter((p) => p.pos !== 'S').map((p) => line(man(p), b('atk', p.num, '', '자율', !match.atkCourse[p.num]) + Object.entries(ATK_COURSE).map(([v, t]) => b('atk', p.num, v, t.replace(' 위주', ''), match.atkCourse[p.num] === v)).join(''))).join(''));
+  const P = match.blkPlan, n = [P.course, P.mid, P.type, match.atkCourse, match.atkRest].reduce((v, o) => v + Object.keys(o).length, 0);
+  return `<button class="pick bd-open" data-board>📋 블록 · 공격 코스 작전판 열기 <small>${n ? `선수 지시 ${n}개` : '모두 자율'}</small></button>`;
 }
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-tac]');
-  if (!t) return;
-  // 누르면 창이 다시 그려져서, 내려 보던 자리를 그대로 돌려놔요
-  const home = t.closest('#lineupPanel, #squadBox, #atkPanel, #serveDef'), list = () => home && home.querySelector('[data-fold="tactic"] .ab-in'), y = list() ? list().scrollTop : 0;
-  setTactic(t.dataset.tac, t.dataset.who, t.dataset.v || null);
-  if (list()) list().scrollTop = y;
+  if (t) setTactic(t.dataset.tac, t.dataset.who, t.dataset.v || null);
 });
 
-// 공격 유형 버튼 8개 (공격 지시와 공격 예측이 같이 써요). attr = 버튼에 붙일 data 이름, players = 때리는 팀 선수들
+// 공격 유형 버튼들 (공격 지시와 공격 예측이 같이 써요). attr = 버튼에 붙일 data 이름, players = 때리는 팀 선수들
 //  any = 이번 로테이션에서 못 하는 것도 고를 수 있게 (공격 지시는 다음 랠리에도 계속 쓰니까)
-const playGrid = (attr, list, cur, players, any) => `<div class="pick-grid four">${list.map((c) =>
+const playGrid = (attr, list, cur, players, any, cls = 'four') => `<div class="pick-grid ${cls}">${list.map((c) =>
   `<button class="pick${cur === c.id ? ' on' : ''}" data-${attr}="${c.id}" ${c.why ? `${any ? 'data-off' : 'disabled'} title="${escapeHtml(c.why)}"` : ''}>${
-    c.why ? `${c.name} ✕` : `<small>${players[c.i].num} ${escapeHtml(players[c.i].name)}</small>${c.name}`}</button>`).join('')}</div>`;
+    c.why ? `${c.role ? `<small>${c.role}</small>` : ''}${c.name} ✕` : `<small>${players[c.i].num} ${escapeHtml(players[c.i].name)}</small>${c.name}`}</button>`).join('')}</div>`;
 
 // 상대 공격 예측: 랠리마다 새로 골라요 (js/core/lineup.js setGuess)
 //  "예측하기"를 누르면 공격 유형 버튼이 펼쳐지고, "안 함"을 누를 때까지 다음 랠리에도 펼쳐져 있어요
 let guessGridOpen = false;
-// 우리 공격 지시 (js/core/lineup.js setAtkPick): 1순위·2순위 버튼을 누르면 공격 유형 버튼 8개가 펼쳐져요. 우리 서브·상대 서브 창에 똑같이 나와요
+// 우리 공격 지시 (js/core/lineup.js setAtkPick): 1순위·2순위 버튼을 누르면 큰 종류 5개가 펼쳐지고, 그중 하나를 고르면 세부 공격이 나와요 (1/1 사용자 결정). 우리 서브·상대 서브 창에 똑같이 나와요
 let atkPickOpen = null; // 지금 고르는 순위 'first' | 'second' | null
+let atkGroup = null;    // 펼친 큰 종류 (js/core/attacks.js PLAY_GROUPS)
+const PLAY_ROLE = { OH: '아웃사이드', OPP: '아포짓', MB: '미들' };
+// 세부 공격 버튼들. 괄호 속 역할은 버튼 위 작은 글자(선수 이름)로 알 수 있어서 빼요. 뒷줄에 없는 미들의 후위 공격은 고를 일이 드물어서 숨겨요
+function atkSub(plays, cur) {
+  const list = plays.filter((c) => PLAY_GROUPS[atkGroup].ids.includes(c.id) && !(c.why && c.id !== cur && ['pipeM', 'backM'].includes(c.id)))
+    .map((c) => ({ ...c, name: c.name.replace(/\(.*/, ''), role: c.name.includes('(') && c.id !== 'qopen' ? PLAY_ROLE[PLAYS[c.id].role] : '' }));
+  if (atkGroup !== 'back') return playGrid('atk', list, cur, game.our, true, list.length === 2 ? 'two' : 'three');
+  return ['pipe', 'backR'].map((k) => playGrid('atk', list.filter((c) => playLike(c.id) === k), cur, game.our, true, 'three')).join(''); // 자리(가운데·오른쪽)마다 한 줄
+}
 const ATK_RANKS = [['first', '1순위'], ['second', '2순위']];
 const atkPickName = (sel) => (sel ? PLAYS[sel].name : '선수 자율');
 const hotIcon = (hot) => (hot.n >= ATK_READ.HOT ? '🚨' : '👀');
@@ -460,25 +451,31 @@ function atkRows() {
     k === 'second' && !o.second ? '없음' : escapeHtml(atkPickName(o[k]))}${off(o[k]) ? ' ✕' : ''}</button>`).join('');
   let html = `<div class="ov-row"><span class="ov-lab">🏐 우리<br>공격 지시</span>${top}</div>`;
   const hot = atkHot(); // 상대가 눈치챈 공격 (이번 랠리에 정말 노리는지는 안 알려줘요)
-  if (hot) html += `<p class="note atk-hot">${hotIcon(hot)} 상대가 <b>${PLAYS[hot.play].name}</b>${josaEul(PLAYS[hot.play].name)} ${hot.n >= ATK_READ.HOT ? '노리고 있어요' : '눈치채기 시작했어요'}</p>`;
+  if (hot) html += `<p class="note atk-hot">${hotIcon(hot)} 상대가 <b>${LIKE_NAME[hot.play]}</b>${josaEul(LIKE_NAME[hot.play])} ${hot.n >= ATK_READ.HOT ? '노리고 있어요' : '눈치채기 시작했어요'}</p>`;
   if (o.first && !atkPickOpen) html += `<div class="ov-row"><span class="ov-lab">🔁 득점<br>못 하면</span>${[['keep', '계속 유지'], ['free', '선수 자율']].map(([v, t]) =>
     `<button class="pick${o.onFail === v ? ' on' : ''}" data-onfail="${v}">${t}</button>`).join('')}</div>`;
   if (!atkPickOpen) return html;
   const cur = o[atkPickOpen], K = PLAY_RULES.ORDER, pct = (n) => Math.round(n * 100) + '%';
   return html + `<p class="note atk-how"><span>1순위 ${pct(K.FIRST)} · 2순위 ${pct(K.SECOND)} · 다른 공격 ${pct(1 - K.FIRST - K.SECOND)}</span><button class="link" data-atk="auto" ${cur ? '' : 'disabled'}>${atkPickOpen === 'first' ? '자율로' : '2순위 빼기'}</button></p>` +
-    playGrid('atk', plays, cur, game.our, true);
+    `<div class="pick-grid five">${Object.entries(PLAY_GROUPS).map(([g, G]) => `<button class="pick${cur && playGroup(cur) === g ? ' on' : ''}${atkGroup === g ? ' open' : ''}" data-group="${g}">${G.name.replace(' 공격', '')}</button>`).join('')}</div>` +
+    (atkGroup ? atkSub(plays, cur) : '<p class="note">공격 종류를 먼저 고르면 세부 공격이 나와요</p>');
 }
 function guessRow() {
   const cur = guessNow();
   const b = (val, text, on) => `<button class="pick${on ? ' on' : ''}" data-guess="${val}">${text}</button>`;
-  return `<div class="ov-row guess-row"><span class="ov-lab">🔮 상대<br>공격 예측</span>${b('off', '안 함', !cur)}${b('open', cur ? PLAYS[cur].name : '예측하기', !!cur)}</div>` +
-    (guessGridOpen && !atkPickOpen ? playGrid('guess', playChoices('opp'), cur, game.opp) + `<p class="note">${cur ? '맞으면 블록이 빨라지고, 틀리면 늦거나 먼저 떠요 (빠른 공격일수록 크게)' : '상대가 할 것 같은 공격을 고르세요. 이번 랠리에만 써요'}</p>` : '');
+  return `<div class="ov-row guess-row"><span class="ov-lab">🔮 상대<br>공격 예측</span>${b('off', '안 함', !cur)}${b('open', cur ? LIKE_NAME[playLike(cur)] : '예측하기', !!cur)}</div>` +
+    (guessGridOpen && !atkPickOpen ? playGrid('guess', likeChoices('opp'), cur && playLike(cur), game.opp, false, 'three') + `<p class="note">${cur ? '맞으면 블록이 빨라지고, 틀리면 늦거나 먼저 떠요 (빠른 공격일수록 크게)' : '상대가 할 것 같은 공격을 고르세요. 이번 랠리에만 써요'}</p>` : '');
 }
 document.querySelectorAll('.court-ov').forEach((el) => el.addEventListener('click', (ev) => {
-  const a = ev.target.closest('[data-rank], [data-atk], [data-onfail]');
+  const a = ev.target.closest('[data-rank], [data-group], [data-atk], [data-onfail]');
   if (a) {
     const d = a.dataset;
-    if (d.rank) { atkPickOpen = atkPickOpen === d.rank ? null : d.rank; renderCoach(); }
+    if (d.rank) {
+      atkPickOpen = atkPickOpen === d.rank ? null : d.rank;
+      const sel = match.atkPlan[d.rank];
+      atkGroup = sel ? playGroup(sel) : null; // 이미 고른 것이 있으면 그 종류를 펼쳐 둬요
+      renderCoach();
+    } else if (d.group) { atkGroup = d.group; renderCoach(); }
     else if (d.onfail) setAtkOnFail(d.onfail);
     else {
       const rank = atkPickOpen;
@@ -499,7 +496,7 @@ document.querySelectorAll('.court-ov').forEach((el) => el.addEventListener('clic
 let ordersFolded = load('vb_ovfold_v1', false);
 function renderFold() {
   const o = match.atkPlan, g = guessNow(), hot = atkHot();
-  const sum = `🏐 ${atkPickName(o.first)}${o.second ? ` › ${atkPickName(o.second)}` : ''}${hot ? ' ' + hotIcon(hot) : ''} · 🔮 ${g ? PLAYS[g].name : '예측 안 함'}`;
+  const sum = `🏐 ${atkPickName(o.first)}${o.second ? ` › ${atkPickName(o.second)}` : ''}${hot ? ' ' + hotIcon(hot) : ''} · 🔮 ${g ? LIKE_NAME[playLike(g)] : '예측 안 함'}`;
   for (const el of [serveOvEl, recvOvEl]) {
     el.classList.toggle('folded', ordersFolded);
     el.querySelector('.ov-fold').textContent = ordersFolded ? '펼치기 ▴' : '접기 ▾';
@@ -519,12 +516,13 @@ const timeoutBtnEl = document.getElementById('timeoutBtn');
 function renderTimeoutBtn() {
   if (replay.on) return;
   timeoutBtnEl.hidden = !!game.autoPlay || !canSquadAct() || !!timeoutProblem('our');
-  timeoutBtnEl.textContent = `⏸ 작전타임 (${SQUAD_RULES.TIMEOUTS_PER_SET - match.timeouts.our}번)`;
+  timeoutBtnEl.textContent = `⏸ 작전타임 (${MATCH_RULES.TIMEOUTS_PER_SET - match.timeouts.our}번)`;
   timeoutBtnEl.title = "이번 세트에 남은 횟수";
 }
 timeoutBtnEl.addEventListener('click', () => { timeoutBtnEl.blur(); doTimeout(); });
 
 function renderCoach() {
+  renderBoard(); // 작전판 (js/view/board.js)
   renderTimeoutBtn();
   // 랠리 다시 보는 중(코트 체인지 설정을 바꾸면 여기로 와요): 진짜 경기의 버튼·지시 창은 그대로 둬요. 안 그러면 닫은 뒤에 사라져 있어요
   if (replay.on) return;

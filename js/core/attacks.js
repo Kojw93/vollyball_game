@@ -158,33 +158,59 @@ RULES.isInOurs = function (p) {
 //  - fake = 시간차: 미들이 속공처럼 뛰는 척 → 상대 가운데 블로커가 먼저 떠서 블록에 못 들어가요
 //  - weight = 선수 자율일 때 세터가 고르는 비율
 //  - type = KOVO 기록의 공격 종류 (js/core/stats.js)
-//  - X 공격처럼 두 명이 엇갈리는 조합은 아직 없어요.
 //  숫자는 전부 임시값이에요 (사용자 확인 전 Claude 추측).
 // =====================================================================
+//  - like = 비슷한 공격의 대표. 상대 공격 예측과 "상대가 눈치챔"은 대표끼리 비교해요 (A퀵과 B퀵은 둘 다 속공)
+//  1/1 사용자 결정: 모든 공격을 넣기. 퀵의 A = 세터 바로 옆, B = 2~3m, C = 코트 끝 (앞 C = 퀵오픈). 세터 뒤쪽은 3m 뿐이라 백 B 는 약 1.6m 뒤예요
 const PLAYS = {
   openL: { name: '레프트 오픈', type: 'open',  role: 'OH',  row: 'front', spot: { x: 8.2, y: 8.0 }, approach: { x: 8.7, y: 5.6 }, flight: 1.3,  tossPen: 0,  diff: 0,    weight: 30 },
-  openR: { name: '라이트 오픈', type: 'open',  role: 'OPP', row: 'front', spot: { x: 0.8, y: 8.0 }, approach: { x: 0.3, y: 5.6 }, flight: 1.3,  tossPen: 0,  diff: 0,    weight: 15 },
-  qopen: { name: '퀵오픈',     type: 'qopen', role: 'OH',  row: 'front', spot: { x: 8.0, y: 8.3 }, approach: { x: 8.6, y: 6.0 }, flight: 0.8,  tossPen: 6,  diff: 0, weight: 12 },
-  quick: { name: '속공',       type: 'quick', role: 'MB',  row: 'front', spot: { x: 4.0, y: 8.4 }, approach: { x: 4.4, y: 6.6 }, flight: 0.45, tossPen: 10, diff: -0.08, weight: 18 },
-  slide: { name: '이동 공격',   type: 'move',  role: 'MB',  row: 'front', spot: { x: 1.4, y: 8.4 }, approach: { x: 3.8, y: 6.8 }, flight: 0.75, tossPen: 10, diff: 0, weight: 6 },
-  time:  { name: '시간차',     type: 'time',  role: 'MB',  row: 'front', spot: { x: 4.4, y: 8.3 }, approach: { x: 4.6, y: 6.5 }, flight: 0.65, tossPen: 8,  diff: 0.05, weight: 7, fake: true },
-  pipe:  { name: '파이프',     type: 'back',  role: 'OH',  row: 'back',  spot: { x: 4.5, y: 6.3 }, approach: { x: 4.5, y: 3.4 }, flight: 0.95, tossPen: 6,  diff: 0.02, weight: 7 },
-  backR: { name: '백어택',     type: 'back',  role: 'OPP', row: 'back',  spot: { x: 1.6, y: 6.3 }, approach: { x: 1.4, y: 3.4 }, flight: 1.1,  tossPen: 4,  diff: 0.02, weight: 5 },
+  openR: { name: '라이트 오픈', type: 'open',  role: 'OPP', row: 'front', spot: { x: 0.8, y: 8.0 }, approach: { x: 0.3, y: 5.6 }, flight: 1.3,  tossPen: 0,  diff: 0,    weight: 14 },
+  quick: { name: 'A퀵',        type: 'quick', role: 'MB',  row: 'front', spot: { x: 4.0, y: 8.4 }, approach: { x: 4.4, y: 6.6 }, flight: 0.45, tossPen: 10, diff: -0.08, weight: 9 },
+  quickB: { name: 'B퀵',       type: 'quick', role: 'MB',  row: 'front', spot: { x: 5.5, y: 8.4 }, approach: { x: 5.7, y: 6.5 }, flight: 0.55, tossPen: 12, diff: -0.06, weight: 4, like: 'quick' },
+  qopen: { name: 'C퀵(퀵오픈)', type: 'qopen', role: 'OH',  row: 'front', spot: { x: 8.0, y: 8.3 }, approach: { x: 8.6, y: 6.0 }, flight: 0.8,  tossPen: 6,  diff: 0, weight: 9 },
+  backA: { name: '백A퀵',      type: 'quick', role: 'MB',  row: 'front', spot: { x: 2.4, y: 8.4 }, approach: { x: 2.9, y: 6.5 }, flight: 0.45, tossPen: 12, diff: -0.08, weight: 3.5, like: 'quick' },
+  backB: { name: '백B퀵',      type: 'quick', role: 'MB',  row: 'front', spot: { x: 1.5, y: 8.4 }, approach: { x: 2.2, y: 6.4 }, flight: 0.55, tossPen: 13, diff: -0.06, weight: 1.5, like: 'quick' },
+  backC: { name: '백C퀵',      type: 'qopen', role: 'OPP', row: 'front', spot: { x: 0.9, y: 8.3 }, approach: { x: 0.4, y: 6.0 }, flight: 0.8,  tossPen: 12,  diff: 0, weight: 4 },
+  slide: { name: '이동공격(미들)',   type: 'move', role: 'MB',  row: 'front', spot: { x: 1.4, y: 8.4 }, approach: { x: 3.8, y: 6.8 }, flight: 0.75, tossPen: 10, diff: 0, weight: 5 },
+  slideO: { name: '이동공격(아포짓)', type: 'move', role: 'OPP', row: 'front', spot: { x: 1.0, y: 8.4 }, approach: { x: 2.9, y: 6.2 }, flight: 0.8, tossPen: 14, diff: 0, weight: 1, like: 'slide' },
+  // fake = 앞줄 미들이 속공처럼 먼저 떠서 속여요. 미들 혼자 하면 자기가 한 박자 늦게, 아웃사이드·아포짓은 미들 옆으로 들어와서 때려요
+  time:  { name: '시간차(미들)',     type: 'time', role: 'MB',  row: 'front', spot: { x: 4.4, y: 8.3 }, approach: { x: 4.6, y: 6.5 }, flight: 0.65, tossPen: 8, diff: 0.05, weight: 3.5, fake: true },
+  timeH: { name: '시간차(아웃사이드)', type: 'time', role: 'OH',  row: 'front', spot: { x: 5.4, y: 8.2 }, approach: { x: 6.8, y: 5.8 }, flight: 0.75, tossPen: 8, diff: 0.05, weight: 2.5, fake: true, like: 'time' },
+  timeO: { name: '시간차(아포짓)',   type: 'time', role: 'OPP', row: 'front', spot: { x: 2.3, y: 8.2 }, approach: { x: 1.6, y: 5.8 }, flight: 0.75, tossPen: 13, diff: 0.05, weight: 1.5, fake: true, like: 'time' },
+  // 후위 공격: 자리(가운데 · 오른쪽)마다 지금 뒷줄에 있는 공격수면 누구나 (1/1 사용자 결정)
+  pipe:  { name: '파이프(아웃사이드)', type: 'back', role: 'OH',  row: 'back', spot: { x: 4.5, y: 6.3 }, approach: { x: 4.5, y: 3.4 }, flight: 0.95, tossPen: 6, diff: 0.02, weight: 6.5 },
+  pipeO: { name: '파이프(아포짓)',   type: 'back', role: 'OPP', row: 'back', spot: { x: 4.5, y: 6.3 }, approach: { x: 4.1, y: 3.4 }, flight: 0.95, tossPen: 6, diff: 0.02, weight: 1, like: 'pipe' },
+  pipeM: { name: '파이프(미들)',     type: 'back', role: 'MB',  row: 'back', spot: { x: 4.5, y: 6.3 }, approach: { x: 4.5, y: 3.4 }, flight: 0.95, tossPen: 6, diff: 0.02, weight: 0.2, like: 'pipe' },
+  backR: { name: '백어택(아포짓)',   type: 'back', role: 'OPP', row: 'back', spot: { x: 1.6, y: 6.3 }, approach: { x: 1.4, y: 3.4 }, flight: 1.1, tossPen: 4, diff: 0.02, weight: 4.5 },
+  backH: { name: '백어택(아웃사이드)', type: 'back', role: 'OH', row: 'back', spot: { x: 1.6, y: 6.3 }, approach: { x: 2.0, y: 3.4 }, flight: 1.1, tossPen: 4, diff: 0.02, weight: 0.8, like: 'backR' },
+  backM: { name: '백어택(미들)',     type: 'back', role: 'MB',  row: 'back', spot: { x: 1.6, y: 6.3 }, approach: { x: 2.0, y: 3.4 }, flight: 1.1, tossPen: 4, diff: 0.02, weight: 0.1, like: 'backR' },
 };
+// 고르는 화면의 큰 종류 → 세부 (1/1 사용자 결정: 큰 종류를 먼저 고르고 세부를 고르기)
+const PLAY_GROUPS = {
+  open: { name: '오픈', ids: ['openL', 'openR'] },
+  quick: { name: '퀵', ids: ['quick', 'quickB', 'qopen', 'backA', 'backB', 'backC'] },
+  move: { name: '이동공격', ids: ['slide', 'slideO'] },
+  time: { name: '시간차', ids: ['time', 'timeH', 'timeO'] },
+  back: { name: '후위 공격', ids: ['pipe', 'pipeO', 'pipeM', 'backR', 'backH', 'backM'] },
+};
+const playGroup = (id) => Object.keys(PLAY_GROUPS).find((g) => PLAY_GROUPS[g].ids.includes(id));
+// 비슷한 공격의 대표와 그 이름 (상대 공격 예측에 써요)
+const playLike = (id) => (PLAYS[id] && PLAYS[id].like) || id;
+const LIKE_NAME = { openL: '레프트 오픈', openR: '라이트 오픈', qopen: '퀵오픈', quick: '속공', backC: '백C퀵', slide: '이동공격', time: '시간차', pipe: '파이프', backR: '백어택' };
 // 넘어온 공을 바로 때리기 / 네트를 살짝 넘어간 토스를 밀어 넣기 (js/core/rally.js). 세터나 감독이 고르는 게 아니라 PLAY_ORDER 에는 없어요
 //  only = 때리는 방법을 하나로 정함. 기록에서는 오픈으로 세요 (KOVO 가 어떻게 세는지 확인하지 못해서 임시)
 const DIRECT_PLAY = { name: '다이렉트 킬', type: 'open', diff: -0.3 };
 // 2단 공격(세터 덤프): 앞줄 세터가 토스하는 척하면서 두 번째 터치에 넘겨요. 언제 하는지는 js/core/tosses.js DUMP
 const DUMP_PLAY = { name: '2단 공격', type: 'open', diff: 0 };
 const PUSH_PLAY = { name: '밀어 넣기', type: 'open', diff: 0, only: 'tip' };
-const PLAY_ORDER = ['openL', 'openR', 'qopen', 'quick', 'slide', 'time', 'pipe', 'backR'];
+const PLAY_ORDER = Object.keys(PLAYS);
 
 const PLAY_RULES = {
   // 리시브(디그) 등급별로 할 수 있는 공격 유형. 리시브가 나쁘면 빠른 공격을 못 해요
   PASS_OK: {
     '#': PLAY_ORDER,
-    '+': PLAY_ORDER.filter((id) => id !== 'slide'),
-    '!': ['openL', 'openR', 'pipe', 'backR'],
+    '+': PLAY_ORDER.filter((id) => PLAYS[id].type !== 'move'),
+    '!': PLAY_ORDER.filter((id) => ['open', 'back'].includes(PLAYS[id].type)),
     '-': ['openL', 'openR'],
   },
   OPEN_ONLY: ['openL', 'openR'], // 세터가 아닌 선수가 토스할 때
@@ -207,6 +233,21 @@ const PLAY_RULES = {
     return roles.map((r, i) => this.homePlay(r, front.includes(i)) || (!oppBack && this.midOpp(players[i], r, front.includes(i)) ? 'backR' : null));
   },
 
+  // ---------- 미끼로 뛰기 (1/1 사용자 결정) ----------
+  //  토스를 못 받는 공격수도 자기 공격 자리로 뛰어 들어가서 상대 블로커를 묶어요. 블로커가 어떻게 속는지는 js/core/blocking.js PULL
+  DECOY: {
+    RUN: 0.92, SENSE: 0.08,     // 뛸 확률: 기본 92%, 공격 센스가 보통보다 1등급 낮을 때마다 -8%
+    TIRED: 0.6, TIRED_PER: 1.1, // 체력이 이 비율 아래면 모자란 만큼 덜 뛰어요 (30% 남으면 -33%)
+    MIN: 0.1,
+    COST: 1, COST_RUN: 0.5,     // 체력 소모: 미들은 정말 점프해서 1, 나머지는 달려 들어가다 멈춰서 0.5
+    JUMP: 0.33, IN: 1.2, LAZY: 2, // 미들이 토스 뒤 이 시간(초)에 떠요 / 나머지가 달려 들어가는 거리(m) / 안 뛰는 선수가 걷는 속도(m/초)
+  },
+  // p = 선수, left = 남은 체력 비율(0~1)
+  decoyRun(p, left) {
+    const D = this.DECOY;
+    return Math.max(D.MIN, Math.min(1, D.RUN + Math.min(0, tierOf(p.atkSense)) * D.SENSE - Math.max(0, D.TIRED - left) * D.TIRED_PER));
+  },
+
   // 서브를 받을 때 미리 자기 공격 자리로 뛰는 역할 (앞줄만). 아웃사이드는 리시브를 맡아서 빼요 (12/24 사용자 결정)
   EARLY: ['MB1', 'MB2', 'OPP'],
 
@@ -216,6 +257,8 @@ const PLAY_RULES = {
     const pl = PLAYS[id];
     const ok = (i) => i !== t.tosser && !isLibero(t.players[i]) && (pl.row === 'front') === t.front.includes(i);
     const idx = t.players.map((_, i) => i).filter(ok);
+    // 아웃사이드·아포짓의 시간차는 앞에서 속여 줄 앞줄 미들이 있어야 해요
+    if (pl.fake && pl.role !== 'MB' && !(t.roles && idx.some((i) => (t.roles[i] || '').startsWith('MB')))) return null;
     if (t.roles) return idx.find((i) => (t.roles[i] || '').startsWith(pl.role))
       ?? (id === 'backR' ? idx.find((i) => this.midOpp(t.players[i], t.roles[i], false)) : null) ?? null;
     // 세터가 없어서 역할을 모르면: 오픈만, 그 줄에서 토스 자리에 가장 가까운 선수
@@ -278,6 +321,7 @@ const PLAY_RULES = {
   rotationProblem(id, t) {
     const pl = PLAYS[id];
     if (this.attacker(id, t) != null) return '';
+    if (pl.fake && pl.role !== 'MB' && this.attacker('time', t) == null) return '속여 줄 미들이 앞줄에 없어요';
     const role = { OH: '아웃사이드 히터가', MB: '미들 블로커가', OPP: '아포짓이' }[pl.role];
     return `${pl.row === 'front' ? '앞줄' : '뒷줄'}에 ${role} 없어요`;
   },
@@ -303,4 +347,4 @@ function earlySkip(early, runner, land) {
   return (early || []).map((run, i) => (run && (i === runner || !short) ? i : -1)).filter((i) => i >= 0);
 }
 
-if (typeof module !== 'undefined') module.exports = { ATTACKS, ATTACK_ORDER, ATTACK_RULES, PLAYS, DIRECT_PLAY, PUSH_PLAY, DUMP_PLAY, SOFT_ATTACKS, PLAY_ORDER, PLAY_RULES, attackZone };
+if (typeof module !== 'undefined') module.exports = { ATTACKS, ATTACK_ORDER, ATTACK_RULES, PLAYS, PLAY_GROUPS, playLike, DIRECT_PLAY, PUSH_PLAY, DUMP_PLAY, SOFT_ATTACKS, PLAY_ORDER, PLAY_RULES, attackZone };
