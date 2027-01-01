@@ -116,6 +116,7 @@ function loadMatch() {
     delete m.atkOrder;
   }
   m.blkPlan ||= newBlockPlan(); m.atkCourse ||= {}; m.hitSeen ||= { our: {}, opp: {} }; // 블록·코스 지시가 생기기 전에 저장된 경기
+  for (const k in m.blkPlan.course) m.blkPlan.course[k] = { lineCross: 'line', crossShort: 'cross' }[m.blkPlan.course[k]] || m.blkPlan.course[k]; // 막을 코스가 5개이던 때 저장된 경기
   m.atkLog ||= []; // 상대가 공격을 읽기 전에 저장된 경기
   if (m.swapped == null) m.swapped = courtOfSet(m.setNo); // 코트를 세트마다 바꾸던 때 저장된 경기
   if (m.entry === undefined) m.entry = null; // 엔트리가 생기기 전에 저장된 경기: 끝날 때까지 모두 나올 수 있어요

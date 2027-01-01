@@ -419,8 +419,8 @@ function tacticBox() {
   return foldBox('tactic', '<b>🧱 블록 · 공격 코스 지시</b>',
     line('진형', b('shape', '', 'spread', '스프레드', P.shape === 'spread') + b('shape', '', 'bunch', '번치', P.shape === 'bunch'))
     + line('3인 블록', Object.entries(THIRD_BLOCK).map(([v, t]) => b('third', '', v, t, P.third === v)).join(''))
-    + '<p class="tac-h">상대 공격수마다 막을 코스 <small>(이웃한 둘을 누르면 그 사이, 안 누르면 자율)</small></p>'
-    + foes.map((p) => line(man(p), [['line', '직선'], ['cross', '크로스'], ['short', '숏크로스']].map(([v, t]) => b('course', p.num, v, t, blockCourseParts(P.course[p.num]).includes(v))).join(''))).join('')
+    + '<p class="tac-h">상대 공격수마다 막을 코스 <small>(다시 누르면 자율)</small></p>'
+    + foes.map((p) => line(man(p), Object.entries(BLOCK_COURSE_NAME).map(([v, t]) => b('course', p.num, v, t, P.course[p.num] === v)).join(''))).join('')
     + '<p class="tac-h">우리 블로커마다 따라가는 방법 <small>(리드: 보고 따라감, 커밋: 맡은 공격에 먼저, 게스: 짐작)</small></p>'
     + ours.map((p) => line(man(p), b('type', p.num, '', '자율', !P.type[p.num]) + Object.entries(BLOCK_TYPES).map(([v, t]) => b('type', p.num, v, t, P.type[p.num] === v)).join(''))).join('')
     + '<p class="tac-h">우리 공격수마다 노릴 코스</p>'

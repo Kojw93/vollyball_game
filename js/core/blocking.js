@@ -18,7 +18,7 @@ const BLOCK_RULES = {
   PAIR: 0.62,                        // 옆 블로커와의 간격(m)
   PAIR_MIN: 0.55,                    // 손을 옮겨도 이보다 가까이 붙지 않아요 (겹쳐서 같은 코스를 막지 않게)
   // ---------- 막을 코스 ----------
-  ANGLE: { line: 4, lineCross: 16, cross: 28, crossShort: 41, short: 53 }, // 감독 지시 코스마다 손을 놓는 각도(도)
+  ANGLE: { line: 4, cross: 28, short: 53 }, // 감독 지시 코스마다 손을 놓는 각도(도)
   ANGLE_SEEN: { straight: 5, cross: 27, shortCross: 48 },
   SEEN: 4, CALC: 0.35, CALC_PER: 0.1, // 자율: 같은 공격수를 이만큼 봤으면 자주 온 코스를 계산해서 막을 확률 (나머지는 공격수 정면)
   FRONT: 10,                         // 감으로 막을 때의 각도
@@ -44,8 +44,8 @@ const BLOCK_RULES = {
   TOOL: 0.5, TOOL_PER: 0.05, TOOL_EDGE: 0.08, // 쳐내기 성공 확률 (쳐내기 기술 - 블록 기술 등급마다), 바깥쪽 손이면 더
 };
 const BLOCK_TYPES = { lead: '리드', commit: '커밋', guess: '게스' };
-const BLOCK_COURSES = ['line', 'cross', 'short']; // 화면 버튼 3개. 이웃한 둘을 같이 고르면 그 사이 (lineCross, crossShort)
-const BLOCK_COURSE_NAME = { line: '직선', lineCross: '직선·크로스 사이', cross: '크로스', crossShort: '크로스·숏크로스 사이', short: '숏크로스' };
+const BLOCK_COURSES = ['line', 'cross', 'short']; // 막을 코스 3개 (1/1 사용자 결정: 5개에서 줄임)
+const BLOCK_COURSE_NAME = { line: '직선', cross: '크로스', short: '숏크로스' };
 const newBlockPlan = () => ({ shape: 'spread', third: 'high', type: {}, course: {} }); // type: 우리 선수 번호마다, course: 상대 공격수 번호마다. 없으면 자율
 const unit01 = (v) => Math.max(0, Math.min(1, v));
 
