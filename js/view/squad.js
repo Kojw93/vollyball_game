@@ -36,7 +36,7 @@ function abilityTables() {
     });
   };
   return `${ROSTER_NOTE}${one('our')}
-    <h4>🔴 ${escapeHtml(TEAM_NAME.opp)} · 교체 ${match.subs.opp.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.opp}/${SQUAD_RULES.TIMEOUTS_PER_SET}</h4>${one('opp')}`;
+    <h4>🔴 ${escapeHtml(TEAM_NAME.opp)} · 교체 ${match.subs.opp.count}/${MATCH_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.opp}/${MATCH_RULES.TIMEOUTS_PER_SET}</h4>${one('opp')}`;
 }
 // 체력 막대 (절반 아래는 노랑, 30% 아래는 빨강)
 function staminaBar(p) {
@@ -167,7 +167,7 @@ function renderSquad() {
   const oppWho = ro.includes(squadWho) ? `<b>${pname(squadWho)}</b>${whoBox('opp', squadWho)}` : '';
   const newsLines = (match.news || []).map((n) => `<li class="${n.team}">${n.team === 'both' ? '' : `${n.team === 'our' ? '🔵' : '🔴'} ${escapeHtml(TEAM_NAME[n.team])} `}${escapeHtml(n.text)}</li>`).join('');
   squadEl.innerHTML = `
-    <div class="sq-head"><b>🔵 ${escapeHtml(TEAM_NAME.our)}</b> 교체 ${sq.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.our}/${SQUAD_RULES.TIMEOUTS_PER_SET}
+    <div class="sq-head"><b>🔵 ${escapeHtml(TEAM_NAME.our)}</b> 교체 ${sq.count}/${MATCH_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.our}/${MATCH_RULES.TIMEOUTS_PER_SET}
       <button class="small" data-to="1" ${can && !toErr ? '' : 'disabled'} title="${escapeHtml(toErr)}">⏸ 작전타임</button></div>
     ${systemBox()}
     ${defWindowOpen() ? defRow(true) + tacticBox() : `<p class="note">🛡 수비 대형: ${DEF_SYSTEMS[match.defSys.our].label} · 세트 시작 전이나 작전타임(상대·테크니컬 포함)에 바꿀 수 있어요</p>`}
@@ -184,6 +184,6 @@ function renderSquad() {
       <label><input type="checkbox" data-opt="autoLibero" ${game.squadOpt.autoLibero ? 'checked' : ''}> 리베로 자동 교대 (뒷줄 미들과)</label>
       <label><input type="checkbox" data-opt="autoAll" ${game.squadOpt.autoAll ? 'checked' : ''}> 우리 팀 교체·작전타임도 자동 (상대 팀과 같은 규칙)</label>
     </div>
-    ${squadView === 'ability' ? '' : `<h4>🔴 ${escapeHtml(TEAM_NAME.opp)} · 교체 ${match.subs.opp.count}/${SQUAD_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.opp}/${SQUAD_RULES.TIMEOUTS_PER_SET}</h4>
+    ${squadView === 'ability' ? '' : `<h4>🔴 ${escapeHtml(TEAM_NAME.opp)} · 교체 ${match.subs.opp.count}/${MATCH_RULES.SUBS_PER_SET} · 작전타임 ${match.timeouts.opp}/${MATCH_RULES.TIMEOUTS_PER_SET}</h4>
     <div class="sq-opps">${oppRows}</div>${oppWho}`}`;
 }

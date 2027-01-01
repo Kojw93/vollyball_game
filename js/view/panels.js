@@ -516,7 +516,7 @@ const timeoutBtnEl = document.getElementById('timeoutBtn');
 function renderTimeoutBtn() {
   if (replay.on) return;
   timeoutBtnEl.hidden = !!game.autoPlay || !canSquadAct() || !!timeoutProblem('our');
-  timeoutBtnEl.textContent = `⏸ 작전타임 (${SQUAD_RULES.TIMEOUTS_PER_SET - match.timeouts.our}번)`;
+  timeoutBtnEl.textContent = `⏸ 작전타임 (${MATCH_RULES.TIMEOUTS_PER_SET - match.timeouts.our}번)`;
   timeoutBtnEl.title = "이번 세트에 남은 횟수";
 }
 timeoutBtnEl.addEventListener('click', () => { timeoutBtnEl.blur(); doTimeout(); });

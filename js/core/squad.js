@@ -3,7 +3,7 @@
 //  - 팀마다 14명 명단(game.roster)이 있고, 그중 6명이 경기장에 들어가요 (game.our / game.opp).
 //    경기장 6자리(slot 0~5)에 누가 있는지는 match.lineup 에 명단 순서 번호로 적어 둬요.
 //    로테이션(match.rot)은 지금처럼 "자리(slot)"를 돌려요. 교체하면 그 자리의 선수만 바뀌어요.
-//  - 교체 (실제 규칙): 세트당 6번. 선발 선수는 한 번 나갔다가 한 번만, 자기를 대신한 선수와 바뀌어서
+//  - 교체 (실제 규칙): 세트당 6번 (스피드 매치는 3번, js/core/formats.js). 선발 선수는 한 번 나갔다가 한 번만, 자기를 대신한 선수와 바뀌어서
 //    같은 자리로 돌아올 수 있어요. 교체로 들어온 선수도 그 세트에 한 번만 들어올 수 있고,
 //    나갈 때는 원래 선발 선수와만 바뀔 수 있어요. 그러면 그 자리는 그 세트에 더 이상 교체를 못 해요.
 //  - 리베로 (실제 규칙): 교체 횟수에 안 들어가요. 뒷줄(5·6번 자리, 서브권이 없을 때는 1번 자리도)
@@ -13,15 +13,13 @@
 //  - 체력: 동작(서브·리시브·토스·공격·디그·블록 점프) 하나에 1씩 줄어요. 미끼로 뛰면 미들 1, 나머지 0.5 (js/core/attacks.js DECOY)
 //    체력이 절반 아래로 내려가면 능력치가 조금씩 떨어져요 (0이면 80%).
 //    벤치에서 쉬면 조금씩, 세트 사이·작전타임에 조금 회복하고, 새 경기는 다 회복한 채로 시작해요.
-//  - 작전타임: 세트당 2번. 경기장에 있는 선수 체력이 조금 회복돼요.
+//  - 작전타임: 세트당 2번 (스피드 매치는 1번, js/core/formats.js). 경기장에 있는 선수 체력이 조금 회복돼요.
 //  - CPU 팀(상대, 그리고 "우리 팀도 자동"을 켜면 우리 팀)은 아래 cpuSquad 규칙으로 알아서 해요.
 //  - 숫자는 전부 "임시값"이에요.
 //  - 이 파일은 계산만 해요. 교체 화면은 js/view/squad.js, 버튼이 부르는 명령은 js/core/lineup.js 에 있어요.
 // =====================================================================
 
 const SQUAD_RULES = {
-  SUBS_PER_SET: 6,      // 세트당 교체 횟수
-  TIMEOUTS_PER_SET: 2,  // 세트당 작전타임
   // 체력
   LOW: 0.5,             // 체력이 이 비율 아래면 능력치가 떨어지기 시작
   MIN_MUL: 0.8,         // 체력 0일 때 능력치 배율
@@ -145,7 +143,7 @@ function subProblem(team, slot, ri) {
   const lib = match.libero[team];
   const r = game.roster[team];
   if (match.over) return '세트가 끝났어요';
-  if (sq.count >= SQUAD_RULES.SUBS_PER_SET) return `이번 세트 교체 ${SQUAD_RULES.SUBS_PER_SET}번을 다 썼어요`;
+  if (sq.count >= MATCH_RULES.SUBS_PER_SET) return `이번 세트 교체 ${MATCH_RULES.SUBS_PER_SET}번을 다 썼어요`;
   if (lib.slot === slot) return '리베로가 들어가 있는 자리예요. 리베로를 먼저 빼 주세요';
   if (!r[ri]) return '없는 선수예요';
   if (!inEntry(team, ri)) return '이번 경기 엔트리에 없는 선수예요';
@@ -172,7 +170,7 @@ function substitute(team, slot, ri, why = '') {
   ui.subWalk(team, slot, outI, ri);
   match.lineup[team][slot] = ri;
   slotChanged(team, slot);
-  news(team, `🔁 교체 ${sq.count}/${SQUAD_RULES.SUBS_PER_SET}: ${r[outI].num}번 ${r[outI].name} → ${r[ri].num}번 ${r[ri].name}${why ? ' (' + why + ')' : ''}`);
+  news(team, `🔁 교체 ${sq.count}/${MATCH_RULES.SUBS_PER_SET}: ${r[outI].num}번 ${r[outI].name} → ${r[ri].num}번 ${r[ri].name}${why ? ' (' + why + ')' : ''}`);
   return '';
 }
 // 자리의 선수가 바뀌면: 경기장 선수, 그 자리에 붙어 있던 상태(당황, 서브 기억) 정리
@@ -257,7 +255,7 @@ function liberoSwitch(team, ri) {
 const pointsPlayed = () => match.score.our + match.score.opp;
 function timeoutProblem(team) {
   if (match.over) return '세트가 끝났어요';
-  if (match.timeouts[team] >= SQUAD_RULES.TIMEOUTS_PER_SET) return `이번 세트 작전타임 ${SQUAD_RULES.TIMEOUTS_PER_SET}번을 다 썼어요`;
+  if (match.timeouts[team] >= MATCH_RULES.TIMEOUTS_PER_SET) return `이번 세트 작전타임 ${MATCH_RULES.TIMEOUTS_PER_SET}번을 다 썼어요`;
   if (match.lastTO[team] === pointsPlayed()) return '방금 작전타임을 썼어요';
   return '';
 }
@@ -272,7 +270,7 @@ function callTimeout(team, why = '') {
   match.lastTO[team] = pointsPlayed();
   match.sysWindow = match.defWindow = match.flow.length; // 어느 팀이 부른 작전타임이든 우리 공격 시스템과 수비 대형을 바꿀 수 있어요 (js/core/lineup.js)
   restCourt(team);
-  news(team, `⏸ 작전타임 ${match.timeouts[team]}/${SQUAD_RULES.TIMEOUTS_PER_SET}${why ? ' (' + why + ')' : ''} · 경기장 선수 체력 +${SQUAD_RULES.TIMEOUT_REST}`);
+  news(team, `⏸ 작전타임 ${match.timeouts[team]}/${MATCH_RULES.TIMEOUTS_PER_SET}${why ? ' (' + why + ')' : ''} · 경기장 선수 체력 +${SQUAD_RULES.TIMEOUT_REST}`);
   return '';
 }
 
@@ -326,7 +324,7 @@ function benchFor(team, slot, ok) {
 // 더블 스위치: 세트 후반에 세터가 앞줄에 있으면 세터·아포짓을 후보 세터·아포짓으로
 function cpuDoubleSwitch(team) {
   const sq = match.subs[team];
-  if (!late() || sq.count > SQUAD_RULES.SUBS_PER_SET - 2 || sq.double) return;
+  if (!late() || sq.count > MATCH_RULES.SUBS_PER_SET - 2 || sq.double) return;
   const r = game.roster[team];
   const sS = match.lineup[team].findIndex((ri) => r[ri].setter && sq.starters.includes(ri));
   const sO = match.lineup[team].findIndex((ri) => r[ri].pos === 'OP' && sq.starters.includes(ri));
