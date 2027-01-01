@@ -111,24 +111,74 @@ function drawBubbles(t) {
 // ---------- 공격 범위 (1/1 사용자 디자인) ----------
 //  토스가 올라가면 공격수가 칠 수 있는 곳을 상대 코트에 색으로: 분홍(막혔거나 수비가 있음) → 노랑 → 초록(득점하기 좋음)
 //  공이 날아가는 동안 부드럽게 바뀌고, 때린 뒤에는 마지막 범위가 남아서 공격수의 판단이 좋았는지 볼 수 있어요 (계산은 js/core/hitting.js range)
-const REACH_COLOR = ['255,70,120', '255,120,110', '255,180,80', '240,225,80', '150,230,90', '40,215,95'];
+//  계산은 75cm 칸마다 하지만, 그릴 때는 칸 사이를 이어서 색이 번지게 해요 (1/1 사용자: 네모네모하지 않게)
+const REACH_COLOR = [[255, 70, 120], [255, 120, 110], [255, 180, 80], [240, 225, 80], [150, 230, 90], [40, 215, 95]];
+const REACH_PX = 60; // 번진 그림의 가로세로 점 수 (코트 반쪽 9m)
+const reachArt = { canvas: null, px: null, w: {} };
+// 점마다 가까운 칸 4개를 섞는 비율 (부드러운 곡선). n = 한 줄의 칸 수
+function reachWeights(n) {
+  return (reachArt.w[n] ||= Array.from({ length: REACH_PX }, (_, k) => {
+    const u = ((k + 0.5) / REACH_PX) * n - 0.5, i = Math.floor(u), f = u - i, g = 1 - f;
+    return [g * g * g, 3 * f * f * f - 6 * f * f + 4, 3 * g * g * g - 6 * g * g + 4, f * f * f].map((v, q) => [Math.max(0, Math.min(n - 1, i - 1 + q)), v / 6]);
+  }));
+}
 function drawReach(t) {
   if (!display.layers.reach) return;
   const m = activeMarks(t).find((q) => q.type === 'reach');
   if (!m) return;
-  const C = HIT_RULES.CELL, F = HIT_RULES.FRAMES, n = Math.round(RULES.COURT_W / C);
+  const F = HIT_RULES.FRAMES, n = Math.round(RULES.COURT_W / HIT_RULES.CELL), N = REACH_PX, W = reachWeights(n);
   const f = Math.max(0, Math.min(1, (t - m.t0) / Math.max(0.01, m.hit - m.t0)));
   let k = 0;
   while (k < F.length - 2 && f > F[k + 1]) k++;
   const mix = Math.max(0, Math.min(1, (f - F[k]) / (F[k + 1] - F[k]))), a = m.cells[k], b = m.cells[k + 1], fade = Math.min(1, (m.t1 - t) / 0.4);
-  for (let i = 0; i < a.length; i++) {
-    const on = (a[i] !== '.') * (1 - mix) + (b[i] !== '.') * mix;
-    if (on < 0.05) continue;
-    const lv = a[i] === '.' ? +b[i] : b[i] === '.' ? +a[i] : Math.round(+a[i] * (1 - mix) + +b[i] * mix);
-    const q = flip(m.team, { x: ((i % n) + 0.5) * C, y: RULES.NET_Y + (Math.floor(i / n) + 0.5) * C });
-    ctx.fillStyle = `rgba(${REACH_COLOR[lv]},${(0.5 * on * fade).toFixed(2)})`;
-    rectM(q.x - C / 2, q.y - C / 2, C, C);
+  // 칸마다: on 칠 수 있는 정도, val 득점 가능성 × on
+  const on = new Float32Array(n * n), val = new Float32Array(n * n);
+  for (let i = 0; i < n * n; i++) {
+    const p = a[i] === '.' ? 0 : 1 - mix, q = b[i] === '.' ? 0 : mix;
+    on[i] = p + q; val[i] = (p && +a[i] * p) + (q && +b[i] * q);
   }
+  // 화면에서 가로로 놓인 쪽(사이드라인 사이 또는 네트에서 먼 쪽)을 그림의 가로로. 왼쪽 위부터 채워요
+  const at = (u, v) => { const q = flip(m.team, { x: u, y: RULES.NET_Y + v }); return P(q.x, q.y); };
+  const S = RULES.COURT_W, o = at(0, 0), e = at(S, 0), d = at(0, S), turn = Math.abs(e.X - o.X) < Math.abs(d.X - o.X); // turn = 네트가 세로인 시점
+  const backX = turn ? d.X < o.X : e.X < o.X, backY = turn ? e.Y < o.Y : d.Y < o.Y;
+  // 그 점의 색과 진하기(0~1)를 px 에 적어요
+  const ink = (w, h, px, j, k) => {
+    let A = 0, L = 0;
+    for (const [vi, vw] of W[h]) for (const [ui, uw] of W[w]) { const q = vi * n + ui, z = vw * uw; A += on[q] * z; L += val[q] * z; }
+    const lv = A > 0.01 ? Math.max(0, Math.min(4.999, L / A)) : 0, g = Math.floor(lv), z = lv - g;
+    for (let q = 0; q < 3; q++) px[j + q] = (REACH_COLOR[g][q] * (1 - z) + REACH_COLOR[g + 1][q] * z) * k;
+    px[j + 3] = 0.55 * Math.min(1, A * 1.15) * fade * k * 255;
+  };
+  if (floorPass) { // 입체 도트: 바닥 펜에 점마다 색이 다른 삼각형으로 (js/view/floorpen.js). 사이 색은 그래픽카드가 이어 줘요
+    const M = 20, near = (q) => Math.max(0, Math.min(N - 1, Math.round((q / M) * N - 0.5))), dots = [];
+    for (let v = 0; v <= M; v++) for (let u = 0; u <= M; u++) { const c = [0, 0, 0, 0]; ink(near(u), near(v), c, 0, 1 / 255); dots.push([at((u / M) * S, (v / M) * S), c]); }
+    for (let v = 0; v < M; v++) for (let u = 0; u < M; u++) {
+      const q = v * (M + 1) + u;
+      for (const i of [q, q + 1, q + M + 2, q, q + M + 2, q + M + 1]) ctx.point(dots[i][0].X, dots[i][0].Y, dots[i][1]);
+    }
+    return;
+  }
+  if (!reachArt.canvas) {
+    reachArt.canvas = document.createElement('canvas');
+    reachArt.canvas.width = reachArt.canvas.height = N;
+    reachArt.px = reachArt.canvas.getContext('2d').createImageData(N, N);
+  }
+  const px = reachArt.px.data;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const h = backX ? N - 1 - c : c, w = backY ? N - 1 - r : r;
+    ink(turn ? w : h, turn ? h : w, px, (r * N + c) * 4, 1);
+  }
+  reachArt.canvas.getContext('2d').putImageData(reachArt.px, 0, 0);
+  // 가로줄마다 잘라서 원근에 맞게 늘려요. 줄 사이에 금이 안 보이게 화면 점에 딱 맞춰요
+  const D = ctx.getTransform().d || 1, snap = (v) => Math.round(v * D) / D;
+  const edge = (r, end) => { const w = (backY ? N - r : r) / N * S, h = (end !== backX) ? S : 0; return turn ? at(w, h) : at(h, w); };
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  for (let r = 0; r < N; r++) {
+    const l = edge(r + 0.5, false), q = edge(r + 0.5, true), y0 = snap(edge(r, false).Y), y1 = snap(edge(r + 1, false).Y);
+    if (y1 > y0) ctx.drawImage(reachArt.canvas, 0, r, N, 1, l.X, y0, q.X - l.X, y1 - y0);
+  }
+  ctx.restore();
 }
 
 // ---------- 리시브 원 그리기 ----------
