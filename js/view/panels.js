@@ -419,6 +419,8 @@ function tacticBox() {
   return foldBox('tactic', '<b>🧱 블록 · 공격 코스 지시</b>',
     line('진형', b('shape', '', 'spread', '스프레드', P.shape === 'spread') + b('shape', '', 'bunch', '번치', P.shape === 'bunch'))
     + line('3인 블록', Object.entries(THIRD_BLOCK).map(([v, t]) => b('third', '', v, t, P.third === v)).join(''))
+    + line('둘이 막을 때', Object.entries(BLOCK_PAIRS).map(([v, t]) => b('pair', '', v, t, (P.pair || 'auto') === v)).join(''))
+    + '<p class="note">벌려 막기: 넓게 막아요. 붙어 막기: 같은 코스를 둘이 막아서 좁지만 덜 뚫려요.</p>'
     + '<p class="tac-h">상대 공격수마다 막을 코스 <small>(다시 누르면 자율)</small></p>'
     + foes.map((p) => line(man(p), Object.entries(BLOCK_COURSE_NAME).map(([v, t]) => b('course', p.num, v, t, P.course[p.num] === v)).join(''))).join('')
     + '<p class="tac-h">우리 블로커마다 따라가는 방법 <small>(리드: 보고 따라감, 커밋: 맡은 공격에 먼저, 게스: 짐작)</small></p>'

@@ -247,14 +247,15 @@ function setDefSys(id) {
   ui.squad();
 }
 // 블록 지시와 공격 코스 지시 (12/31·1/1 사용자 결정): 세트 시작 전, 작전타임에만. 안 정하면 선수 자율 (js/core/blocking.js, js/core/hitting.js)
-//  k = 'shape' 진형 · 'third' 3인 블록 · 'type' 우리 블로커마다 · 'course' 상대 공격수마다 막을 코스 · 'atk' 우리 공격수마다 노릴 코스
-//  who = 선수 등번호 (앞의 둘은 없음), v = 고른 값 (null = 자율). 상대 공격수마다 정한 코스는 우리 블로커가 바뀌어도 그대로예요
+//  k = 'shape' 진형 · 'third' 3인 블록 · 'pair' 두 블로커의 간격 · 'type' 우리 블로커마다 · 'course' 상대 공격수마다 막을 코스 · 'atk' 우리 공격수마다 노릴 코스
+//  who = 선수 등번호 (앞의 셋은 없음), v = 고른 값 (null = 자율). 상대 공격수마다 정한 코스는 우리 블로커가 바뀌어도 그대로예요
 const THIRD_BLOCK = { never: '안 뜀', high: '높은 공만', always: '갈 수 있으면' };
 function setTactic(k, who, v) {
   if (!defWindowOpen()) { ui.hint('⚠ 블록과 코스 지시는 세트 시작 전이나 작전타임에만 바꿀 수 있어요'); return; }
   const P = match.blkPlan;
   if (k === 'shape' && BLOCK_SHAPES[v]) { P.shape = v; if (game.phase !== 'lineup') placeOpp(); }
   else if (k === 'third' && THIRD_BLOCK[v]) P.third = v;
+  else if (k === 'pair' && BLOCK_PAIRS[v]) P.pair = v;
   else if (k === 'course' && BLOCK_COURSES.includes(v)) {
     if (P.course[who] === v) delete P.course[who]; else P.course[who] = v; // 켜진 버튼을 다시 누르면 자율
   } else if (k === 'type' || k === 'atk') {

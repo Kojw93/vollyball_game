@@ -17,6 +17,12 @@ const BLOCK_RULES = {
   GAP_LOW: 0.16,                     // 자리까지 1m 모자랄 때마다 손이 이만큼(m) 낮아요
   PAIR: 0.62,                        // 옆 블로커와의 간격(m)
   PAIR_MIN: 0.55,                    // 손을 옮겨도 이보다 가까이 붙지 않아요 (겹쳐서 같은 코스를 막지 않게)
+  // ---------- 붙어 막기 (1/1 사용자: 둘이 같은 코스를 막기) ----------
+  //  둘이 막는 폭은 한 명의 약 1.6배로 좁지만(벌리면 약 2배), 손이 겹치는 가운데는 덜 뚫려요
+  TIGHT: 0.35, TIGHT_MIN: 0.3,       // 둘의 간격(m), 손을 옮겨도 이보다 가까이 안 붙어요
+  TIGHT_AUTO: 0.2, TIGHT_SURE: 0.45, // 자율일 때 붙을 확률: 보통, 막을 코스를 아는 때(지시·계산)
+  DOUBLE_W: 0.4,                     // 둘의 손 가운데에서 이만큼(m) 안이면 네 손이 같이 막아요
+  DOUBLE_ARMS: 0.25, DOUBLE_STR: 6,  // 네 손일 때 사이로 빠질 확률의 배수, 공의 힘을 버티는 근력에 더하는 값
   // ---------- 막을 코스 ----------
   ANGLE: { line: 4, cross: 28, short: 53 }, // 감독 지시 코스마다 손을 놓는 각도(도)
   ANGLE_SEEN: { straight: 5, cross: 27, shortCross: 48 },
@@ -46,7 +52,8 @@ const BLOCK_RULES = {
 const BLOCK_TYPES = { lead: '리드', commit: '커밋', guess: '게스' };
 const BLOCK_COURSES = ['line', 'cross', 'short']; // 막을 코스 3개 (1/1 사용자 결정: 5개에서 줄임)
 const BLOCK_COURSE_NAME = { line: '직선', cross: '크로스', short: '숏크로스' };
-const newBlockPlan = () => ({ shape: 'spread', third: 'high', type: {}, course: {} }); // type: 우리 선수 번호마다, course: 상대 공격수 번호마다. 없으면 자율
+const BLOCK_PAIRS = { auto: '자율', wide: '벌려 막기', tight: '붙어 막기' }; // 두 블로커의 간격
+const newBlockPlan = () => ({ shape: 'spread', third: 'high', pair: 'auto', type: {}, course: {} }); // type: 우리 선수 번호마다, course: 상대 공격수 번호마다. 없으면 자율
 const unit01 = (v) => Math.max(0, Math.min(1, v));
 
 const BLOCKING = {
@@ -87,6 +94,13 @@ const BLOCKING = {
     return { a: wing ? B.FRONT : 0, how: '감' };
   },
 
+  // 두 블로커가 같은 코스에 붙을지. order = 감독 지시, how = angle 의 how
+  tight(p, order, how, rand) {
+    const B = BLOCK_RULES, r = rand();
+    if ((order === 'wide' || order === 'tight') && rand() >= this.disobey(p)) return order === 'tight';
+    return r < (how === '감' ? B.TIGHT_AUTO : B.TIGHT_SURE);
+  },
+
   // 뛰는 타이밍이 어긋난 시간(초). ease = 예측이 맞으면 작게, 틀리면 크게 (배율)
   timing(p, hitter, seen, ease, flight, rand) {
     ease *= 1 + Math.max(0, 0.7 - flight) * BLOCK_RULES.TIME_FAST;
@@ -96,7 +110,7 @@ const BLOCKING = {
   },
 
   // 공이 블록과 만나면 어떻게 되는지
-  //  a = 공격 (js/core/hitting.js swing), list = [{ i, p, x, tip, dt }] (공격 팀 기준 좌표)
+  //  a = 공격 (js/core/hitting.js swing), list = [{ i, p, x, tip, dt, tight 옆 사람과 붙어 막는 중 }] (공격 팀 기준 좌표)
   //  돌려주는 값: null(안 닿음) 또는 { k: 'stuff' 꽂힘 · 'back' 공격 팀 쪽으로 튕김 · 'up' 위로 · 'far' 뒤로 멀리 · 'out' 터치아웃, i, note }
   touch(hitter, a, list, rand) {
     const B = BLOCK_RULES, hitSense = tierOf(hitter.atkSense);
@@ -105,10 +119,13 @@ const BLOCKING = {
     for (const b of list.slice().sort((p, q) => Math.abs(p.x - a.x) - Math.abs(q.x - a.x))) {
       if (rand() >= unit01(B.READ_HIT + (tierOf(b.p.blkSense) - hitSense) * B.READ_HIT_PER)) continue;
       const m = a.x - b.x, dir = Math.sign(m);
-      const room = Math.min(...list.filter((q) => q !== b && (q.x - b.x) * dir > 0).map((q) => Math.abs(q.x - b.x) - B.PAIR_MIN));
+      const room = Math.min(...list.filter((q) => q !== b && (q.x - b.x) * dir > 0).map((q) => Math.abs(q.x - b.x) - (b.tight && q.tight ? B.TIGHT_MIN : B.PAIR_MIN)));
       b.x += dir * Math.max(0, Math.min(Math.abs(m), B.READ_MOVE, room));
     }
-    const b = list.reduce((m, q) => (Math.abs(q.x - a.x) < Math.abs(m.x - a.x) ? q : m)), o = Math.abs(b.x - a.x), dh = a.z - b.tip, skill = tierOf(b.p.block);
+    // 붙어 막는 둘의 손이 모두 닿는 자리면 더 높은 손이 막고, 다른 한 명이 도와요 (help)
+    const near = list.reduce((m, q) => (Math.abs(q.x - a.x) < Math.abs(m.x - a.x) ? q : m));
+    const both = near.tight ? list.filter((q) => q.tight && Math.abs(q.x - a.x) <= B.DOUBLE_W && a.z - q.tip <= B.OVER).sort((p, q) => q.tip - p.tip) : [];
+    const help = both.length > 1 ? both[1] : null, b = help ? both[0] : near, o = Math.abs(b.x - a.x), dh = a.z - b.tip, skill = tierOf(b.p.block);
     const res = (k, note) => ({ k, i: b.i, note: `${note} (공이 손끝보다 ${dh >= 0 ? `${Math.round(dh * 100)}cm 높음` : `${Math.round(-dh * 100)}cm 낮음`})` });
     if (a.id === 'tool') {
       if (o > B.EDGE_W + 0.15) return null;
@@ -118,15 +135,15 @@ const BLOCKING = {
     }
     if (SOFT_ATTACKS.includes(a.id) || o > B.EDGE_W || dh > B.OVER) return null;
     if (!a.in && rand() < unit01(B.WITHDRAW + tierOf(b.p.blkSense) * B.WITHDRAW_PER)) return { k: 'none', i: b.i, note: '나가는 공이라 손을 뺌' };
-    if (o > B.FRONT_W) return rand() < B.SIDE_OUT ? res('out', '손 끝에 맞고 옆으로') : res(rand() < 0.5 ? 'far' : 'up', '손 끝에 맞음');
-    if (rand() < Math.max(0.01, B.ARMS - skill * B.ARMS_PER)) return { k: 'none', i: b.i, note: '팔 사이로 빠짐' };
+    if (o > B.FRONT_W && !help) return rand() < B.SIDE_OUT ? res('out', '손 끝에 맞고 옆으로') : res(rand() < 0.5 ? 'far' : 'up', '손 끝에 맞음');
+    if (rand() < Math.max(0.01, B.ARMS - skill * B.ARMS_PER) * (help ? B.DOUBLE_ARMS : 1)) return { k: 'none', i: b.i, note: '팔 사이로 빠짐' };
     if (dh > 0) return rand() < B.GRAZE ? res(rand() < 0.5 ? 'far' : 'up', '손끝에 스침') : null;
-    if (a.speed - B.PUSH_V > b.p.str - B.PUSH && rand() < 0.5) return res('far', '공이 세서 손이 밀림');
-    if (Math.abs(b.dt) > B.BAD_HAND && rand() < 0.5) return res('up', '늦어서 손 모양이 나쁨');
+    if (a.speed - B.PUSH_V > b.p.str - B.PUSH + (help ? B.DOUBLE_STR : 0) && rand() < 0.5) return res('far', '공이 세서 손이 밀림');
+    if (Math.abs(b.dt) > B.BAD_HAND && !(help && Math.abs(help.dt) <= B.BAD_HAND) && rand() < 0.5) return res('up', '늦어서 손 모양이 나쁨');
     const r = rand(), d = skill * B.KILL_PER;
     if (dh < B.BACK) return r < B.STUFF + d ? res('stuff', '떡블록') : r < B.STUFF + d + B.STUFF_BACK ? res('back', '떡블록') : res('up', '정면으로 막음');
     return r < B.BACK_KILL + d ? res('stuff', '손에 맞고 떨어짐') : r < B.BACK_KILL + d + B.BACK_COVER ? res('back', '손에 맞고 튕김') : res('up', '손에 맞고 위로');
   },
 };
 
-if (typeof module !== 'undefined') module.exports = { BLOCK_RULES, BLOCKING, newBlockPlan, BLOCK_COURSES, BLOCK_COURSE_NAME };
+if (typeof module !== 'undefined') module.exports = { BLOCK_RULES, BLOCKING, newBlockPlan, BLOCK_PAIRS, BLOCK_COURSES, BLOCK_COURSE_NAME };
