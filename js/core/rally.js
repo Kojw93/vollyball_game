@@ -993,7 +993,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     // 공격 종류 (KOVO 기록): 공격 유형의 종류, 뒷줄 선수가 때리면 "후위"
     pendAtk = ev({ k: 'atk', team: A, i: ai, back: !teams[A].front.includes(ai), ty: play ? play.type : 'open', res: null, set,
       nm: play ? play.name : '', sh: a.id, from: a.hit, to: a.land, bn: blk.inBlock.length, pr: blk.called || undefined, pk: blk.guess || undefined }); // 둘째 줄은 플레이 기록용 (js/core/playlog.js)
-    if (a.g) seenBy(D, P[ai], a.id);
+    if (a.g) seenBy(D, P[ai], a);
     const atkName = (play ? play.name + ' · ' : '') + ATTACKS[a.id].name;
     const tgtA = flip(A, a.target);
     if ([DIRECT_PLAY, PUSH_PLAY, DUMP_PLAY].includes(play)) say(tHit, A, ai, `${play.name}!`, word || (play === DIRECT_PLAY ? ATTACKS[a.id].name : ''), 'good');
@@ -1115,10 +1115,14 @@ function rallyBuilder(teams, tl, rand = Math.random) {
 
   // 이 공격수가 때린 것을 막는 팀이 기억해요 (같은 공격수를 볼수록 타이밍과 코스에 적응). 경기 동안 이어져요
   const seenOf = (D, p) => (teams[D].seen ||= {})[p.num];
-  function seenBy(D, p, id) {
+  function seenBy(D, p, a) {
     const o = (teams[D].seen ||= {})[p.num] ||= { n: 0 };
     o.n++;
-    o[id] = (o[id] || 0) + 1;
+    if (a.g.wing) o[a.id] = (o[a.id] || 0) + 1;
+    else if (!SOFT_ATTACKS.includes(a.id)) { // 정면 공격은 어느 쪽으로 때렸는지 (블로커 기준 왼쪽·오른쪽)
+      const M = o.mid ||= { n: 0 }, k = a.pick.s.a < -HIT_RULES.LINE ? 'left' : a.pick.s.a > HIT_RULES.LINE ? 'right' : 'front';
+      M.n++; M[k] = (M[k] || 0) + 1;
+    }
   }
   // 공격 기록 한 줄: 무엇을 보고 골랐는지
   function hitNote(p, a) {
@@ -1134,9 +1138,9 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const B = BLOCK_RULES, DP = teams[D].players, hitter = teams[A].players[ai], guess = read.k, orders = teams[D].orders || {};
     const front = teams[D].front.slice().sort((i, j) => pos(D, i, tSet).x - pos(D, j, tSet).x);
     const netY = D === 'opp' ? RULES.NET_Y - R.NET_GAP : RULES.NET_Y + R.NET_GAP;
-    const leftSide = hitR.x < RULES.COURT_W / 2, out = leftSide ? -1 : 1; // 사이드라인 쪽 (화면 기준)
-    const sideI = leftSide ? front[0] : front[2], midI = front[1], farI = leftSide ? front[2] : front[0];
-    const zone = attackZone(a.hit.x), wing = HITTING.wing(a.hit.x), central = zone === 'M';
+    const leftSide = hitR.x < RULES.COURT_W / 2; let out = leftSide ? -1 : 1; // 사이드라인 쪽 (화면 기준)
+    let sideI = leftSide ? front[0] : front[2], farI = leftSide ? front[2] : front[0];
+    const midI = front[1], wing = HITTING.wing(a.hit.x), central = !wing;
     const tossSense = tierOf(tosser.tossSense), seen = seenOf(D, hitter), quick = play && (play.type === 'quick' || play.type === 'time');
     // 시간차: 가운데 블로커가 속공인 줄 알고 먼저 뜰 확률 = 속이는 미들의 속공 + 때리는 선수의 공격 센스 대 블록 센스. 예측이 맞으면 안 속아요
     let fake = false;
@@ -1147,15 +1151,19 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
     // 막을 코스: 먼저 막는 블로커가 손을 놓을 자리, 돕는 블로커는 바로 옆
     const main = central ? midI : sideI, hitAt = a.hit, d = Math.max(0.3, RULES.NET_Y - hitAt.y);
-    const plan = BLOCKING.angle(DP[main], (orders.course || {})[hitter.num], seen, wing, rand);
+    const plan = BLOCKING.angle(DP[main], (orders[central ? 'mid' : 'course'] || {})[hitter.num], seen, wing, rand);
     const clampX = (x) => Math.max(0.35, Math.min(RULES.COURT_W - 0.35, x));
     const scr = (x) => flip(A, { x, y: RULES.NET_Y }).x; // 공격 팀 기준 x → 화면 x
     const wantX = clampX(scr(hitAt.x + HITTING.dx(wing) * Math.tan((plan.a * Math.PI) / 180) * d));
+    if (central && plan.a) { // 정면 공격의 한쪽 크로스를 막으면, 돕는 블로커는 반대쪽(정면 쪽)에 붙어서 가운데를 지켜요
+      out = -Math.sign(scr(hitAt.x + Math.sign(plan.a)) - scr(hitAt.x));
+      [sideI, farI] = out < 0 ? [front[0], front[2]] : [front[2], front[0]];
+    }
     const third = orders.third === 'never' ? false : orders.third === 'always' ? true : high && rand() < R.HIGH_THIRD;
-    const wide = plan.a >= B.ANGLE.cross; // 크로스를 막으라고 하면 돕는 블로커는 바깥(직선) 쪽 대신 안쪽으로 안 가고, 두 사람이 같이 안쪽으로 가요
+    const wide = !central && plan.a >= B.ANGLE.cross; // 크로스를 막으라고 하면 돕는 블로커는 바깥(직선) 쪽 대신 안쪽으로 안 가고, 두 사람이 같이 안쪽으로 가요
     // 둘이 같은 코스에 붙을지: 붙으면 두 사람이 막을 자리의 양옆에 나눠 서요
     const tight = BLOCKING.tight(DP[main], orders.pair, plan.how, rand), space = tight ? B.TIGHT : B.PAIR;
-    const midX = tight || (wide && !central) ? Math.max(0.35 + space / 2, Math.min(RULES.COURT_W - 0.35 - space / 2, wantX)) : wantX; // 사이드라인 끝에서도 두 사람 간격이 그대로이게
+    const midX = tight || wide ? Math.max(0.35 + space / 2, Math.min(RULES.COURT_W - 0.35 - space / 2, wantX)) : wantX; // 사이드라인 끝에서도 두 사람 간격이 그대로이게
     const want = tight ? { [sideI]: midX + out * B.TIGHT / 2, [midI]: midX - out * B.TIGHT / 2, [farI]: clampX(midX - out * (B.TIGHT / 2 + B.PAIR)) }
       : central ? { [midI]: wantX, [sideI]: clampX(wantX + out * B.PAIR), [farI]: clampX(wantX - out * B.PAIR) }
       : { [sideI]: clampX(midX + (wide ? out * B.PAIR * 0.5 : 0)), [midI]: clampX(midX - out * B.PAIR * (wide ? 0.5 : 1)), [farI]: clampX(midX - out * B.PAIR * (wide ? 1.5 : 2)) };
@@ -1190,17 +1198,17 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       notes.push(`${who(D, midI)} 시간차에 속아서 먼저 뜀`);
     }
     if (guess) mark({ type: 'tag', key: key(D, fake ? sideI : midI), t0: tSet - 0.2, t1: tHit - 0.12, text: guess > 0 ? '⚡ 예측 적중' : '💦 예측 빗나감' });
-    const course = Object.entries(B.ANGLE).sort((x, y) => Math.abs(x[1] - plan.a) - Math.abs(y[1] - plan.a))[0][0];
+    const course = central ? plan.mid : Object.entries(B.ANGLE).sort((x, y) => Math.abs(x[1] - plan.a) - Math.abs(y[1] - plan.a))[0][0];
     // 블로커끼리 막을 코스를 말해요. 붙어 막으면 먼저 막는 블로커만 말하고, 벌려 막으면 저마다 자기 코스를
     const call = (x, lead) => { // 먼저 막는 블로커(lead)는 정한 코스, 돕는 블로커는 나머지 중 자기 자리에서 가장 가까운 코스
       const deg = (Math.atan2((flip(A, { x, y: RULES.NET_Y }).x - hitAt.x) * HITTING.dx(wing), d) * 180) / Math.PI;
-      if (central) return Math.abs(deg) < 15 ? '정면' : '크로스';
+      if (central) return BLOCK_MID_NAME[lead ? course : deg < -15 ? 'left' : deg > 15 ? 'right' : 'front'];
       return BLOCK_COURSE_NAME[lead ? course : Object.keys(B.ANGLE).filter((k) => k !== course).sort((p, q) => Math.abs(B.ANGLE[p] - deg) - Math.abs(B.ANGLE[q] - deg))[0]];
     };
     const both = list.filter((b) => b.tight).length > 1, tSay = Math.max(tSet + 0.05, tHit - 0.8);
     for (const b of list) if (!(both && b.tight && b.i !== main)) bubble('say', key(D, b.i), tSay, tHit, both && b.tight ? `${call(midX, true)} 같이!` : `${call(want[b.i], b.i === main)}!`);
-    if (plan.how === '지시') bubble('say', `coach:${D}`, tSay, tHit + 0.5, `${BLOCK_COURSE_NAME[course]} 막아!`);
-    return { inBlock: list.map((b) => b.i), list, support: ` (${central ? '정면' : BLOCK_COURSE_NAME[course]} 쪽, ${plan.how}${both ? ', 둘이 붙어서' : ''}${notes.length ? ' · ' + notes.join(' · ') : ''})`, useTable, guess, moved: go };
+    if (plan.how === '지시') bubble('say', `coach:${D}`, tSay, tHit + 0.5, `${central ? BLOCK_MID_NAME[course] : BLOCK_COURSE_NAME[course]} 막아!`);
+    return { inBlock: list.map((b) => b.i), list, support: ` (${central ? BLOCK_MID_NAME[course] : BLOCK_COURSE_NAME[course]} 쪽, ${plan.how}${both ? ', 둘이 붙어서' : ''}${notes.length ? ' · ' + notes.join(' · ') : ''})`, useTable, guess, moved: go };
   }
 
   return { incoming, attackPhase, overPass };

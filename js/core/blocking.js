@@ -25,6 +25,8 @@ const BLOCK_RULES = {
   DOUBLE_ARMS: 0.25, DOUBLE_STR: 6,  // 네 손일 때 사이로 빠질 확률의 배수, 공의 힘을 버티는 근력에 더하는 값
   // ---------- 막을 코스 ----------
   ANGLE: { line: 4, cross: 28, short: 53 }, // 감독 지시 코스마다 손을 놓는 각도(도)
+  MID: { front: 0, left: -28, right: 28 }, // 정면 공격 (1/1 사용자: 크로스는 왼쪽·오른쪽을 정해서 막기). 왼쪽·오른쪽은 네트를 보고 선 블로커 기준
+  MID_GUT: 0.65,                     // 정면 공격을 감으로 막을 때 정면에 설 확률. 나머지는 왼쪽·오른쪽 반반
   ANGLE_SEEN: { straight: 5, cross: 27, shortCross: 48 },
   SEEN: 4, CALC: 0.35, CALC_PER: 0.1, // 자율: 같은 공격수를 이만큼 봤으면 자주 온 코스를 계산해서 막을 확률 (나머지는 공격수 정면)
   FRONT: 10,                         // 감으로 막을 때의 각도
@@ -53,7 +55,8 @@ const BLOCK_TYPES = { lead: '리드', commit: '커밋', guess: '게스' };
 const BLOCK_COURSES = ['line', 'cross', 'short']; // 막을 코스 3개 (1/1 사용자 결정: 5개에서 줄임)
 const BLOCK_COURSE_NAME = { line: '직선', cross: '크로스', short: '숏크로스' };
 const BLOCK_PAIRS = { auto: '자율', wide: '벌려 막기', tight: '붙어 막기' }; // 두 블로커의 간격
-const newBlockPlan = () => ({ shape: 'spread', third: 'high', pair: 'auto', type: {}, course: {} }); // type: 우리 선수 번호마다, course: 상대 공격수 번호마다. 없으면 자율
+const BLOCK_MID_NAME = { left: '왼쪽 크로스', front: '정면', right: '오른쪽 크로스' }; // 정면 공격 (블로커가 네트를 보고 섰을 때의 왼쪽·오른쪽)
+const newBlockPlan = () => ({ shape: 'spread', third: 'high', pair: 'auto', type: {}, course: {}, mid: {} }); // type: 우리 선수 번호마다, course·mid: 상대 공격수 번호마다 (사이드 공격 · 정면 공격). 없으면 자율
 const unit01 = (v) => Math.max(0, Math.min(1, v));
 
 const BLOCKING = {
@@ -86,12 +89,19 @@ const BLOCKING = {
   // 먼저 막는 블로커가 손을 놓을 각도. order = 감독이 정한 코스, seen = 이 공격수가 지금까지 때린 것 { n, straight, cross, shortCross }
   angle(p, order, seen, wing, rand) {
     const B = BLOCK_RULES;
+    if (!wing) { // 정면 공격: 정면 · 왼쪽 크로스 · 오른쪽 크로스. seen.mid = { n, front, left, right }
+      const M = seen && seen.mid, pick = (id, how) => ({ a: B.MID[id], how, mid: id });
+      if (B.MID[order] != null && rand() >= this.disobey(p)) return pick(order, '지시');
+      if (M && M.n >= B.SEEN && rand() < B.CALC + tierOf(p.blkSense) * B.CALC_PER) return pick(Object.keys(B.MID).sort((x, y) => (M[y] || 0) - (M[x] || 0))[0], '계산');
+      const r = rand();
+      return pick(r < B.MID_GUT ? 'front' : r < (1 + B.MID_GUT) / 2 ? 'left' : 'right', '감');
+    }
     if (B.ANGLE[order] != null && rand() >= this.disobey(p)) return { a: B.ANGLE[order], how: '지시' };
     if (seen && seen.n >= B.SEEN && rand() < B.CALC + tierOf(p.blkSense) * B.CALC_PER) {
       const id = Object.keys(B.ANGLE_SEEN).sort((x, y) => (seen[y] || 0) - (seen[x] || 0))[0];
-      return { a: wing ? B.ANGLE_SEEN[id] : id === 'straight' ? 0 : 20, how: '계산' };
+      return { a: B.ANGLE_SEEN[id], how: '계산' };
     }
-    return { a: wing ? B.FRONT : 0, how: '감' };
+    return { a: B.FRONT, how: '감' };
   },
 
   // 두 블로커가 같은 코스에 붙을지. order = 감독 지시, how = angle 의 how
@@ -146,4 +156,4 @@ const BLOCKING = {
   },
 };
 
-if (typeof module !== 'undefined') module.exports = { BLOCK_RULES, BLOCKING, newBlockPlan, BLOCK_PAIRS, BLOCK_COURSES, BLOCK_COURSE_NAME };
+if (typeof module !== 'undefined') module.exports = { BLOCK_RULES, BLOCKING, newBlockPlan, BLOCK_PAIRS, BLOCK_COURSES, BLOCK_COURSE_NAME, BLOCK_MID_NAME };

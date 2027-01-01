@@ -247,7 +247,7 @@ function setDefSys(id) {
   ui.squad();
 }
 // 블록 지시와 공격 코스 지시 (12/31·1/1 사용자 결정): 세트 시작 전, 작전타임에만. 안 정하면 선수 자율 (js/core/blocking.js, js/core/hitting.js)
-//  k = 'shape' 진형 · 'third' 3인 블록 · 'pair' 두 블로커의 간격 · 'type' 우리 블로커마다 · 'course' 상대 공격수마다 막을 코스 · 'atk' 우리 공격수마다 노릴 코스
+//  k = 'shape' 진형 · 'third' 3인 블록 · 'pair' 두 블로커의 간격 · 'type' 우리 블로커마다 · 'course' 상대 공격수마다 사이드 공격에서 막을 코스 · 'mid' 정면 공격에서 막을 쪽 · 'atk' 우리 공격수마다 노릴 코스
 //  who = 선수 등번호 (앞의 셋은 없음), v = 고른 값 (null = 자율). 상대 공격수마다 정한 코스는 우리 블로커가 바뀌어도 그대로예요
 const THIRD_BLOCK = { never: '안 뜀', high: '높은 공만', always: '갈 수 있으면' };
 function setTactic(k, who, v) {
@@ -258,6 +258,8 @@ function setTactic(k, who, v) {
   else if (k === 'pair' && BLOCK_PAIRS[v]) P.pair = v;
   else if (k === 'course' && BLOCK_COURSES.includes(v)) {
     if (P.course[who] === v) delete P.course[who]; else P.course[who] = v; // 켜진 버튼을 다시 누르면 자율
+  } else if (k === 'mid' && BLOCK_MID_NAME[v]) {
+    if (P.mid[who] === v) delete P.mid[who]; else P.mid[who] = v;
   } else if (k === 'type' || k === 'atk') {
     const o = k === 'type' ? P.type : match.atkCourse;
     if (v && (k === 'type' ? BLOCK_TYPES : ATK_COURSE)[v]) o[who] = v; else delete o[who];
