@@ -76,10 +76,10 @@ function renderStart() {
       <p class="note st-center">빈 세이브 슬롯에 새로 저장돼요.</p>`;
   } else if (startView === 'teams') {
     const same = teamPick.our === teamPick.opp;
-    const grid = (side) => `<div class="st-teams">${TEAM_DATA.map((t) => `<button class="st-team ${teamPick[side] === t.id ? 'on' : ''}" data-tside="${side}" data-tid="${t.id}">
-      <b><i class="team-dot" style="background:${t.color.home}"></i> ${escapeHtml(t.name)}</b><small>${escapeHtml(t.full)}</small></button>`).join('')}</div>`;
+    const grid = (side) => `<div class="st-teams">${practiceTeams().map((t) => `<button class="st-team ${teamPick[side] === t.id ? 'on' : ''}" data-tside="${side}" data-tid="${t.id}">
+      <b><i class="team-dot" style="background:${t.color.home}"></i> ${escapeHtml(t.pickName || t.name)}</b><small>${escapeHtml(t.full)}</small></button>`).join('')}</div>`;
     const info = (side) => { const t = teamInfo(teamPick[side]); return `${escapeHtml(t.full)}${t.coach ? ` · 감독 ${escapeHtml(t.coach)}` : ''}`; };
-    const at = courtPick || teamPick.our;
+    const at = courtPick || baseTeam(teamPick.our);
     const courts = `<div class="st-courts">${HOME_COURTS.map((c) => `<button class="st-court ${at === c.id ? 'on' : ''}" data-court="${c.id}" aria-pressed="${at === c.id}">
       <img src="img/arenas/${c.id}-small.webp" alt="" width="320" height="181"><b>${escapeHtml(c.name)}</b><small>${escapeHtml(teamInfo(c.id).name)} 홈</small></button>`).join('')}</div>`;
     html = `<button class="st-back" data-st="${teamSlot && !teamSlot.fresh ? 'game' : 'options'}">← 뒤로</button>
@@ -89,7 +89,7 @@ function renderStart() {
       <h3 class="st-side">🏟️ 경기할 코트 <small>안 고르면 우리 팀 홈 경기장에서 해요.</small></h3>${courts}
       ${same ? '<p class="note bad st-center">우리 팀과 상대 팀은 다른 팀으로 골라 주세요.</p>' : ''}
       <button class="st-big st-go" data-st-play="1" ${same ? 'disabled' : ''}>경기 시작</button>
-      <p class="note st-center">V-리그 여자부 2026-27 실제 선수 명단이에요. 능력치는 실제 기록으로 정했어요 (팀워크·점프력·체력은 임시값).${teamSlot && !teamSlot.fresh ? ' 팀을 바꾸면 지금 하던 경기는 1세트 0:0부터 새로 시작해요.' : ''}</p>`;
+      <p class="note st-center">V-리그 여자부 2026-27 실제 선수 명단이에요. 원더독스는 방송 시즌 1 · 시즌 2 명단이에요. 능력치는 실제 기록으로 정했어요 (팀워크·점프력·체력은 임시값).${teamSlot && !teamSlot.fresh ? ' 팀을 바꾸면 지금 하던 경기는 1세트 0:0부터 새로 시작해요.' : ''}</p>`;
   } else {
     html = `${back}<h2 class="st-ask">이어하기</h2>
       <p class="note st-center">슬롯 하나에는 연습 경기 · 리그 · 시나리오 중 하나만 저장돼요.</p>
@@ -169,7 +169,7 @@ function playTeams() {
   const { n, fresh, over } = teamSlot;
   const key = (k) => storeKey(k, n, 'practice');
   const get = (k) => { try { return JSON.parse(rawGet(key(k))); } catch (e) { return null; } };
-  const saveCourt = () => rawSet(key('vb_court_v1'), JSON.stringify(courtPick || teamPick.our));
+  const saveCourt = () => rawSet(key('vb_court_v1'), JSON.stringify(courtPick || baseTeam(teamPick.our)));
   if (fresh) {
     if (over) clearSlot(n);
     saveFormat(n);

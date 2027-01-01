@@ -68,10 +68,19 @@ const TEAM_DATA = [
 const TEAM_POS_ORDER = ['S', 'OH', 'OP', 'MB', 'L'];
 // 처음 시작할 때 두 팀 (임시)
 const DEFAULT_TEAMS = { our: 'hk', opp: 'gs' };
-// 리그 밖의 팀 (시나리오 팀 등, js/core/scenario.js 가 넣어요). 연습 경기 팀 고르기에는 안 보여요
+// 리그 밖의 팀 (시나리오 팀 등, js/core/scenario.js 가 넣어요). pickName 이 있는 팀만 연습 경기 팀 고르기에 보여요
 const EXTRA_TEAMS = [];
 const isTeamId = (id) => TEAM_DATA.some((t) => t.id === id) || EXTRA_TEAMS.some((t) => t.id === id);
 const teamInfo = (id) => TEAM_DATA.find((t) => t.id === id) || EXTRA_TEAMS.find((t) => t.id === id) || TEAM_DATA[0];
+// 연습 경기에서 고를 수 있는 팀: 리그 7팀 + 원더독스 (2027-01-01 사용자 요청)
+const practiceTeams = () => [...TEAM_DATA, ...EXTRA_TEAMS.filter((t) => t.pickName)];
+// 같은 구단의 다른 시즌이면 원래 구단 id (경기장과 감독은 구단 하나에 하나예요)
+const baseTeam = (id) => teamInfo(id).club || id;
+// 두 팀의 이름 { our, opp }. 이름이 같으면(원더독스 시즌 1 vs 시즌 2) 시즌까지 붙여요
+function teamNames(teams) {
+  const a = teamInfo(teams.our), b = teamInfo(teams.opp), same = a.name === b.name;
+  return { our: (same && a.pickName) || a.name, opp: (same && b.pickName) || b.name };
+}
 
 // "11 김수지(C) 188" → { num: 11, name: '김수지', captain: 'C', injured: false, height: 188 }
 //  키가 없으면 height: null
@@ -276,8 +285,7 @@ function teamKits(teams) {
 
 // 화면·기록에 쓰는 팀 이름 바꾸기 (js/core/rally.js 의 TEAM_NAME)
 function applyTeamNames(teams) {
-  TEAM_NAME.our = teamInfo(teams.our).name;
-  TEAM_NAME.opp = teamInfo(teams.opp).name;
+  Object.assign(TEAM_NAME, teamNames(teams));
 }
 
 if (typeof module !== 'undefined') module.exports = { TEAM_DATA, EXTRA_TEAMS, teamKits, colorGap, buildTeam, teamInfo, parsePlayer };

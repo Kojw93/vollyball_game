@@ -10,7 +10,7 @@ function slotSummary(n) {
   const out = { n, type, format: formatId(slotLoad(n, 'vb_format_v1', 'real')), active: n === activeSlot, used: !!type || slotUsed(n), savedAt: slotSavedAt(n), teams: null, season: null, match: null, scenario: null };
   if (!out.used) return out;
   const t = { ...DEFAULT_TEAMS, ...slotLoad(n, 'vb_teams_v1', {}) };
-  out.teams = { our: teamInfo(t.our).name, opp: teamInfo(t.opp).name };
+  out.teams = teamNames(t);
   out.season = slotLoad(n, 'vb_seasoninfo_v1', null); // js/core/history.js seasonInfo
   const sc = slotLoad(n, 'vb_scenario_v1', null);
   const info = sc && typeof scenarioInfo === 'function' && scenarioInfo(sc.id);

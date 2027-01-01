@@ -95,7 +95,7 @@ function benchFrame(who, wear, how) {
 // 그 팀의 감독이 COACHES 의 몇 번째인지
 function coachNo(id) {
   const last = BENCH.COACHES.length - 1, n = TEAM_DATA.findIndex((t) => t.id === id);
-  if (id === 'wd') return last;
+  if (baseTeam(id) === 'wd') return last;
   return (n < 0 ? [...String(id)].reduce((s, c) => s + c.charCodeAt(0), 0) : n) % last;
 }
 // 지금 있는 감독과 코치: [{ who, wear, how, x, y, h 발(앉으면 엉덩이) 높이 }]

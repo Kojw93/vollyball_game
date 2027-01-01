@@ -21,7 +21,7 @@ const HOME_COURTS = [
   { id: 'wd', name: '안산 김연경체육관', floor: ['#e27a2c', '#eeb596', '#2bb3b0'], seats: ['#1f4d3a', '#b8324a'], word: '#ffffff' },
 ];
 const SCENARIO_COURT = 'wd';
-const homeCourt = (id) => HOME_COURTS.find((c) => c.id === id) || null;
+const homeCourt = (id) => HOME_COURTS.find((c) => c.id === baseTeam(id)) || null;
 
 // 연습 경기에서 고른 경기장 (js/view/start.js playTeams 가 저장해요. 경기 중에는 안 바뀌어서 한 번만 읽어요)
 let pickedCourt;
@@ -47,7 +47,7 @@ function leagueHome() {
 function homeSide() {
   if (appMode === 'scenario') return 'our'; // 시나리오의 원더독스는 시즌마다 팀 id 가 달라요
   const { id } = courtNow();
-  return game.teams.our === id ? 'our' : game.teams.opp === id ? 'opp' : null;
+  return baseTeam(game.teams.our) === id ? 'our' : baseTeam(game.teams.opp) === id ? 'opp' : null;
 }
 // 그림 파일 이름. kind = '' 빈 경기장 | '-crowd' 관중 | '-ads' 바닥 광고
 function courtFile(id, kind) {
