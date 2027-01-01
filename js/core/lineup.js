@@ -247,17 +247,17 @@ function setDefSys(id) {
   ui.squad();
 }
 // 블록 지시와 공격 코스 지시 (12/31·1/1 사용자 결정): 세트 시작 전, 작전타임에만. 안 정하면 선수 자율 (js/core/blocking.js, js/core/hitting.js)
-//  k = 'shape' 진형 · 'third' 3인 블록 · 'type' 우리 블로커마다 · 'course' 상대 공격수마다 막을 코스 · 'atk' 우리 공격수마다 노릴 코스
-//  who = 선수 등번호 (앞의 둘은 없음), v = 고른 값 (null = 자율). 상대 공격수마다 정한 코스는 우리 블로커가 바뀌어도 그대로예요
+//  k = 'shape' 진형 · 'third' 3인 블록 · 'pair' 두 블로커의 간격 · 'type' 우리 블로커마다 · 'course' 상대 공격수마다 막을 코스 · 'atk' 우리 공격수마다 노릴 코스
+//  who = 선수 등번호 (앞의 셋은 없음), v = 고른 값 (null = 자율). 상대 공격수마다 정한 코스는 우리 블로커가 바뀌어도 그대로예요
 const THIRD_BLOCK = { never: '안 뜀', high: '높은 공만', always: '갈 수 있으면' };
 function setTactic(k, who, v) {
   if (!defWindowOpen()) { ui.hint('⚠ 블록과 코스 지시는 세트 시작 전이나 작전타임에만 바꿀 수 있어요'); return; }
   const P = match.blkPlan;
   if (k === 'shape' && BLOCK_SHAPES[v]) { P.shape = v; if (game.phase !== 'lineup') placeOpp(); }
   else if (k === 'third' && THIRD_BLOCK[v]) P.third = v;
+  else if (k === 'pair' && BLOCK_PAIRS[v]) P.pair = v;
   else if (k === 'course' && BLOCK_COURSES.includes(v)) {
-    const next = blockCourseToggle(P.course[who], v);
-    if (next) P.course[who] = next; else delete P.course[who];
+    if (P.course[who] === v) delete P.course[who]; else P.course[who] = v; // 켜진 버튼을 다시 누르면 자율
   } else if (k === 'type' || k === 'atk') {
     const o = k === 'type' ? P.type : match.atkCourse;
     if (v && (k === 'type' ? BLOCK_TYPES : ATK_COURSE)[v]) o[who] = v; else delete o[who];
@@ -268,13 +268,6 @@ function setTactic(k, who, v) {
   ui.squad();
 }
 const ATK_COURSE = { cross: '크로스 위주', straight: '스트레이트 위주' };
-// 버튼 3개(직선·크로스·숏크로스)를 눌렀을 때: 이웃한 둘이 켜지면 그 사이, 다시 누르면 꺼져요
-function blockCourseToggle(cur, b) {
-  const on = blockCourseParts(cur), near = on.length === 1 && Math.abs(BLOCK_COURSES.indexOf(on[0]) - BLOCK_COURSES.indexOf(b)) === 1;
-  const next = on.includes(b) ? on.filter((x) => x !== b) : near ? [...on, b] : [b];
-  return next.length === 2 ? (next.includes('line') ? 'lineCross' : 'crossShort') : next[0] || null;
-}
-const blockCourseParts = (c) => (c === 'lineCross' ? ['line', 'cross'] : c === 'crossShort' ? ['cross', 'short'] : c ? [c] : []);
 // 화면용: 지금 로테이션에서 그 팀이 할 수 있는 공격 유형 (why = 못 하는 이유, i = 때리는 선수 slot 또는 null)
 //  우리 팀은 공격 지시, 상대 팀은 공격 예측에 써요
 function playChoices(team) {

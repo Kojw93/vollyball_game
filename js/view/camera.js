@@ -35,8 +35,8 @@ let floorPass = null; // 그림판에 그리는 중이면 원래 ctx·scale 을 
 // 화면에 무엇을 보여줄지 (계산에는 영향 없음)
 const display = {
   showRecv: load('vb_showrecv_v1', true), // 리시브 원들을 화면에 보여줄지 (전체 켜기/끄기)
-  // 범위별로 보여줄지: 서브 전 예측, 낙하 예상, 리시브 범위, 다이빙 범위, 수비 인지 범위, 서로 미룰 수 있는 띠, 토스 공격 자리, 공격 목표, 공격 범위
-  layers: { pre: true, post: true, rng: true, dive: true, aware: true, mc: true, toss: true, atk: true, reach: true, ...load('vb_layers_v1', {}) },
+  // 범위별로 보여줄지: 서브 전 예측, 낙하 예상, 리시브 범위, 다이빙 범위, 수비 인지 범위, 서로 미룰 수 있는 띠, 토스 공격 자리, 공격 목표, 공격 범위, 말풍선
+  layers: { pre: true, post: true, rng: true, dive: true, aware: true, mc: true, toss: true, atk: true, reach: true, talk: true, ...load('vb_layers_v1', {}) },
   // 코트 체인지(2세트 뒤, 5세트 동전 던지기와 8점)를 화면에 보여줄지. 중계 시점은 실제 중계처럼 처음부터 켜져 있고,
   //  다른 시점은 우리 팀이 늘 아래에 있도록 처음엔 꺼져 있어요
   tvFlip: load('vb_tvflip_v1', true),

@@ -348,6 +348,9 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   let pendWin = null; // 경합에서 이긴 블로커 { team, i, atk }: 공이 그대로 떨어지면 블로킹 득점
   let pendEff = null; // 원터치를 한 블로커 (자기 팀이 받아 올리면 유효블로킹)
   const mark = (m) => tl.marks.push(m);
+  // 말풍선 (1/1 사용자, 그림은 js/view/marks.js drawBubbles). kind: 'think' 속마음 · 'say' 말 · 'alert' 속았을 때 느낌표. who = 'our:3' 또는 'coach:our'
+  //  from = 공이 오는 쪽 선수: 공에 안 가리게 그 반대쪽 옆에 붙여요
+  const bubble = (kind, who, t0, t1, text = '!', from) => mark({ type: 'bubble', layer: 'talk', kind, key: who, t0, t1, text, from });
   const ball = (s) => { tl.balls.push(s); tl.lastBall = s; return s; };
   // 방금 날아온 공을 아무도 못 건드림 → 그 공 구간을 빼고, 바닥까지 늘린 구간을 돌려줌
   const missed = () => flyOn(tl.balls.pop());
@@ -754,6 +757,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     pose(A, st.index, st.toss === 'under' ? 'receive' : st.jump ? 'setJump' : 'set', tSet);
     const setEv = ev({ k: 'set', team: A, i: st.index, ok: false, how: play ? how : '', er: st.err, hi: high || undefined });
     const sk = key(A, st.index);
+    bubble('think', sk, tSet - 0.6, tSet + 0.5, `${play ? play.name : '넘기기'}!`);
+    if (by) bubble('say', `coach:${A}`, tSet - 0.9, tSet + 0.5, `${play.name}!`);
     mark({ type: 'face', key: sk, t0: t + st.go, t1: tSet + 0.3, dir: flipDir(A, st.facing) });
     mark({ type: 'text', t0: tSet - 0.25, t1: tSet + st.flight, follow: sk, dy: -1.35, box: true,
       text: `${high ? '2단 연결' : TOSS_QUAD[st.quad].label} · ${TOSSES[st.toss].name}${st.hard ? ' (어려움)' : ''}`, color: st.hard ? '#ff9f5a' : '#ffd23f' });
@@ -803,6 +808,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const called = teams[D].guess, read = R.GUESS.read(called, choice && choice.id, attackZone(st.target.x), st.flight);
     const tGo = tSet - read.k * (read.k > 0 ? R.GUESS.LEAD : R.GUESS.LATE);
     if (called) log(D, `상대 공격 예측: ${PLAYS[called].name} → ${read.k > 0 ? '맞음! 먼저 움직임' : `틀림 (${st.label}), ${read.k < 0 ? '늦게 움직임' : '방향은 맞지만 예측보다 느린 공'}`}${read.k && st.flight >= R.GUESS.SLOW ? ' · 높은 공이라 차이는 작음' : ''}`);
+    if (called) bubble('say', `coach:${D}`, tSet - 0.9, tSet + 0.3, `${PLAYS[called].name} 막아!`);
     const blk = moveBlockers(D, A, ai, a, { hitR, tSet, tHit, play, grade, high, read, tGo, tosser: P[st.index], midLate: st.jump && !(read.k > 0) ? TOSS_RULES.JUMP.LATE : 0 });
     blk.called = called;
     // 수비 대형: 블록에 안 뜨는 선수들이 공격이 오는 쪽을 보고 수비 자리로 (js/core/formation.js DEF_TABLE)
@@ -835,6 +841,10 @@ function rallyBuilder(teams, tl, rand = Math.random) {
         const reads = back.filter((k) => rand() < R.DEF_READ + (tierOf(teams[D].players[k].predict) - tierOf(P[ai].atkSense)) * R.DEF_READ_PER);
         // 못 읽은 수비수는 강타를 기다리다가 팁·연타에 늦게 나와요
         blk.reads = Object.fromEntries(back.map((k) => [k, reads.includes(k) ? -R.DEF_READ_T : SOFT_ATTACKS.includes(a.id) ? R.SOFT_LATE : 0]));
+        bubble('think', ak, Math.max(tSet + 0.05, tHit - 0.7), tHit + 0.35, `${ATTACKS[a.id].name}!`, sk);
+        // 강타인 줄 알고 기다리다 속은 수비수: 공이 떨어질 곳에서 가장 가까운 한 명만
+        const fooled = SOFT_ATTACKS.includes(a.id) ? back.slice().sort((p, q) => dist(flip(A, pos(D, p, tHit)), a.land) - dist(flip(A, pos(D, q, tHit)), a.land))[0] : null;
+        if (fooled != null && !reads.includes(fooled)) bubble('alert', key(D, fooled), tHit, tHit + 0.9);
       }
     }
 
@@ -883,13 +893,14 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const gap = ([, x, y]) => Math.min(...free.map((q) => dist(q, { x, y })));
     const [only, x, y] = TOSS_RULES.DUMP.SPOTS.reduce((m, o) => (gap(o) > gap(m) ? o : m));
     const a = ATTACK_RULES.plan(p, flip(A, pos(A, i, tSet)), { land: { x: cT.x, y: cT.y }, target: { x: cT.x, y: cT.y }, err: 0, fail: false }, rand, { ...DUMP_PLAY, only, aim: { x, y } });
+    bubble('think', key(A, i), tSet - 0.6, tSet + 0.3, '2단 공격!');
     act(A, i, 'attack');
     pose(A, i, 'setJump', tSet); // 끝까지 토스처럼 보여요
     log(A, `${who(A, i)} 토스하는 척하면서 2단 공격 (상대가 속을 확률 ${Math.round(fool * 100)}%) → ${fooled ? '속음' : '안 속음'}`);
     let inBlock = [];
     if (fooled) skip.forEach((k) => {
       pose(D, k, 'block', tSet + 0.25);
-      mark({ type: 'tag', key: key(D, k), t0: tSet, t1: tSet + 0.8, text: '😵 속음' });
+      bubble('alert', key(D, k), tSet, tSet + 0.8);
     });
     else {
       tlMove(tl, key(D, b), tSet - 0.45, { x: c.x, y: RULES.NET_Y + (D === 'our' ? R.NET_GAP : -R.NET_GAP) }, FORMATION_RULES.runSpeed(teams[D].players[b]));
@@ -1142,8 +1153,11 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const wantX = clampX(scr(hitAt.x + HITTING.dx(wing) * Math.tan((plan.a * Math.PI) / 180) * d));
     const third = orders.third === 'never' ? false : orders.third === 'always' ? true : high && rand() < R.HIGH_THIRD;
     const wide = plan.a >= B.ANGLE.cross; // 크로스를 막으라고 하면 돕는 블로커는 바깥(직선) 쪽 대신 안쪽으로 안 가고, 두 사람이 같이 안쪽으로 가요
-    const midX = wide && !central ? Math.max(0.35 + B.PAIR / 2, Math.min(RULES.COURT_W - 0.35 - B.PAIR / 2, wantX)) : wantX; // 사이드라인 끝에서도 두 사람 간격이 그대로이게
-    const want = central ? { [midI]: wantX, [sideI]: clampX(wantX + out * B.PAIR), [farI]: clampX(wantX - out * B.PAIR) }
+    // 둘이 같은 코스에 붙을지: 붙으면 두 사람이 막을 자리의 양옆에 나눠 서요
+    const tight = BLOCKING.tight(DP[main], orders.pair, plan.how, rand), space = tight ? B.TIGHT : B.PAIR;
+    const midX = tight || (wide && !central) ? Math.max(0.35 + space / 2, Math.min(RULES.COURT_W - 0.35 - space / 2, wantX)) : wantX; // 사이드라인 끝에서도 두 사람 간격이 그대로이게
+    const want = tight ? { [sideI]: midX + out * B.TIGHT / 2, [midI]: midX - out * B.TIGHT / 2, [farI]: clampX(midX - out * (B.TIGHT / 2 + B.PAIR)) }
+      : central ? { [midI]: wantX, [sideI]: clampX(wantX + out * B.PAIR), [farI]: clampX(wantX - out * B.PAIR) }
       : { [sideI]: clampX(midX + (wide ? out * B.PAIR * 0.5 : 0)), [midI]: clampX(midX - out * B.PAIR * (wide ? 0.5 : 1)), [farI]: clampX(midX - out * B.PAIR * (wide ? 1.5 : 2)) };
     const useTable = !!(teams[D].roles && teams[D].defSys);
     const go = [sideI, midI, ...(third ? [farI] : [])], list = [], notes = [];
@@ -1158,26 +1172,35 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       tlMove(tl, key(D, i), Math.max(tSet - 0.45, t0), to, BLOCKING.speed(p));
       if ((fake && i === midI) || early.includes(i)) continue;
       const jumpEarly = type === 'commit' && i === midI && !mine && quickOk && tHit - tSet < 0.9; // 속공에 커밋해서 먼저 떴는데 다른 공격
-      if (jumpEarly) { pose(D, i, 'block', tSet + 0.35); mark({ type: 'tag', key: key(D, i), t0: tSet + 0.2, t1: tHit + 0.3, text: '커밋 😵' }); notes.push(`${who(D, i)} 속공에 커밋해서 못 뜸`); continue; }
+      if (jumpEarly) { pose(D, i, 'block', tSet + 0.35); mark({ type: 'tag', key: key(D, i), t0: tSet + 0.2, t1: tHit + 0.3, text: '커밋' }); bubble('alert', key(D, i), tSet + 0.35, tHit + 0.3); notes.push(`${who(D, i)} 속공에 커밋해서 못 뜸`); continue; }
       const at = pos(D, i, tHit), gap = Math.abs(at.x - to.x);
       if (gap > B.GAP || Math.abs(at.y - RULES.NET_Y) > 1.2) { notes.push(`${who(D, i)} 늦어서 못 뜸`); continue; }
       const dt = BLOCKING.timing(p, hitter, seen, guess > 0 ? 0.6 : guess < 0 ? 1.4 : 1, tHit - tSet, rand), low = Math.min(B.LOW_MAX, B.TIME_LOW * dt * dt) + gap * B.GAP_LOW;
       const x = flip(A, at).x;
-      list.push({ i, p, x, at: x, tip: BLOCKING.tip(p) - low, dt });
+      list.push({ i, p, x, at: x, tip: BLOCKING.tip(p) - low, dt, tight: tight && i !== farI });
       notes.push(`${who(D, i)} ${BLOCK_TYPES[type]}${gap > 0.15 ? ', 조금 늦음' : ''}${Math.abs(dt) > B.BAD_HAND ? ', 타이밍 안 맞음' : ''} 손끝 ${Math.round((BLOCKING.tip(p) - low) * 100)}cm`);
     }
     // 반대쪽 선수: 수비 대형이 있으면 3m 라인 쪽으로 내려오고(attackPhase), 없으면 그 자리 네트 앞
     if (!third && !useTable) tlMove(tl, key(D, farI), tGo, { x: pos(D, farI, tSet).x, y: netY }, BLOCKING.speed(DP[farI]));
-    early.forEach((i) => { pose(D, i, 'block', tSet + read.jump); mark({ type: 'tag', key: key(D, i), t0: tSet + read.jump - 0.15, t1: tHit + 0.4, text: '😵 먼저 뜀' }); });
+    early.forEach((i) => { pose(D, i, 'block', tSet + read.jump); mark({ type: 'tag', key: key(D, i), t0: tSet + read.jump - 0.15, t1: tHit + 0.4, text: '먼저 뜀' }); bubble('alert', key(D, i), tSet + read.jump, tHit + 0.4); });
     if (early.length) log(D, `블로커가 예측한 타이밍에 먼저 뜸: ${early.map((i) => who(D, i)).join(', ')}`);
     if (fake) {
       pose(D, midI, 'block', tSet + 0.3); // 속공인 줄 알고 먼저 뜀
-      mark({ type: 'tag', key: key(D, midI), t0: tSet + 0.1, t1: tHit + 0.5, text: '😵 속음' });
+      bubble('alert', key(D, midI), tSet + 0.3, tHit + 0.5);
       notes.push(`${who(D, midI)} 시간차에 속아서 먼저 뜀`);
     }
     if (guess) mark({ type: 'tag', key: key(D, fake ? sideI : midI), t0: tSet - 0.2, t1: tHit - 0.12, text: guess > 0 ? '⚡ 예측 적중' : '💦 예측 빗나감' });
     const course = Object.entries(B.ANGLE).sort((x, y) => Math.abs(x[1] - plan.a) - Math.abs(y[1] - plan.a))[0][0];
-    return { inBlock: list.map((b) => b.i), list, support: ` (${central ? '정면' : BLOCK_COURSE_NAME[course]} 쪽, ${plan.how}${notes.length ? ' · ' + notes.join(' · ') : ''})`, useTable, guess, moved: go };
+    // 블로커끼리 막을 코스를 말해요. 붙어 막으면 먼저 막는 블로커만 말하고, 벌려 막으면 저마다 자기 코스를
+    const call = (x, lead) => { // 먼저 막는 블로커(lead)는 정한 코스, 돕는 블로커는 나머지 중 자기 자리에서 가장 가까운 코스
+      const deg = (Math.atan2((flip(A, { x, y: RULES.NET_Y }).x - hitAt.x) * HITTING.dx(wing), d) * 180) / Math.PI;
+      if (central) return Math.abs(deg) < 15 ? '정면' : '크로스';
+      return BLOCK_COURSE_NAME[lead ? course : Object.keys(B.ANGLE).filter((k) => k !== course).sort((p, q) => Math.abs(B.ANGLE[p] - deg) - Math.abs(B.ANGLE[q] - deg))[0]];
+    };
+    const both = list.filter((b) => b.tight).length > 1, tSay = Math.max(tSet + 0.05, tHit - 0.8);
+    for (const b of list) if (!(both && b.tight && b.i !== main)) bubble('say', key(D, b.i), tSay, tHit, both && b.tight ? `${call(midX, true)} 같이!` : `${call(want[b.i], b.i === main)}!`);
+    if (plan.how === '지시') bubble('say', `coach:${D}`, tSay, tHit + 0.5, `${BLOCK_COURSE_NAME[course]} 막아!`);
+    return { inBlock: list.map((b) => b.i), list, support: ` (${central ? '정면' : BLOCK_COURSE_NAME[course]} 쪽, ${plan.how}${both ? ', 둘이 붙어서' : ''}${notes.length ? ' · ' + notes.join(' · ') : ''})`, useTable, guess, moved: go };
   }
 
   return { incoming, attackPhase, overPass };

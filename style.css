@@ -190,6 +190,7 @@ td.reach { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .lg.toss { border-color: #ffd23f; border-top-style: dashed; }
 .lg.atk { border-color: #ff6b4a; }
 .lg.reach { height: 8px; border: none; background: linear-gradient(90deg, #ff4678, #f0e150, #28d75f); }
+.lg.talk { height: 9px; border: 1.5px solid #8a97ab; border-radius: 5px; background: #fff; }
 #recvLegend label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
 
 /* 감독 모드 */

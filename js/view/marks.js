@@ -53,6 +53,59 @@ function drawRallyMarks(t) {
       else label(m.text, x, y, m.color, h);
     }
   }
+  drawBubbles(t);
+}
+
+// ---------- 말풍선 (1/1 사용자: 심리전이 잘 보이게) ----------
+//  think 속마음(구름, 상대는 못 들어요) · say 말(네모) · alert 속은 선수의 느낌표. 만드는 곳은 js/core/rally.js bubble
+function drawBubbles(t) {
+  if (!display.layers.talk) return;
+  const done = [], s = Math.max(scale, 20);
+  for (const m of activeMarks(t)) {
+    if (m.type !== 'bubble') continue;
+    const [team, i] = m.key.split(':'), alert = m.kind === 'alert', think = m.kind === 'think';
+    let c;
+    if (team === 'coach') {
+      const o = benchStaff().find((q) => q.how === 'stand' && q.team === i);
+      if (!o) continue;
+      c = arenaP(o.x, o.y, tiltOn() ? 2.1 : 0.4);
+    } else {
+      const q = tlPos(game.shot.tl, m.key, t);
+      c = P(q.x, q.y, !tiltOn() ? (alert ? 0.5 : m.kind === 'say' ? 1.4 : m.from ? 0 : 2.2) : m.from ? 1.9 : alert ? 2.3 : m.kind === 'say' ? TAG_BLOCK_H : 2.9);
+    }
+    ctx.font = fontOf(10, alert ? s * 0.6 : s * 0.36);
+    const H = alert ? s * 0.72 : s * 0.58, w = alert ? H : ctx.measureText(m.text).width + s * 0.4, tail = s * 0.2;
+    // 다른 글자(머리 위 상태 글자)보다 위에. 말풍선끼리 겹치면 더 위로 쌓아요
+    let mid = c.X;
+    if (m.from) { // 네트가 세로인 시점은 네트 반대쪽(블로커를 안 가리게), 나머지는 세터 반대쪽
+      const q = tlPos(game.shot.tl, m.key, t), f = tlPos(game.shot.tl, m.from, t), away = P(q.x, q.y + (q.y < RULES.NET_Y ? -2 : 2)).X - P(q.x, q.y).X;
+      mid += (Math.abs(away) > s ? Math.sign(away) : P(f.x, f.y).X > c.X ? -1 : 1) * (w / 2 + s * 0.3);
+    }
+    const box = { x: Math.max(3, Math.min(canvas.width / dpr - w - 3, mid - w / 2)), y: c.Y - s * 0.35 - tail - H, w, h: H };
+    for (let k = 0; k < done.length; k++) {
+      const q = done[k];
+      if (box.x < q.x + q.w && box.x + w > q.x && box.y < q.y + q.h && box.y + H > q.y) { box.y = q.y - H - 2; k = -1; }
+    }
+    done.push(box);
+    const bot = box.y + H, tx = Math.max(box.x + s * 0.2, Math.min(box.x + w - s * 0.2, c.X));
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, (t - m.t0) / 0.1, (m.t1 - t) / 0.15));
+    ctx.fillStyle = alert ? '#ffd23f' : '#ffffff';
+    ctx.strokeStyle = alert ? '#d6322c' : think ? '#8a97ab' : '#1b2a41';
+    ctx.lineWidth = 1.5;
+    if (think) { // 꼬리 대신 작은 동그라미 둘
+      for (const [dy, r] of [[0.09, 0.07], [0.22, 0.045]]) { ctx.beginPath(); ctx.arc(tx, bot + dy * s, r * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    }
+    roundRect(box.x, box.y, w, H, think || alert ? H / 2 : s * 0.12); ctx.fill(); ctx.stroke();
+    if (!think && !alert) {
+      ctx.beginPath(); ctx.moveTo(tx - s * 0.1, bot - 1); ctx.lineTo(tx, bot + tail); ctx.lineTo(tx + s * 0.1, bot - 1); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(tx - s * 0.1, bot); ctx.lineTo(tx, bot + tail); ctx.lineTo(tx + s * 0.1, bot); ctx.stroke();
+    }
+    ctx.fillStyle = alert ? '#d6322c' : '#1b2a41';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(m.text, box.x + w / 2, box.y + H / 2 + 1);
+    ctx.restore();
+  }
 }
 
 // ---------- 공격 범위 (1/1 사용자 디자인) ----------
