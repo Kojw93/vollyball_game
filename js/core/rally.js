@@ -1142,8 +1142,9 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const wantX = clampX(scr(hitAt.x + HITTING.dx(wing) * Math.tan((plan.a * Math.PI) / 180) * d));
     const third = orders.third === 'never' ? false : orders.third === 'always' ? true : high && rand() < R.HIGH_THIRD;
     const wide = plan.a >= B.ANGLE.cross; // 크로스를 막으라고 하면 돕는 블로커는 바깥(직선) 쪽 대신 안쪽으로 안 가고, 두 사람이 같이 안쪽으로 가요
+    const midX = wide && !central ? Math.max(0.35 + B.PAIR / 2, Math.min(RULES.COURT_W - 0.35 - B.PAIR / 2, wantX)) : wantX; // 사이드라인 끝에서도 두 사람 간격이 그대로이게
     const want = central ? { [midI]: wantX, [sideI]: clampX(wantX + out * B.PAIR), [farI]: clampX(wantX - out * B.PAIR) }
-      : { [sideI]: clampX(wantX + (wide ? out * B.PAIR * 0.5 : 0)), [midI]: clampX(wantX - out * B.PAIR * (wide ? 0.5 : 1)), [farI]: clampX(wantX - out * B.PAIR * (wide ? 1.5 : 2)) };
+      : { [sideI]: clampX(midX + (wide ? out * B.PAIR * 0.5 : 0)), [midI]: clampX(midX - out * B.PAIR * (wide ? 0.5 : 1)), [farI]: clampX(midX - out * B.PAIR * (wide ? 1.5 : 2)) };
     const useTable = !!(teams[D].roles && teams[D].defSys);
     const go = [sideI, midI, ...(third ? [farI] : [])], list = [], notes = [];
     const quickOk = '#+'.includes(grade) && teams[A].players.some((p, i) => p.pos === 'MB' && teams[A].front.includes(i));

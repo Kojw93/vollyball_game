@@ -16,6 +16,7 @@ const BLOCK_RULES = {
   GAP: 0.95,                         // 막을 자리까지 이만큼(m) 넘게 남으면 아예 안 떠요
   GAP_LOW: 0.16,                     // 자리까지 1m 모자랄 때마다 손이 이만큼(m) 낮아요
   PAIR: 0.62,                        // 옆 블로커와의 간격(m)
+  PAIR_MIN: 0.55,                    // 손을 옮겨도 이보다 가까이 붙지 않아요 (겹쳐서 같은 코스를 막지 않게)
   // ---------- 막을 코스 ----------
   ANGLE: { line: 4, lineCross: 16, cross: 28, crossShort: 41, short: 53 }, // 감독 지시 코스마다 손을 놓는 각도(도)
   ANGLE_SEEN: { straight: 5, cross: 27, shortCross: 48 },
@@ -100,8 +101,12 @@ const BLOCKING = {
   touch(hitter, a, list, rand) {
     const B = BLOCK_RULES, hitSense = tierOf(hitter.atkSense);
     if (!list.length) return null;
-    for (const b of list) { // 때리는 순간 코스를 읽으면 손을 그쪽으로
-      if (rand() < unit01(B.READ_HIT + (tierOf(b.p.blkSense) - hitSense) * B.READ_HIT_PER)) { const m = a.x - b.x; b.x += Math.sign(m) * Math.min(Math.abs(m), B.READ_MOVE); b.read = true; }
+    // 때리는 순간 코스를 읽으면 손을 그쪽으로. 공에 가까운 블로커부터, 옆 블로커와 손이 겹치지 않는 데까지만 (1/1 사용자: 서로 다른 코스를 막게)
+    for (const b of list.slice().sort((p, q) => Math.abs(p.x - a.x) - Math.abs(q.x - a.x))) {
+      if (rand() >= unit01(B.READ_HIT + (tierOf(b.p.blkSense) - hitSense) * B.READ_HIT_PER)) continue;
+      const m = a.x - b.x, dir = Math.sign(m);
+      const room = Math.min(...list.filter((q) => q !== b && (q.x - b.x) * dir > 0).map((q) => Math.abs(q.x - b.x) - B.PAIR_MIN));
+      b.x += dir * Math.max(0, Math.min(Math.abs(m), B.READ_MOVE, room));
     }
     const b = list.reduce((m, q) => (Math.abs(q.x - a.x) < Math.abs(m.x - a.x) ? q : m)), o = Math.abs(b.x - a.x), dh = a.z - b.tip, skill = tierOf(b.p.block);
     const res = (k, note) => ({ k, i: b.i, note: `${note} (공이 손끝보다 ${dh >= 0 ? `${Math.round(dh * 100)}cm 높음` : `${Math.round(-dh * 100)}cm 낮음`})` });
