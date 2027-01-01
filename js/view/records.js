@@ -41,7 +41,7 @@ function recTable(lines, crown) {
 // 한 경기 기록 (box = { teams, p: { our, opp } })
 function recMatch(box, info, tags = { our: '🔵', opp: '🔴' }) {
   if (!box) return '<p class="note">아직 기록이 없어요. 경기를 하면 랠리마다 기록이 쌓여요.</p>';
-  const nm = (side) => escapeHtml(teamInfo(box.teams[side]).name);
+  const nm = (side) => escapeHtml(teamNames(box.teams)[side]);
   return `<p class="note">${info}</p>` + ['our', 'opp'].map((side) =>
     `<h3 class="rec-team">${tags[side]} ${nm(side)}</h3>${recTable(box.p[side], true)}`).join('');
 }
@@ -59,7 +59,7 @@ function renderRecords() {
     el.innerHTML = recMatch(m.box, `${TEAM_NAME.our} ${m.sets.our} : ${m.sets.opp} ${TEAM_NAME.opp} · ${state}${setLine(m.history)}`);
   } else if (view === 'last') {
     const b = lastBox;
-    el.innerHTML = b ? recMatch(b, `${escapeHtml(teamInfo(b.teams.our).name)} ${b.sets.our} : ${b.sets.opp} ${escapeHtml(teamInfo(b.teams.opp).name)}${setLine(b.history)}`)
+    el.innerHTML = b ? recMatch(b, `${escapeHtml(teamNames(b.teams).our)} ${b.sets.our} : ${b.sets.opp} ${escapeHtml(teamNames(b.teams).opp)}${setLine(b.history)}`)
       : '<p class="note">지난 경기가 없어요. 경기를 끝까지 하고 새 경기를 시작하면 여기로 와요.</p>';
   } else {
     const S = viewSeason(); // 지난 시즌을 골랐으면 그 시즌 (js/view/league-more.js)
