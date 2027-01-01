@@ -23,7 +23,7 @@ function serveBar(p, id) {
     <span class="hc-two"><span class="hc-bar${SERVES[id].noTech ? ' half' : ''}" title="${serveLvMore(sk, id)}"><i class="sv-a" ${w(a)}></i><i class="sv-t" ${w(t)}></i></span></span><b>${a + t}</b></div>`;
 }
 // 보기·접기: 접으면 head 줄만, 펼치면 body 도. 펼친 상태는 모든 선수에게 같이 써요
-const abOpen = { serve: false, power: false, toss: false, attack: false, tactic: false };
+const abOpen = { serve: false, power: false, toss: false, attack: false };
 const foldBox = (k, head, body) => `<details class="ab-fold" data-fold="${k}"${abOpen[k] ? ' open' : ''}><summary>${head}</summary><div class="ab-in">${body}</div></details>`;
 document.addEventListener('toggle', (e) => {
   const k = e.target.dataset && e.target.dataset.fold;

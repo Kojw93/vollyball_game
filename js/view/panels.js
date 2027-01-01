@@ -409,34 +409,14 @@ function defRow(full) {
     (full ? `<p class="note">${escapeHtml(DEF_SYSTEMS[ds].desc)}</p>` : '');
 }
 
-// 블록 지시와 공격 코스 지시 (js/core/lineup.js setTactic). 줄이 많아서 접어 둬요. 수비 대형과 같은 때에만 바꿀 수 있어요
+// 블록 지시와 공격 코스 지시는 코트 위 작전판에서 해요 (js/view/board.js). 여기에는 여는 단추와 지금 지시 수만
 function tacticBox() {
-  const P = match.blkPlan, b = (k, who, v, text, on) => `<button class="pick${on ? ' on' : ''}" data-tac="${k}" data-who="${who}" data-v="${v}">${text}</button>`;
-  const line = (lab, html) => `<div class="ov-row tac"><span class="ov-lab">${lab}</span>${html}</div>`;
-  const man = (p) => `${p.num} ${escapeHtml(p.name)}`, d = game.phase === 'lineup' && game.draft;
-  const ours = (d ? d.pos.map((i) => game.roster.our[i]) : game.our.map(baseOf)).filter((p) => p && !isLibero(p));
-  const foes = match.lineup.opp.map((i) => game.roster.opp[i]).filter((p) => p && p.pos !== 'L' && p.pos !== 'S');
-  return foldBox('tactic', '<b>🧱 블록 · 공격 코스 지시</b>',
-    line('진형', b('shape', '', 'spread', '스프레드', P.shape === 'spread') + b('shape', '', 'bunch', '번치', P.shape === 'bunch'))
-    + line('3인 블록', Object.entries(THIRD_BLOCK).map(([v, t]) => b('third', '', v, t, P.third === v)).join(''))
-    + line('둘이 막을 때', Object.entries(BLOCK_PAIRS).map(([v, t]) => b('pair', '', v, t, (P.pair || 'auto') === v)).join(''))
-    + '<p class="note">벌려 막기: 넓게 막아요. 붙어 막기: 같은 코스를 둘이 막아서 좁지만 덜 뚫려요.</p>'
-    + '<p class="tac-h">사이드 공격에서 막을 코스 <small>(상대 공격수마다, 다시 누르면 자율)</small></p>'
-    + foes.map((p) => line(man(p), Object.entries(BLOCK_COURSE_NAME).map(([v, t]) => b('course', p.num, v, t, P.course[p.num] === v)).join(''))).join('')
-    + '<p class="tac-h">정면 공격에서 막을 쪽 <small>(속공·파이프 등. 왼쪽·오른쪽은 우리 블로커가 네트를 볼 때)</small></p>'
-    + foes.map((p) => line(man(p), Object.entries(BLOCK_MID_NAME).map(([v, t]) => b('mid', p.num, v, t, P.mid[p.num] === v)).join(''))).join('')
-    + '<p class="tac-h">우리 블로커마다 따라가는 방법 <small>(리드: 보고 따라감, 커밋: 맡은 공격에 먼저, 게스: 짐작)</small></p>'
-    + ours.map((p) => line(man(p), b('type', p.num, '', '자율', !P.type[p.num]) + Object.entries(BLOCK_TYPES).map(([v, t]) => b('type', p.num, v, t, P.type[p.num] === v)).join(''))).join('')
-    + '<p class="tac-h">우리 공격수마다 노릴 코스</p>'
-    + ours.filter((p) => p.pos !== 'S').map((p) => line(man(p), b('atk', p.num, '', '자율', !match.atkCourse[p.num]) + Object.entries(ATK_COURSE).map(([v, t]) => b('atk', p.num, v, t.replace(' 위주', ''), match.atkCourse[p.num] === v)).join(''))).join(''));
+  const P = match.blkPlan, n = [P.course, P.mid, P.type, match.atkCourse].reduce((v, o) => v + Object.keys(o).length, 0);
+  return `<button class="pick bd-open" data-board>📋 블록 · 공격 코스 작전판 열기 <small>${n ? `선수 지시 ${n}개` : '모두 자율'}</small></button>`;
 }
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-tac]');
-  if (!t) return;
-  // 누르면 창이 다시 그려져서, 내려 보던 자리를 그대로 돌려놔요
-  const home = t.closest('#lineupPanel, #squadBox, #atkPanel, #serveDef'), list = () => home && home.querySelector('[data-fold="tactic"] .ab-in'), y = list() ? list().scrollTop : 0;
-  setTactic(t.dataset.tac, t.dataset.who, t.dataset.v || null);
-  if (list()) list().scrollTop = y;
+  if (t) setTactic(t.dataset.tac, t.dataset.who, t.dataset.v || null);
 });
 
 // 공격 유형 버튼 8개 (공격 지시와 공격 예측이 같이 써요). attr = 버튼에 붙일 data 이름, players = 때리는 팀 선수들
@@ -527,6 +507,7 @@ function renderTimeoutBtn() {
 timeoutBtnEl.addEventListener('click', () => { timeoutBtnEl.blur(); doTimeout(); });
 
 function renderCoach() {
+  renderBoard(); // 작전판 (js/view/board.js)
   renderTimeoutBtn();
   // 랠리 다시 보는 중(코트 체인지 설정을 바꾸면 여기로 와요): 진짜 경기의 버튼·지시 창은 그대로 둬요. 안 그러면 닫은 뒤에 사라져 있어요
   if (replay.on) return;
