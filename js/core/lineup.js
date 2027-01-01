@@ -217,14 +217,14 @@ const ATK_READ = {
 // 랠리가 끝나면: 이번 랠리의 우리 공격을 기억에 더해요
 function atkSeen(shot) {
   const mine = ((shot.tl && shot.tl.plays) || []).filter((p) => p.team === 'our');
-  match.atkLog = [...match.atkLog, ...mine.map((p) => (p.by ? p.id : ''))].slice(-ATK_READ.LAST);
+  match.atkLog = [...match.atkLog, ...mine.map((p) => (p.by ? playLike(p.id) : ''))].slice(-ATK_READ.LAST);
 }
 // 상대가 눈치챈 공격 { play, n 최근에 한 수 } 또는 null. 이번 로테이션에서 못 하는 공격은 안 노려요
 function atkHot() {
   let best = null;
   for (const id of new Set(match.atkLog)) {
     const n = id ? match.atkLog.filter((x) => x === id).length : 0;
-    if (n >= ATK_READ.FROM && (!best || n > best.n) && !playChoices('our').find((c) => c.id === id).why) best = { play: id, n };
+    if (n >= ATK_READ.FROM && (!best || n > best.n) && !likeChoices('our').find((c) => c.id === playLike(id)).why) best = { play: id, n };
   }
   return best;
 }
@@ -247,7 +247,7 @@ function setDefSys(id) {
   ui.squad();
 }
 // 블록 지시와 공격 코스 지시 (12/31·1/1 사용자 결정): 세트 시작 전, 작전타임에만. 안 정하면 선수 자율 (js/core/blocking.js, js/core/hitting.js)
-//  k = 'shape' 진형 · 'third' 3인 블록 · 'pair' 두 블로커의 간격 · 'type' 우리 블로커마다 · 'course' 상대 공격수마다 사이드 공격에서 막을 코스 · 'mid' 정면 공격에서 막을 쪽 · 'atk' 우리 공격수마다 노릴 코스
+//  k = 'shape' 진형 · 'third' 3인 블록 · 'pair' 두 블로커의 간격 · 'type' 우리 블로커마다 · 'course' 상대 공격수마다 사이드 공격에서 막을 코스 · 'mid' 정면 공격에서 막을 쪽 · 'atk' 우리 공격수마다 노릴 코스 · 'rest' 미끼로 안 뛰고 체력 아끼기
 //  who = 선수 등번호 (앞의 셋은 없음), v = 고른 값 (null = 자율). 상대 공격수마다 정한 코스는 우리 블로커가 바뀌어도 그대로예요
 const THIRD_BLOCK = { never: '안 뜀', high: '높은 공만', always: '갈 수 있으면' };
 function setTactic(k, who, v) {
@@ -263,6 +263,8 @@ function setTactic(k, who, v) {
   } else if (k === 'type' || k === 'atk') {
     const o = k === 'type' ? P.type : match.atkCourse;
     if (v && (k === 'type' ? BLOCK_TYPES : ATK_COURSE)[v]) o[who] = v; else delete o[who];
+  } else if (k === 'rest') {
+    if (v) match.atkRest[who] = 1; else delete match.atkRest[who];
   } else return;
   saveMatch();
   ui.coach();
@@ -278,6 +280,11 @@ function playChoices(team) {
   return PLAY_ORDER.map((id) => ({ id, name: PLAYS[id].name, i: PLAY_RULES.attacker(id, ctx), why: PLAY_RULES.rotationProblem(id, ctx) }));
 }
 const atkOrderChoices = () => playChoices('our');
+// 공격 예측용: 비슷한 공격은 대표 하나로 묶어요 (js/core/attacks.js playLike). 그중 하나라도 할 수 있으면 고를 수 있어요
+const likeChoices = (team) => {
+  const all = playChoices(team);
+  return Object.keys(LIKE_NAME).map((id) => { const same = all.filter((c) => playLike(c.id) === id); return { ...(same.find((c) => !c.why) || same[0]), id, name: LIKE_NAME[id] }; });
+};
 function setSquadOpt(k, on) {
   game.squadOpt[k] = on;
   save('vb_squadopt_v1', game.squadOpt);

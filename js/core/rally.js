@@ -80,7 +80,7 @@ const RALLY_RULES = {
     //  돌려주는 값: k 양수 맞음 / 음수 늦음 (크기 0~1), early 블로커가 먼저 뜰 확률, jump 먼저 뜬다면 토스 뒤 몇 초에 뜨는지
     read(called, id, zone, flight) {
       if (!called) return { k: 0, early: 0 };
-      if (called === id) return { k: this.weight(flight, this.SLOW_HIT), early: 0 };
+      if (playLike(called) === playLike(id)) return { k: this.weight(flight, this.SLOW_HIT), early: 0 };
       const w = this.weight(flight, this.SLOW_MISS), c = PLAYS[called];
       if (attackZone(c.spot.x) !== zone) return { k: -w, early: 0 };
       const gap = flight - c.flight;
@@ -332,8 +332,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   // 중계 멘트 (js/core/cast.js): t 초에 "누가 무엇을 – 어떻게"
   const nm = (team, i) => teams[team].players[i].name;
   const say = (t, team, i, act, word = '', mood = 'ok') => tl.calls.push({ t, team, who: i == null ? '' : nm(team, i), act, word, mood });
-  // 선수 동작 기록 (체력·기록용): kind = 'receive' | 'dig' | 'toss' | 'attack' | 'block'
-  const act = (team, i, kind) => (tl.acts ||= []).push({ team, i, kind });
+  // 선수 동작 기록 (체력·기록용): kind = 'receive' | 'dig' | 'toss' | 'attack' | 'block' | 'decoy', cost = 줄어드는 체력
+  const act = (team, i, kind, cost = 1) => (tl.acts ||= []).push({ team, i, kind, cost });
   // 화면용 선수 동작 (js/core/scene.js poseAt → 도트 그림). t = 공에 닿는(뛰는) 순간, side = 공이 몸의 어느 쪽(x)인지
   const pose = (team, i, kind, t, extra) => (tl.poses ||= []).push(poseOf(key(team, i), kind, t, teams[team].players[i], extra));
   // 바닥에 누운 선수: 일어나는 때(초)와, 일어난 다음에 to 로 가기 (서 있는 선수는 t 부터 바로 가요)
@@ -404,6 +404,36 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       const id = homes[i];
       if (id) run(team, i, t, flip(team, PLAYS[id].approach), PLAY_RULES.APPROACH_SPEED);
     });
+  }
+
+  // 토스를 안 받는 공격수들이 미끼로 뛰기 (js/core/attacks.js PLAY_RULES.DECOY). 뛴 선수들을 돌려줘요: [{ i, x 뛰는 자리(화면 기준), sense, kind }]
+  //  ctx·grade·bySetter·time = 공격 유형을 고를 때와 같은 값 (리시브가 나쁘거나 늦은 선수는 미끼가 안 돼요), ai = 공을 때리는 선수, faker = 꼭 떠야 하는 미들(시간차)
+  function decoys(team, t, tSet, flight, ctx, grade, bySetter, time, ai, faker) {
+    const { players, roles, front, orders } = teams[team], K = PLAY_RULES.DECOY, out = [], rested = [];
+    if (!roles) return out;
+    const homes = PLAY_RULES.homePlays(players, roles, front), ok = PLAY_RULES.PASS_OK[grade] || [];
+    players.forEach((p, i) => {
+      const id = homes[i];
+      if (!id || i === ai || i === ctx.tosser || isLibero(p)) return;
+      if (!ok.includes(id) || (!bySetter && !PLAY_RULES.OPEN_ONLY.includes(id))) return; // 이 리시브로는 못 하는 공격이라 블로커도 안 봐요
+      const pl = PLAYS[id], start = flip(team, pl.approach);
+      if (ctx.late(i) + dist(ctx.pos(i), pl.approach) / PLAY_RULES.APPROACH_SPEED > time) return; // 방금 받았거나 멀어서 늦음
+      const told = orders && orders.rest && orders.rest[p.num], left = p.stamina == null ? 1 : p.stamina / staminaMax(p);
+      if (i !== faker && (told || rand() >= PLAY_RULES.decoyRun(p, left))) {
+        rested.push(`${who(team, i)}${told ? '(지시)' : ''}`);
+        run(team, i, t, start, K.LAZY);
+        return;
+      }
+      const mid = pl.type === 'quick', d = dist(pl.approach, pl.spot), f = mid ? 0.85 : Math.min(1, K.IN / d);
+      const to = flip(team, { x: pl.approach.x + (pl.spot.x - pl.approach.x) * f, y: pl.approach.y + (pl.spot.y - pl.approach.y) * f });
+      const from = Math.max(tSet - 0.1, t + time - 0.2);
+      tlLerp(tl, key(team, i), from, mid ? tSet + K.JUMP - 0.05 : Math.max(from + 0.25, tSet + Math.min(0.5, flight * 0.7)), to);
+      if (mid) pose(team, i, 'spike', tSet + K.JUMP, { decoy: true });
+      act(team, i, 'decoy', mid ? K.COST : K.COST_RUN);
+      out.push({ i, x: flip(team, pl.spot).x, sense: tierOf(p.atkSense), kind: mid ? 'quick' : pl.row === 'back' ? 'pipe' : 'wing' });
+    });
+    if (out.length || rested.length) log(team, `미끼로 뜀: ${out.map((o) => who(team, o.i)).join(', ') || '없음'}${rested.length ? ` · 안 뜀: ${rested.join(', ')}` : ''}`);
+    return out;
   }
 
   // 공이 team 코트로 들어옴 → 수비(디그) / 리시브
@@ -785,6 +815,8 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     //  예: 리시브 대형에서 왼쪽에 서 있던 아포짓은 오른쪽(라이트 오픈 자리)으로 가요.
     //  토스가 안 와도 공격할 준비를 해야 상대 블로커가 누가 때릴지 몰라요.
     toApproach(A, t, [st.index, set.index, chase && chase.index, ai]);
+    const faker = play && play.fake && play.role !== 'MB' ? PLAY_RULES.attacker('time', ctx) : null;
+    const lures = decoys(A, t, tSet, st.flight, ctx, high && !['#', '+'].includes(grade) ? '-' : grade, bySetter && !high, passT + 0.2, ai, faker);
     if (play) mark({ type: 'text', t0: tSet - 0.1, t1: tHit, follow: key(A, ai), dy: 1.0, box: true, text: play.name + (st.fail || st.tall === 'ok' ? '' : ` · 공이 ${TOSS_RULES.HEIGHT_LABEL[st.tall]}`), color: '#7fd3ff' });
     // 2단 연결로 올라온 공은 공격수가 토스를 보고 고름: 강하게 / 팁·연타 / 안전하게 넘기기 (js/core/attacks.js highChoice)
     const pick = high && play && !st.fail && st.tall !== 'over' ? ATTACK_RULES.highChoice(P[ai], st.err, rand) : null;
@@ -807,9 +839,9 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     //  예측(read): js/core/rally.js GUESS.read. tGo = 수비하는 팀이 움직이기 시작하는 때
     const called = teams[D].guess, read = R.GUESS.read(called, choice && choice.id, attackZone(st.target.x), st.flight);
     const tGo = tSet - read.k * (read.k > 0 ? R.GUESS.LEAD : R.GUESS.LATE);
-    if (called) log(D, `상대 공격 예측: ${PLAYS[called].name} → ${read.k > 0 ? '맞음! 먼저 움직임' : `틀림 (${st.label}), ${read.k < 0 ? '늦게 움직임' : '방향은 맞지만 예측보다 느린 공'}`}${read.k && st.flight >= R.GUESS.SLOW ? ' · 높은 공이라 차이는 작음' : ''}`);
-    if (called) bubble('say', `coach:${D}`, tSet - 0.9, tSet + 0.3, `${PLAYS[called].name} 막아!`);
-    const blk = moveBlockers(D, A, ai, a, { hitR, tSet, tHit, play, grade, high, read, tGo, tosser: P[st.index], midLate: st.jump && !(read.k > 0) ? TOSS_RULES.JUMP.LATE : 0 });
+    if (called) log(D, `상대 공격 예측: ${LIKE_NAME[playLike(called)]} → ${read.k > 0 ? '맞음! 먼저 움직임' : `틀림 (${st.label}), ${read.k < 0 ? '늦게 움직임' : '방향은 맞지만 예측보다 느린 공'}`}${read.k && st.flight >= R.GUESS.SLOW ? ' · 높은 공이라 차이는 작음' : ''}`);
+    if (called) bubble('say', `coach:${D}`, tSet - 0.9, tSet + 0.3, `${LIKE_NAME[playLike(called)]} 막아!`);
+    const blk = moveBlockers(D, A, ai, a, { hitR, tSet, tHit, play, grade, high, read, tGo, lures, tosser: P[st.index], midLate: st.jump && !(read.k > 0) ? TOSS_RULES.JUMP.LATE : 0 });
     blk.called = called;
     // 수비 대형: 블록에 안 뜨는 선수들이 공격이 오는 쪽을 보고 수비 자리로 (js/core/formation.js DEF_TABLE)
     if (blk.useTable) {
@@ -1134,7 +1166,7 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   // 블로커 움직이기 (js/core/blocking.js). 돌려주는 값: inBlock = 블록에 뜬 선수 번호들, list = [{ i, p, x 손 가운데(공격 팀 기준), tip 손끝 높이, dt 타이밍 오차 }]
   //  a = 공격수가 공을 만나는 곳 (hitting.js contact), o.read = 상대 공격 예측 결과 (GUESS.read), o.tGo = 예측에 따라 움직이기 시작하는 때,
   //  o.midLate = 점프 토스라 가운데 블로커가 늦게 움직이는 시간(초)
-  function moveBlockers(D, A, ai, a, { hitR, tSet, tHit, play, grade, high, read = { k: 0, early: 0 }, tGo = tSet, tosser, midLate = 0 }) {
+  function moveBlockers(D, A, ai, a, { hitR, tSet, tHit, play, grade, high, read = { k: 0, early: 0 }, tGo = tSet, lures = [], tosser, midLate = 0 }) {
     const B = BLOCK_RULES, DP = teams[D].players, hitter = teams[A].players[ai], guess = read.k, orders = teams[D].orders || {};
     const front = teams[D].front.slice().sort((i, j) => pos(D, i, tSet).x - pos(D, j, tSet).x);
     const netY = D === 'opp' ? RULES.NET_Y - R.NET_GAP : RULES.NET_Y + R.NET_GAP;
@@ -1172,13 +1204,26 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     const quickOk = '#+'.includes(grade) && teams[A].players.some((p, i) => p.pos === 'MB' && teams[A].front.includes(i));
     // 예측한 타이밍에 먼저 떠 버린 블로커들 (공이 예측보다 늦게 와서 블록에 못 들어가요). 가운데 공격이면 가운데 블로커만
     const early = read.early ? (central ? [midI] : [sideI, midI]).filter((i) => !(fake && i === midI) && rand() < read.early) : [];
+    // 앞에서 뛰어드는 미들을 따라 토스 전에 조금 옮겨 서요 (속공은 토스를 보고 가면 늦어서). 다른 데로 오면 그만큼 더 멀어져요
+    const run = play && (play.type === 'quick' || play.type === 'time') && hitter.pos === 'MB' ? { x: hitR.x } : lures.find((d) => d.kind === 'quick');
+    if (run) for (const i of [midI, sideI]) {
+      const q = pos(D, i, tSet - B.FOLLOW_T), m = (run.x - q.x) * (i === midI ? B.FOLLOW : B.FOLLOW_SIDE);
+      if (Math.abs(run.x - q.x) < B.FOLLOW_NEAR) tlMove(tl, key(D, i), tSet - B.FOLLOW_T, { x: q.x + m, y: netY }, BLOCKING.speed(DP[i]) * 0.8);
+    }
     for (const i of go) {
       const p = DP[i], type = BLOCKING.typeOf(p, (orders.type || {})[p.num], { mid: i === midI, quickOk }, rand);
       const mine = i === midI ? !!quick && !fake : i === sideI && !central; // 커밋: 가운데는 속공, 양쪽은 자기 앞 공격을 맡아요
-      const t0 = tGo + BLOCKING.goDelay(p, type, mine, tossSense, rand) + (i === midI && type === 'lead' ? midLate : 0);
+      // 미끼: 토스를 보고 따라가는(리드) 블로커는 자기 앞에서 뛰는 공격수 때문에 주저하거나, 많이 늦거나, 같이 떠요. 예측이 맞으면 안 속아요
+      const lure = type === 'lead' && !(guess > 0) && !(fake && i === midI) ? BLOCKING.pull(p, pos(D, i, tSet).x, lures, tHit - tSet, i === midI, rand) : { wait: 0 };
+      const t0 = tGo + BLOCKING.goDelay(p, type, mine, tossSense, rand) + (i === midI && type === 'lead' ? midLate : 0) + lure.wait;
       const to = { x: want[i], y: netY };
       tlMove(tl, key(D, i), Math.max(tSet - 0.45, t0), to, BLOCKING.speed(p));
       if ((fake && i === midI) || early.includes(i)) continue;
+      if (lure.big) {
+        bubble('alert', key(D, i), tSet + 0.3, tHit + 0.4);
+        notes.push(`${who(D, i)} ${who(A, lure.by.i)}의 미끼에 ${lure.jump ? '속아서 같이 뜀' : '묶여서 늦게 출발'}`);
+      }
+      if (lure.jump) { pose(D, i, 'block', tSet + 0.35); continue; }
       const jumpEarly = type === 'commit' && i === midI && !mine && quickOk && tHit - tSet < 0.9; // 속공에 커밋해서 먼저 떴는데 다른 공격
       if (jumpEarly) { pose(D, i, 'block', tSet + 0.35); mark({ type: 'tag', key: key(D, i), t0: tSet + 0.2, t1: tHit + 0.3, text: '커밋' }); bubble('alert', key(D, i), tSet + 0.35, tHit + 0.3); notes.push(`${who(D, i)} 속공에 커밋해서 못 뜸`); continue; }
       const at = pos(D, i, tHit), gap = Math.abs(at.x - to.x);

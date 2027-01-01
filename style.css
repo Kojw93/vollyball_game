@@ -201,6 +201,10 @@ td.reach { font-size: 11px; color: var(--muted); white-space: nowrap; }
 button.link { background: none; border: none; color: var(--muted); text-decoration: underline; font: inherit; font-size: 12px; cursor: pointer; padding: 0 4px; }
 .pick-grid { display: grid; gap: 6px; margin-bottom: 6px; }
 .pick-grid.four { grid-template-columns: repeat(4, 1fr); }
+.pick-grid.two { grid-template-columns: repeat(2, 1fr); }
+.pick-grid.three { grid-template-columns: repeat(3, 1fr); }
+.pick-grid.five { grid-template-columns: repeat(5, 1fr); }
+.pick-grid.five .pick { padding-left: 2px; padding-right: 2px; }
 #atkPanel { margin-bottom: 0; }
 
 /* 결과 상자: 모든 줄이 같은 글자 크기, 길면 줄바꿈 + 상자 안에서 스크롤 */

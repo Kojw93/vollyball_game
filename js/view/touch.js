@@ -136,7 +136,7 @@ function rallyTouches(tl) {
     return { ...pos, h: Math.max(TOUCH.HIT_H, h.h) };
   };
   tl.balls.forEach((b, k) => {
-    const q = (tl.poses || []).find((o) => Math.abs(o.t - b.t0) < 0.02 && (o.kind === 'serve' || (o.kind !== 'block' && HAND_OF[o.kind])));
+    const q = (tl.poses || []).find((o) => !o.decoy && Math.abs(o.t - b.t0) < 0.02 && (o.kind === 'serve' || (o.kind !== 'block' && HAND_OF[o.kind])));
     const from = segAt(b, 0);
     add[k] = null;
     if (q && q.kind === 'serve') {

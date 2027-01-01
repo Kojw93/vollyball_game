@@ -7,12 +7,23 @@
 // =====================================================================
 const BLOCK_RULES = {
   // ---------- 움직이기 ----------
-  READ: 0.2, READ_PER: 0.025,       // 토스를 보고 움직이기까지(초). 블록 센스 등급 1마다 줄어요
+  READ: 0.1, READ_PER: 0.025,       // 토스를 보고 움직이기까지(초). 블록 센스 등급 1마다 줄어요
   SETTER: 0.03,                      // 세터의 토스 센스가 블록 센스보다 높으면 등급 차이 1마다 더 늦게 (반대면 더 빨리)
+  // ---------- 미끼에 끌리기 (1/1 사용자 결정): 앞에서 뛰는 공격수 때문에 출발이 늦어요 ----------
+  //  뛰는 선수의 공격 센스 대 블로커의 블록 센스. 토스가 느리면(SLOW) 다시 보고 따라갈 시간이 있어서 효과가 줄어요
+  PULL: {
+    NEAR: 2.7,                       // 블로커 앞 이 거리(m) 안에서 뛰는 공격수만
+    POWER: { quick: 1, pipe: 0.6, wing: 0.5 }, // 정말 점프하는 미들이 가장 잘 속여요
+    WAIT: 0.04, WAIT_PER: 0.012,     // 기본으로 주저하는 시간(초), 센스 차이 등급마다
+    STUCK: 0.13, STUCK_PER: 0.05, STUCK_T: 0.28, // 많이 늦을 확률, 그때 늦는 시간
+    JUMP: 0.11, JUMP_PER: 0.03,      // 완전히 속아서 같이 뛸 확률 (미들을 보던 가운데 블로커만)
+    FAST: 0.8, SLOW: 1.3, SLOW_MUL: 0.4,
+  },
   SPEED: 3.8, SPEED_STEP: 0.1, SPEED_AGI: 0.1, // 옆으로 가는 속도(m/초): 스텝과 민첩성
   COMMIT_GO: 0.05, COMMIT_LATE: 0.4, // 커밋: 맡은 공격이면 토스하기 조금 전에 출발, 다른 공격이면 이만큼(초) 늦어요
   GUESS_GO: 0.2, GUESS_LATE: 0.3, GUESS_HIT: 0.38, GUESS_PER: 0.05, // 게스: 맞힐 확률(센스 등급마다 +5%), 맞으면 먼저, 틀리면 늦게
   AUTO: { COMMIT: 0.12, GUESS: 0.08 }, // 자율일 때 가운데 블로커가 커밋, 블로커마다 게스를 고르는 비율. 나머지는 리드
+  FOLLOW: 0.5, FOLLOW_SIDE: 0.35, FOLLOW_NEAR: 2.8, FOLLOW_T: 0.45, // 뛰어드는 미들을 따라 토스 전에 옮겨 서는 정도(가운데 · 옆 블로커), 따라가는 거리(m), 토스 몇 초 전부터
   GAP: 0.95,                         // 막을 자리까지 이만큼(m) 넘게 남으면 아예 안 떠요
   GAP_LOW: 0.16,                     // 자리까지 1m 모자랄 때마다 손이 이만큼(m) 낮아요
   PAIR: 0.62,                        // 옆 블로커와의 간격(m)
@@ -74,6 +85,18 @@ const BLOCKING = {
     const B = BLOCK_RULES, r = rand();
     if (BLOCK_TYPES[order] && rand() >= this.disobey(p)) return order;
     return mid && quickOk && r < B.AUTO.COMMIT ? 'commit' : r > 1 - B.AUTO.GUESS ? 'guess' : 'lead';
+  },
+  // 미끼 때문에 늦는 시간. decoys = [{ x, sense 공격 센스 등급, kind }], x = 블로커 자리, flight = 토스 시간
+  //  돌려주는 값: { wait 초, big 많이 늦거나 속았는지, jump 같이 떴는지, by 속인 선수 }
+  pull(p, x, decoys, flight, mid, rand) {
+    const Q = BLOCK_RULES.PULL, s = tierOf(p.blkSense);
+    const near = decoys.filter((d) => Math.abs(d.x - x) <= Q.NEAR).map((d) => ({ ...d, k: Q.POWER[d.kind] })).sort((a, b) => b.k - a.k);
+    if (!near.length) return { wait: 0 };
+    const d = near[0], edge = d.sense - s, slow = Math.max(0, Math.min(1, (flight - Q.FAST) / (Q.SLOW - Q.FAST))), mul = d.k * (1 - (1 - Q.SLOW_MUL) * slow);
+    const r = rand(), jump = mid && d.kind === 'quick' && !slow ? Math.max(0.01, Q.JUMP + edge * Q.JUMP_PER) : 0;
+    if (r < jump) return { wait: 0, big: true, jump: true, by: d };
+    if (r < jump + Math.max(0.02, Q.STUCK + edge * Q.STUCK_PER) * mul) return { wait: Q.STUCK_T, big: true, by: d };
+    return { wait: Math.max(0, Q.WAIT + edge * Q.WAIT_PER) * mul * (near.length > 1 ? 1.3 : 1), by: d };
   },
   disobey: (p) => Math.max(0, BLOCK_RULES.DISOBEY - tierOf(p.blkSense) * BLOCK_RULES.DISOBEY_PER),
 

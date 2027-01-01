@@ -109,12 +109,13 @@ function renderBoard() {
     const list = ours.filter((q) => q.pos !== 'S'), p = list.find((q) => q.num === board.hitter) || list[0];
     if (!p) return;
     const mid = p.pos === 'MB', cur = match.atkCourse[p.num];
-    tools.innerHTML = `<p>${name(p)} ${cur ? `선수는 <em>${ATK_COURSE[cur]}</em>로 때려요. 한 번 더 누르면 자율` : '선수는 알아서 골라요. 노릴 곳을 상대 코트에서 눌러 주세요'}</p>`;
+    tools.innerHTML = `<p>${name(p)} ${cur ? `선수는 <em>${ATK_COURSE[cur]}</em>로 때려요. 한 번 더 누르면 자율` : '선수는 알아서 골라요. 노릴 곳을 상대 코트에서 눌러 주세요'}</p>
+      <label>공을 안 때릴 때</label><div class="bd-row">${[['', '미끼로 뛰기'], ['1', '체력 아끼기 (안 뜀)']].map(([v, t]) => `<button class="pick${!!match.atkRest[p.num] === !!v ? ' on' : ''}" ${tacAttr('rest', p.num, v)}>${t}</button>`).join('')}</div>`;
     draw = (W, H) => {
       const s = Math.min(W - 24, H - BOARD.ROW - 10), box = { x: (W - s) / 2, y: 10, s }, m = s / 9, right = p.pos === 'OP';
       const K = { x: box.x + (mid ? 4.5 : right ? 9 - BOARD.SIDE_X : BOARD.SIDE_X) * m, y: box.y + s + BOARD.D * m, m, dir: mid || !right ? 1 : -1, up: true, box };
       return boardCourt(W, H, box, false, boardFan(mid ? BOARD.ATK_MID : BOARD.ATK_SIDE, K, (v, on) => tacAttr('atk', p.num, on ? '' : v), cur))
-        + `<div class="bd-men" style="top:${box.y + s + BOARD.ROW - 48}px">${list.map((q) => boardChip('hitter', q, q === p, match.atkCourse[q.num] ? ATK_COURSE[match.atkCourse[q.num]].replace(' 위주', '') : '자율', match.atkCourse[q.num])).join('')}</div>`;
+        + `<div class="bd-men" style="top:${box.y + s + BOARD.ROW - 48}px">${list.map((q) => boardChip('hitter', q, q === p, (match.atkCourse[q.num] ? ATK_COURSE[match.atkCourse[q.num]].replace(' 위주', '') : '자율') + (match.atkRest[q.num] ? ' · 쉼' : ''), match.atkCourse[q.num] || match.atkRest[q.num])).join('')}</div>`;
     };
   }
   const W = courtEl.clientWidth, H = courtEl.clientHeight, used = Math.min(H, W - 14 + (T === 'move' ? 8 : BOARD.ROW)); // 위아래 남는 자리는 반씩

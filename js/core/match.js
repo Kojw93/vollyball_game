@@ -84,6 +84,7 @@ function newMatch(prev) {
     // 우리 블록 지시 (js/core/blocking.js newBlockPlan)와 우리 공격수마다의 코스 지시 { 선수 번호: 'cross' | 'straight' }. 세트 전·작전타임에 바꿔요
     blkPlan: cont && prev.blkPlan ? prev.blkPlan : newBlockPlan(),
     atkCourse: cont && prev.atkCourse ? prev.atkCourse : {},
+    atkRest: cont && prev.atkRest ? prev.atkRest : {}, // 미끼로 뛰지 말고 체력을 아낄 우리 공격수 { 선수 번호: 1 } (1/1 사용자 결정)
     hitSeen: cont && prev.hitSeen ? prev.hitSeen : { our: {}, opp: {} }, // 막는 팀이 본 상대 공격수마다의 공격 (js/core/rally.js seenBy). 경기 동안 이어져요
     // 이번 랠리의 상대 공격 예측 { play 공격 유형, at } (js/core/lineup.js setGuess). at = 고른 때까지 난 점수 수, 점수가 나면 저절로 풀려요
     guess: null,
@@ -115,7 +116,7 @@ function loadMatch() {
     m.atkPlan = { first: PLAYS[old] ? old : null, second: null, onFail: 'keep' };
     delete m.atkOrder;
   }
-  m.blkPlan ||= newBlockPlan(); m.atkCourse ||= {}; m.hitSeen ||= { our: {}, opp: {} }; // 블록·코스 지시가 생기기 전에 저장된 경기
+  m.blkPlan ||= newBlockPlan(); m.atkCourse ||= {}; m.atkRest ||= {}; m.hitSeen ||= { our: {}, opp: {} }; // 블록·코스 지시가 생기기 전에 저장된 경기
   m.blkPlan.mid ||= {};
   for (const k in m.blkPlan.course) m.blkPlan.course[k] = { lineCross: 'line', crossShort: 'cross' }[m.blkPlan.course[k]] || m.blkPlan.course[k]; // 막을 코스가 5개이던 때 저장된 경기
   m.atkLog ||= []; // 상대가 공격을 읽기 전에 저장된 경기

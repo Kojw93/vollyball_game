@@ -10,7 +10,7 @@
 //    선수와만 바꿀 수 있고, 그 선수와만 다시 바뀌어 나가요. 앞줄로 가거나 서브할 차례가 되면 꼭 나가야 해요.
 //    서브·블로킹·공격을 못 해요 (공격수 고를 때 빼요: js/core/rally.js).
 //    리베로가 들어가고 나오는 사이에는 랠리가 한 번 끝나야 해요.
-//  - 체력: 동작(서브·리시브·토스·공격·디그·블록 점프) 하나에 1씩 줄어요.
+//  - 체력: 동작(서브·리시브·토스·공격·디그·블록 점프) 하나에 1씩 줄어요. 미끼로 뛰면 미들 1, 나머지 0.5 (js/core/attacks.js DECOY)
 //    체력이 절반 아래로 내려가면 능력치가 조금씩 떨어져요 (0이면 80%).
 //    벤치에서 쉬면 조금씩, 세트 사이·작전타임에 조금 회복하고, 새 경기는 다 회복한 채로 시작해요.
 //  - 작전타임: 세트당 2번. 경기장에 있는 선수 체력이 조금 회복돼요.
@@ -281,7 +281,7 @@ function callTimeout(team, why = '') {
 function spendStamina(acts) {
   for (const a of acts) {
     const p = baseOf(game[a.team][a.i]);
-    if (p) p.stamina = Math.max(0, p.stamina - 1);
+    if (p) p.stamina = Math.max(0, p.stamina - (a.cost ?? 1));
   }
   for (const team of ['our', 'opp']) {
     const on = new Set(match.lineup[team]);
