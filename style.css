@@ -189,6 +189,7 @@ td.reach { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .lg.mc { height: 8px; border: none; background: rgba(70,230,110,0.5); }
 .lg.toss { border-color: #ffd23f; border-top-style: dashed; }
 .lg.atk { border-color: #ff6b4a; }
+.lg.reach { height: 8px; border: none; background: linear-gradient(90deg, #ff4678, #f0e150, #28d75f); }
 #recvLegend label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
 
 /* 감독 모드 */
@@ -510,6 +511,12 @@ body:not([data-mode="practice"]) .practice-only { display: none; }
 .ab-fold summary .hc-row { flex: 1; }
 .ab-fold summary .hc-lab { width: 72px; color: var(--text); }
 .ab-in { padding-left: 12px; }
+.ov-row.tac { align-items: center; }
+.ov-row.tac .ov-lab { flex: 0 0 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-row.tac .pick { flex: 1; font-size: 12px; padding: 5px 2px; }
+.tac-h { margin: 8px 0 4px; font-size: 12px; font-weight: 700; }
+.tac-h small { font-weight: 400; color: var(--muted); }
+.court-ov .ab-fold .ab-in { max-height: 38vh; overflow-y: auto; }
 .ab-key { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
 .ab-key i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 3px 0 6px; }
 .hc-txt { flex: 1; font-size: 11px; }

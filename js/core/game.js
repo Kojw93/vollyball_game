@@ -120,7 +120,7 @@ function teamSpots(team, players, rot) {
   if (fm.recv) {
     recv = fm.recv.map((q) => flip(team, q));
     // def = 서브 넣는 팀이 서는 자리이자 수비 베이스 자리 (전문 자리, js/core/formation.js)
-    def = defBase(fm.roles, front).map((q) => flip(team, q));
+    def = defBase(fm.roles, front, team === 'our' ? match.blkPlan.shape : 'spread').map((q) => flip(team, q));
   } else { // 자동 위치 잡기는 계산이 오래 걸려서, 표를 못 쓸 때만 해요
     const ord = lineupOrder(rot);
     recv = [];
@@ -460,8 +460,8 @@ function landed() {
 // 랠리 계산(js/core/rally.js rallyBuilder)에 넘기는 두 팀의 지금 상태
 function rallyTeams() {
   return {
-    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp, guess: oppGuess() },
-    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: match.atkPlan.first ? match.atkPlan : null, defSys: match.defSys.our, guess: guessNow() },
+    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp, guess: oppGuess(), seen: match.hitSeen.opp },
+    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: match.atkPlan.first ? match.atkPlan : null, defSys: match.defSys.our, guess: guessNow(), seen: match.hitSeen.our, orders: { ...match.blkPlan, atk: match.atkCourse } },
   };
 }
 // 랠리 계산: 리시브한 순간(시간 0)부터 공이 죽을 때까지
@@ -842,7 +842,7 @@ function clampStat(k, raw) {
   let v = Math.round(Number(raw));
   if (!isFinite(v)) v = 0;
   if (k === 'serveA' || k === 'serveT') return Math.max(1, Math.min(SERVE_LV_MAX, v));
-  if (k.startsWith('toss:')) return toAbility(v);
+  if (/^(toss|course|kind):/.test(k)) return toAbility(v);
   if (ABILITY_KEYS.includes(k)) return toAbility(v);
   return Math.max(0, Math.min({ num: 99, height: 230, wingspan: 250, jump: 120 }[k] || 100, v));
 }
@@ -852,6 +852,7 @@ function setPlayerStat(team, i, k, v) {
   const p = game.roster[team][i];
   if (k === 'serveA' || k === 'serveT') p.skills[p.main][k === 'serveA' ? 'a' : 't'] = v; // 메인 서브의 정확도·기술
   else if (k.startsWith('toss:')) p.tossLv[k.slice(5)] = v; // 토스마다 레벨
+  else if (/^(course|kind):/.test(k)) p[k.split(':')[0] + 'Lv'][k.split(':')[1]] = v; // 공격 코스·종류 (js/core/attackskills.js)
   else p[k] = v;
   placeOpp(); // 능력치가 바뀌면 두 팀 다 다시 자리 잡기
   savePlayers();

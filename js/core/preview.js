@@ -10,7 +10,7 @@ const score10 = (v) => 5 + tierOf(v); // 능력치(1~20) → V-리그 안에서 
 const PREVIEW_RULES = {
   // 부문: [이름, 전력에서 차지하는 몫, 선수 한 명의 점수(V-리그 보통 선수가 5인 10점 만점, score10), { 포지션: 한 명의 몫 }]
   PARTS: {
-    attack: ['공격', 0.3, (p) => score10(p.spike), { OH: 1, OP: 1, MB: 0.7 }],
+    attack: ['공격', 0.3, (p) => score10(ATK_SKILL.level(p)), { OH: 1, OP: 1, MB: 0.7 }],
     receive: ['리시브·수비', 0.35, (p) => score10((p.skill * 2 + p.step + p.reflex + p.agility + p.predict) / 6), { L: 1, OH: 1 }],
     block: ['블로킹', 0.15, (p) => score10(p.block), { MB: 1, OP: 0.7, OH: 0.5, S: 0.5 }],
     serve: ['서브', 0.1, (p) => servePct(serveScore(p)) / 10, { S: 1, OH: 1, OP: 1, MB: 1 }],

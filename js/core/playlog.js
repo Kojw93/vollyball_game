@@ -78,7 +78,7 @@ function playLogRally(shot) {
   return {
     set: m.setNo, sc: [m.score.our, m.score.opp], sv: m.serving, lu: two((t) => m.rot[t].map((s) => at(t, s))),
     st: two((t) => m.rot[t].map((s) => Math.round(game.roster[t][at(t, s)].stamina))), au: ap ? (ap.fast ? 2 : 1) : 0,
-    od: { sys: m.system.our, def: m.defSys.our, a1: m.atkPlan.first, a2: m.atkPlan.second, fail: m.atkPlan.onFail, g: guessNow(),
+    od: { sys: m.system.our, def: m.defSys.our, a1: m.atkPlan.first, a2: m.atkPlan.second, fail: m.atkPlan.onFail, g: guessNow(), bk: m.blkPlan, ac: m.atkCourse,
       sv: shot.oppServe ? undefined : isCoach() ? game.order.how : 'hand', lib: game.squadOpt.autoLibero, all: game.squadOpt.autoAll },
     srv, ev, win: rallyWinner(shot), why: shot.tl && shot.tl.win ? shot.tl.win.reason : undefined,
     call: call ? { call: call.call, wrong: call.wrong } : undefined,

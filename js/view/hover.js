@@ -58,8 +58,9 @@ function attackHtml(p, L) {
   if (main) h += serveBar(p, p.main);
   h += textRow('쓰는 손', HAND_LABEL[handOf(p)]);
   h += statBar('파워', Math.round(powerOf(p)));
-  h += statBar('공격', p.spike);
-  if (p.setter || p.pos === 'S') h += statBar('토스', Math.round(TOSS_RULES.avgLevel(p)));
+  h += statBar('공격 센스', p.atkSense);
+  h += statBar('공격 기술', Math.round(ATK_SKILL.level(p)));
+  if (p.setter || p.pos === 'S') h += statBar('토스 센스', p.tossSense) + statBar('토스', Math.round(TOSS_RULES.avgLevel(p)));
   h += textRow('공격 타점', `${reach.running} <small>제자리</small> ${reach.standJump}cm`);
   if (L) {
     h += '<div class="hc-sub">이번 경기</div>';
@@ -75,9 +76,10 @@ function defenseHtml(p, L) {
   h += statBar('스텝', p.step);
   h += statBar('반사신경', p.reflex);
   h += statBar('민첩성', p.agility);
-  h += statBar('궤적 예측', p.predict);
+  h += statBar('수비 센스', p.predict);
   h += statBar('팀워크', p.teamwork);
-  h += statBar('블로킹', p.block);
+  h += statBar('블록 센스', p.blkSense);
+  h += statBar('블록 기술', p.block);
   h += textRow('블로킹 타점', `${reach.standJump}cm <small>(키 ${p.height})</small>`);
   if (L) {
     h += '<div class="hc-sub">이번 경기</div>';

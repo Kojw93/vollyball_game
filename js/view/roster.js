@@ -6,14 +6,17 @@
 
 // 표의 칸: [머리글(두 줄이면 | 로 나눔), 설명, 값, 색을 넣을지]
 const ROSTER_COLS = [
-  ['공격', '공격', (p) => p.spike, true],
-  ['블로|킹', '블로킹', (p) => p.block, true],
+  ['공격|센스', '공격 센스', (p) => p.atkSense, true],
+  ['공격|기술', '공격 기술 (코스 5개와 종류 5개의 평균, 자주 쓰는 것을 크게)', (p) => Math.round(ATK_SKILL.level(p)), true],
+  ['블록|센스', '블록 센스', (p) => p.blkSense, true],
+  ['블록|기술', '블록 기술', (p) => p.block, true],
   ['리시|브', '리시브 기술', (p) => p.skill, true],
   ['스텝', '스텝', (p) => p.step, true],
   ['반사|신경', '반사신경', (p) => p.reflex, true],
   ['민첩|성', '민첩성', (p) => p.agility, true],
-  ['궤적|예측', '궤적 예측', (p) => p.predict, true],
+  ['수비|센스', '수비 센스', (p) => p.predict, true],
   ['팀|워크', '팀워크', (p) => p.teamwork, true],
+  ['토스|센스', '토스 센스', (p) => p.tossSense, true],
   ['토스', '토스 평균 레벨 (자주 쓰는 토스일수록 크게). 세터가 아닌 선수는 언더핸드 토스', (p) => Math.round(TOSS_RULES.avgLevel(p)), true],
   ['메인|서브', '메인 서브 레벨 (기술 + 정확도, 20점 만점. 언더는 10점 만점)', (p) => serveLv(p.skills[p.main], p.main), false],
   ['파워', '파워 (근력 · 폭발력 · 스윙 기술 · 유연성)', (p) => Math.round(powerOf(p)), true],

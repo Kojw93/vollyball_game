@@ -146,6 +146,7 @@ const DEF_SYSTEMS = {
 const DEF_SYSTEM_IDS = Object.keys(DEF_SYSTEMS);
 
 // 베이스 자리 (전문 자리)
+const BLOCK_SHAPES = { spread: [1.5, 4.5, 7.5], bunch: [2.7, 4.5, 6.3] }; // 블록 진형: 앞줄 3명이 서는 가로 위치(m)
 const DEF_BASE = {
   R: { x: 1.5, y: 8.5 }, M: { x: 4.5, y: 8.5 }, L: { x: 7.5, y: 8.5 },
   B1: { x: 1.5, y: 3.5 }, B6: { x: 4.5, y: 2.5 }, B5: { x: 7.5, y: 3.5 },
@@ -181,9 +182,11 @@ function defSpotName(role, front) {
   return front ? 'M' : 'B5';
 }
 // 베이스 자리: [slot 순서 팀 기준 좌표] 또는 null (역할을 모를 때)
-function defBase(roles, front) {
+//  shape = 블록 진형 (BLOCK_SHAPES): 번치면 앞줄 양쪽이 가운데로 모여요
+function defBase(roles, front, shape = 'spread') {
   if (!roles) return null;
-  return roles.map((r, slot) => ({ ...DEF_BASE[defSpotName(r, front.includes(slot))] }));
+  const [right, , left] = BLOCK_SHAPES[shape] || BLOCK_SHAPES.spread;
+  return roles.map((r, slot) => { const n = defSpotName(r, front.includes(slot)); return { ...DEF_BASE[n], ...(n === 'R' ? { x: right } : n === 'L' ? { x: left } : {}) }; });
 }
 // 상대 공격 지점(팀 기준 x)을 보고 수비 자리 표 고르기: { 자리 이름: 좌표 }
 function defTable(sys, hitX) {

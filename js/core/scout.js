@@ -9,9 +9,9 @@
 const SCOUT_RULES = {
   // 항목: [이름, 어느 포지션 선발을 볼지, 선수 한 명의 점수]. 선발의 평균을 7개 팀끼리 비교해요
   ITEMS: {
-    left: ['레프트 공격', ['OH'], (p) => p.spike],
-    right: ['라이트 공격', ['OP'], (p) => p.spike],
-    middle: ['가운데 공격', ['MB'], (p) => p.spike],
+    left: ['레프트 공격', ['OH'], (p) => ATK_SKILL.level(p)],
+    right: ['라이트 공격', ['OP'], (p) => ATK_SKILL.level(p)],
+    middle: ['가운데 공격', ['MB'], (p) => ATK_SKILL.level(p)],
     receive: ['서브 리시브', ['L', 'OH'], (p) => (p.skill * 2 + p.step + p.predict) / 4],
     dig: ['디그 수비', ['L', 'OH', 'S'], (p) => (p.reflex + p.agility) / 2],
     block: ['블로킹', ['MB', 'OP', 'OH', 'S'], (p) => p.block],
@@ -26,9 +26,9 @@ const SCOUT_RULES = {
   // 포지션마다 키플레이어의 이유로 볼 능력치: [이름, 값]
   STAR_STATS: {
     S: [['토스', (p) => Math.round(TOSS_RULES.avgLevel(p))], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
-    OH: [['공격', (p) => p.spike], ['리시브', (p) => p.skill], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
-    OP: [['공격', (p) => p.spike], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
-    MB: [['블로킹', (p) => p.block], ['공격', (p) => p.spike], ['서브', (p) => Math.round(serveScore(p))]],
+    OH: [['공격', (p) => Math.round(ATK_SKILL.level(p))], ['리시브', (p) => p.skill], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
+    OP: [['공격', (p) => Math.round(ATK_SKILL.level(p))], ['블로킹', (p) => p.block], ['서브', (p) => Math.round(serveScore(p))]],
+    MB: [['블로킹', (p) => p.block], ['공격', (p) => Math.round(ATK_SKILL.level(p))], ['서브', (p) => Math.round(serveScore(p))]],
     L: [['리시브', (p) => p.skill], ['스텝', (p) => p.step], ['반사신경', (p) => p.reflex], ['민첩성', (p) => p.agility]],
   },
 };
@@ -70,7 +70,7 @@ function scoutTeams(ids) {
     const pick = (l, ok) => { const a = l.filter(ok); return (a.length ? a : l.slice(0, 1)).slice(0, SCOUT_RULES.MAX); };
     // 키플레이어: 주포 한 명 + 같은 포지션 선발들보다 많이 앞서는 순서
     const byZ = t.starters.filter((p) => !p.empty).sort((a, b) => starterZ(b) - starterZ(a));
-    const ace = [...byZ].sort((a, b) => b.spike - a.spike)[0];
+    const ace = [...byZ].sort((a, b) => ATK_SKILL.level(b) - ATK_SKILL.level(a))[0];
     const stars = [ace, ...byZ.filter((p) => p !== ace)].slice(0, SCOUT_RULES.STARS).map((p) => {
       const same = everyone.filter((q) => q.pos === p.pos);
       const why = SCOUT_RULES.STAR_STATS[p.pos].map(([name, val]) => {
