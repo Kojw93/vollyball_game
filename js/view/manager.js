@@ -5,7 +5,7 @@
 const mgrBody = document.getElementById('mgrBody');
 // 능력치마다: 하는 일, 지금 레벨의 효과 (later = 아직 효과가 없고 나중에 이을 것)
 const MGR_TEXT = {
-  coach: { does: '경기 중에 얼마나 많이, 얼마나 자세히 지시할 수 있는지', now: (lv) => [`공격 슬롯 ${MANAGER.slots(lv)}개`, `랠리마다 행동 ${MANAGER.acts(lv)}번`, `작전타임에 슬롯 ${MANAGER.acts(lv)}개 교체`, ...(lv >= MANAGER.COURSE_LV ? ['상대 공격 예측에 코스까지'] : [])] },
+  coach: { does: '경기 중에 얼마나 많이, 얼마나 자세히 지시할 수 있는지', now: (lv) => [`공격 슬롯 ${MANAGER.slots(lv)}개`, `랠리마다 행동 ${MANAGER.acts(lv)}번`, `작전타임에 슬롯 ${MANAGER.acts(lv)}개 교체`, ...(lv >= MANAGER.COURSE_LV ? ['상대 공격 예측에 코스까지'] : []), `${teamInfo(game.teams.opp).name} 감독(관찰력 ${foeRead()})이 내 공격 지시를 알아챌 확률 ${Math.round(MANAGER.hint(foeRead()) * 100)}%, 정확성 ${Math.round(foeSure() * 100)}% (같은 공격을 반복하면 최대 ${Math.round(MANAGER.SURE_MAX * 100)}%)`] },
   read: { does: '랠리 전에 상대 감독의 지시를 알아채기. 잘못 알아챌 때도 있어요', now: (lv) => [`알아챌 확률 ${Math.round(MANAGER.hint(lv) * 100)}%`, `정확성 ${Math.round(MANAGER.sure(lv, foeCoach()) * 100)}% (${teamInfo(game.teams.opp).name} 감독 코칭 ${foeCoach()})`] },
   scout: { does: '다른 팀 선수의 능력치 알아내기', later: '스카우트 메뉴를 만들 때' },
   train: { does: '선수의 훈련과 성장 돕기', later: '성장과 훈련을 만들 때' },

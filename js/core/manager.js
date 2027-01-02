@@ -21,6 +21,8 @@ const MANAGER = {
   // CPU 감독 (임시값)
   CPU_ORDER: 0.5,                                               // 랠리마다 공격을 지시할 확률 (나머지는 선수 자율)
   CPU_COACH: { hk: 11, gs: 10, ex: 8, hd: 12, ibk: 12, kgc: 8, soop: 10 }, CPU_COACH_ELSE: 6, // 팀마다 감독의 코칭 레벨
+  CPU_READ: { hk: 10, gs: 11, ex: 9, hd: 11, ibk: 12, kgc: 8, soop: 9 }, CPU_READ_ELSE: 6, // 팀마다 감독의 관찰력 레벨 (우리 공격 지시를 읽어요)
+  REPEAT: 0.1, SURE_MAX: 0.9,                                   // 같은 공격을 자주 지시하면 (js/core/lineup.js ATK_READ 의 FROM 번부터) 1번마다 CPU 감독의 정확성 +10%, 최대 90%
   SLOT_DEFAULT: ['openL', 'quick', 'openR', 'qopen', 'pipe', 'backR'], // 처음 슬롯에 들어 있는 공격 (레벨이 오르면 앞에서부터 열려요)
 };
 // 저장된 감독 { free 제한 없음, lv 능력치마다 레벨, slots 공격 6개 (열린 만큼만 써요) }
@@ -123,6 +125,19 @@ function setGuessCourse(v) {
 //  match.brief = { at, foe, aim (지시를 안 했으면 null), seeFoe·seeAim 우리 감독이 알아챈 것 (못 알아챘으면 null, 틀릴 수도 있어요) }
 //  aim 은 평소 고르는 비율대로 뽑아서, 상대가 하는 공격의 비율은 지시가 없을 때와 같아요 (js/core/rally.js AIM_FOLLOW)
 const foeCoach = () => MANAGER.CPU_COACH[game.teams.opp] ?? MANAGER.CPU_COACH_ELSE;
+// ---------- CPU 감독의 관찰력: 우리 공격 지시를 읽고 막기 ----------
+//  우리가 CPU 감독을 읽는 것과 같은 규칙이에요: 알아챌 확률은 CPU 감독의 관찰력, 정확성은 우리 코칭과의 차이. 반복한 공격은 더 정확하게 읽혀요
+//  랠리 전에 정해서, 읽힌 것을 눈치채고 지시를 바꾸면 피할 수 있어요. 선수 자율만 쓰면 읽을 지시가 없어요
+const foeRead = () => MANAGER.CPU_READ[game.teams.opp] ?? MANAGER.CPU_READ_ELSE;
+const foeSure = (n = 0) => Math.min(MANAGER.SURE_MAX, MANAGER.sure(foeRead(), mgr.lv.coach) + MANAGER.REPEAT * Math.max(0, n - ATK_READ.FROM + 1)); // n = 최근에 같은 공격을 지시한 수
+// 이번 랠리에 CPU 감독이 막으려는 우리 공격 (못 읽으면 null). 몰아준 공격이 있으면 그것, 없으면 지금 내려져 있는 지시를 읽어요
+function foeBlock(our, rand) {
+  const hot = atkHot(), o = match.atkPlan, now = [o.first, o.second].find((id) => id && our.some((c) => playLike(c.id) === playLike(id)));
+  const play = hot ? hot.play : now && playLike(now);
+  if (!play || rand() >= MANAGER.hint(foeRead())) return null;
+  const other = our.filter((c) => playLike(c.id) !== playLike(play));
+  return rand() < foeSure(hot ? hot.n : 0) || !other.length ? play : playLike(PLAY_RULES.pick(other, rand).id);
+}
 function mgrBrief(rand = Math.random) {
   const at = match.flow.length;
   if (mgr.free || game.autoPlay || (match.brief && match.brief.at === at)) return;
@@ -133,8 +148,8 @@ function mgrBrief(rand = Math.random) {
     const other = wrong.filter((c) => playLike(c.id) !== playLike(id));
     return rand() < MANAGER.sure(lv, foeCoach()) || !other.length ? id : pick(other).id;
   };
-  const foe = oppGuess(rand), aim = opp.length && rand() < MANAGER.CPU_ORDER ? PLAY_RULES.pick(opp, rand).id : null;
-  const our = can('our'), mine = our.filter((c) => slotPlays().some((id) => playLike(id) === playLike(c.id))); // 우리가 지시할 수 있는 공격이라야 그럴듯해요
+  const our = can('our'), foe = foeBlock(our, rand), aim = opp.length && rand() < MANAGER.CPU_ORDER ? PLAY_RULES.pick(opp, rand).id : null;
+  const mine = our.filter((c) => slotPlays().some((id) => playLike(id) === playLike(c.id))); // 우리가 지시할 수 있는 공격이라야 그럴듯해요
   match.brief = { at, foe, aim,
     seeFoe: see(foe, mine.some((c) => playLike(c.id) !== playLike(foe)) ? mine : our, (l) => l[Math.floor(rand() * l.length)]),
     seeAim: see(aim, opp, (l) => PLAY_RULES.pick(l, rand)) };
