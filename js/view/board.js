@@ -84,7 +84,7 @@ function renderBoard() {
     tools.innerHTML = `<p>지시할 수 있는 공격은 슬롯에 넣은 것뿐이에요. 바꿀 슬롯을 누르고 넣을 공격을 고르세요.</p><p>${left === Infinity ? '세트 시작 전이라 마음대로 바꿀 수 있어요.' : `이번 작전타임에 <em>${Math.max(0, left)}개</em> 더 바꿀 수 있어요.`}</p>`;
     courtEl.classList.add('bd-slots');
     courtEl.innerHTML = `<div class="pick-grid three">${MANAGER.SLOT_DEFAULT.map((_, i) => (now[i] ? `<button class="pick bd-slot${i === at ? ' on' : ''}" data-bd="slot" data-v="${i}"><small>슬롯 ${i + 1}</small>${PLAYS[now[i]].name}</button>`
-      : `<button class="pick bd-slot" disabled><small>슬롯 ${i + 1}</small>🔒 코칭 ${i * 2}</button>`)).join('')}</div>` +
+      : `<button class="pick bd-slot" disabled><small>슬롯 ${i + 1}</small>🔒 코칭 ${i * MANAGER.SLOT_PER}</button>`)).join('')}</div>` +
       Object.values(PLAY_GROUPS).map((G) => `<h4>${G.name}</h4><div class="pick-grid three">${G.ids.map((id) => `<button class="pick${now[at] === id ? ' on' : ''}" data-bd="put" data-v="${id}" ${now.includes(id) ? 'disabled' : ''}>${PLAYS[id].name}</button>`).join('')}</div>`).join('');
     return;
   }

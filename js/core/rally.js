@@ -61,7 +61,7 @@ const RALLY_RULES = {
   DEF_READ: 0.4, DEF_READ_PER: 0.07, DEF_READ_T: 0.25, // 수비수가 공격 코스를 미리 읽을 확률 (수비 센스 - 공격 센스 등급마다), 읽으면 이만큼(초) 먼저 움직여요
   BLOCK_DELAY: 0.5,          // 블록 뛴 선수가 내려와서 수비하러 움직이기까지 추가로 걸리는 시간(초)
 
-  AIM_FOLLOW: 0.6,           // 랠리 전에 먼저 노리기로 한 공격을 할 수 있을 때 정말 할 확률 (나머지는 평소처럼 골라요)
+  AIM_FOLLOW: 0.6,           // 상대 감독이 랠리 전에 지시한 공격을 할 수 있을 때 정말 할 확률 (나머지는 평소처럼 골라요)
 
   // ---------- 상대 공격 예측 (감독 지시, js/core/lineup.js setGuess) ----------
   //  공격 유형까지 맞으면 상대 세터가 토스하기 전부터 움직이고, 틀리면 토스를 보고도 늦게 움직여요 (블로커와 뒤 수비 자리 모두)
@@ -761,9 +761,9 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
     let choice = null, how = '선수 자율', by = false; // by = 감독 지시대로 한 공격 (상대가 읽어요)
     if (plan) ({ choice, how, by = false } = PLAY_RULES.byPlan(avail, plan, rand));
-    else if (teams[A].aim) { // 랠리 전에 먼저 노리기로 한 공격 (js/core/manager.js mgrBrief)
+    else if (teams[A].aim) { // 상대 감독이 랠리 전에 지시한 공격 (js/core/manager.js mgrBrief)
       const want = avail.find((o) => o.id === teams[A].aim);
-      if (want && rand() < R.AIM_FOLLOW) { choice = want; how = '먼저 노린 공격'; }
+      if (want && rand() < R.AIM_FOLLOW) { choice = want; how = '감독 지시'; }
     }
     if (!choice && avail.length) choice = PLAY_RULES.pick(avail, rand);
     if (!choice) { choice = PLAY_RULES.emergency(ctx); if (choice) how = '급하게 높은 공'; }

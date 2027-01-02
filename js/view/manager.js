@@ -6,7 +6,7 @@ const mgrBody = document.getElementById('mgrBody');
 // 능력치마다: 하는 일, 지금 레벨의 효과 (later = 아직 효과가 없고 나중에 이을 것)
 const MGR_TEXT = {
   coach: { does: '경기 중에 얼마나 많이, 얼마나 자세히 지시할 수 있는지', now: (lv) => [`공격 슬롯 ${MANAGER.slots(lv)}개`, `랠리마다 행동 ${MANAGER.acts(lv)}번`, `작전타임에 슬롯 ${MANAGER.acts(lv)}개 교체`, ...(lv >= MANAGER.COURSE_LV ? ['상대 공격 예측에 코스까지'] : [])] },
-  read: { does: '랠리 전에 상대 감독과 선수의 노림수를 알아채기', now: (lv) => [`노림수마다 보일 확률 ${Math.round(MANAGER.hint(lv) * 100)}%`] },
+  read: { does: '랠리 전에 상대 감독의 지시를 알아채기. 잘못 알아챌 때도 있어요', now: (lv) => [`알아챌 확률 ${Math.round(MANAGER.hint(lv) * 100)}%`, `정확성 ${Math.round(MANAGER.sure(lv, foeCoach()) * 100)}% (${teamInfo(game.teams.opp).name} 감독 코칭 ${foeCoach()})`] },
   scout: { does: '다른 팀 선수의 능력치 알아내기', later: '스카우트 메뉴를 만들 때' },
   train: { does: '선수의 훈련과 성장 돕기', later: '성장과 훈련을 만들 때' },
   care: { does: '쉬는 시간에 선수의 멘탈 회복시키기', later: '선수 멘탈을 만들 때' },
@@ -20,7 +20,7 @@ function renderManager() {
       <p>${T.does}</p><p class="${T.later ? 'later' : 'eff'}">${T.later ? `아직 숫자만 있어요. ${T.later} 이어져요` : T.now(lv).join(' · ')}</p></li>`;
   };
   mgrBody.innerHTML = `<div class="pick-row">${b(mgr.free, 1, '제한 없음', '예전처럼 모두 지시')}${b(!mgr.free, 0, '레벨대로', '능력치만큼만 지시')}</div>
-    <p class="note">${mgr.free ? '지금은 능력치와 상관없이 모든 지시를 할 수 있고, 상대의 노림수는 안 보여요.' : '능력치만큼만 지시할 수 있어요. 아직 경험치가 없어서 레벨은 시험용으로 직접 골라요.'}</p>
+    <p class="note">${mgr.free ? '지금은 능력치와 상관없이 모든 지시를 할 수 있고, 상대 감독의 지시는 안 보여요.' : '능력치만큼만 지시할 수 있어요. 아직 경험치가 없어서 레벨은 시험용으로 직접 골라요.'}</p>
     <ul class="mg-list${mgr.free ? ' off' : ''}">${Object.keys(MGR_TEXT).map(row).join('')}</ul>`;
 }
 mgrBody.addEventListener('click', (ev) => {

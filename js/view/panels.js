@@ -441,6 +441,8 @@ function atkSub(plays, cur) {
 }
 const ATK_RANKS = [['first', '1순위'], ['second', '2순위']];
 const atkPickName = (sel) => (sel ? PLAYS[sel].name : '선수 자율');
+// 감독 능력치가 켜져 있으면 안 보여줘요: 상대의 수는 관찰력으로만 알아채고, 틀린 예측이 들통나지 않게 (js/core/manager.js)
+const hotShown = () => (mgr.free ? atkHot() : null);
 const hotIcon = (hot) => (hot.n >= ATK_READ.HOT ? '🚨' : '👀');
 const josaEul = (w) => ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '을' : '를');
 function atkRows() {
@@ -451,8 +453,8 @@ function atkRows() {
   const top = ATK_RANKS.map(([k, label]) => `<button class="pick${o[k] ? ' on' : ''}${atkPickOpen === k ? ' open' : ''}" data-rank="${k}" ${lock || k === 'second' && (!o.first || slots && slots.length < 2) ? 'disabled' : ''}><small>${label} ${atkPickOpen === k ? '▴' : '▾'}</small>${
     k === 'second' && !o.second ? '없음' : escapeHtml(atkPickName(o[k]))}${off(o[k]) ? ' ✕' : ''}</button>`).join('');
   let html = mgrRows() + `<div class="ov-row"><span class="ov-lab">🏐 우리<br>공격 지시</span>${top}</div>`;
-  const hot = atkHot(); // 상대가 눈치챈 공격 (이번 랠리에 정말 노리는지는 안 알려줘요)
-  if (hot && mgrHints().foe !== hot.play) html += `<p class="note atk-hot">${hotIcon(hot)} 상대가 <b>${LIKE_NAME[hot.play]}</b>${josaEul(LIKE_NAME[hot.play])} ${hot.n >= ATK_READ.HOT ? '노리고 있어요' : '눈치채기 시작했어요'}</p>`;
+  const hot = hotShown(); // 상대가 눈치챈 공격 (이번 랠리에 정말 노리는지는 안 알려줘요)
+  if (hot) html += `<p class="note atk-hot">${hotIcon(hot)} 상대가 <b>${LIKE_NAME[hot.play]}</b>${josaEul(LIKE_NAME[hot.play])} ${hot.n >= ATK_READ.HOT ? '노리고 있어요' : '눈치채기 시작했어요'}</p>`;
   if (o.first && !atkPickOpen) html += `<div class="ov-row"><span class="ov-lab">🔁 득점<br>못 하면</span>${[['keep', '계속 유지'], ['free', '선수 자율']].map(([v, t]) =>
     `<button class="pick${o.onFail === v ? ' on' : ''}" data-onfail="${v}" ${lock ? 'disabled' : ''}>${t}</button>`).join('')}</div>`;
   if (!atkPickOpen || lock) return html;
@@ -462,13 +464,13 @@ function atkRows() {
     `<div class="pick-grid five">${Object.entries(PLAY_GROUPS).map(([g, G]) => `<button class="pick${cur && playGroup(cur) === g ? ' on' : ''}${atkGroup === g ? ' open' : ''}" data-group="${g}">${G.name.replace(' 공격', '')}</button>`).join('')}</div>` +
     (atkGroup ? atkSub(plays, cur) : '<p class="note">공격 종류를 먼저 고르면 세부 공격이 나와요</p>'));
 }
-// 감독 능력치가 켜져 있을 때: 이번 랠리에 남은 행동, 알아챈 상대의 노림수 (js/core/manager.js)
+// 감독 능력치가 켜져 있을 때: 이번 랠리에 남은 행동, 알아챈 상대 감독의 지시 (틀릴 수도 있어요, js/core/manager.js)
 function mgrRows() {
   if (mgr.free) return '';
   const h = mgrHints(), left = Math.max(0, actsMax() - actsUsed());
   return `<p class="note mgr-acts">🧢 남은 행동 <b>${left}</b> / ${actsMax()}${left ? '' : ' · 고른 것을 되돌리면 다시 쓸 수 있어요'}</p>` +
-    (h.foe ? `<p class="note mgr-hint">💡 상대 감독이 이번에 <b>${LIKE_NAME[playLike(h.foe)]}</b>${josaEul(LIKE_NAME[playLike(h.foe)])} 막으려고 해요</p>` : '') +
-    (h.aim ? `<p class="note mgr-hint">💡 상대가 이번에 <b>${LIKE_NAME[playLike(h.aim)]}</b>${josaEul(LIKE_NAME[playLike(h.aim)])} 먼저 노려요</p>` : '');
+    (h.foe ? `<p class="note mgr-hint">💡 상대 감독이 <b>${LIKE_NAME[playLike(h.foe)]}</b>${josaEul(LIKE_NAME[playLike(h.foe)])} 막으려는 것 같아요</p>` : '') +
+    (h.aim ? `<p class="note mgr-hint">💡 상대 감독이 <b>${LIKE_NAME[playLike(h.aim)]}</b>${josaEul(LIKE_NAME[playLike(h.aim)])} 지시한 것 같아요</p>` : '');
 }
 function guessRow() {
   const cur = guessNow(), lock = !canAct('guess'), at = guessCourseNow();
@@ -509,7 +511,7 @@ document.querySelectorAll('.court-ov').forEach((el) => el.addEventListener('clic
 // 지시 창 접기: 코트 선수를 안 가리게 한 줄로 줄여요 (무엇을 골랐는지만 보여요). 다음 랠리에도 그대로예요
 let ordersFolded = load('vb_ovfold_v1', false);
 function renderFold() {
-  const o = match.atkPlan, g = guessNow(), hot = atkHot(), h = mgrHints();
+  const o = match.atkPlan, g = guessNow(), hot = hotShown(), h = mgrHints();
   const sum = `${h.foe || h.aim ? '💡 ' : ''}🏐 ${atkPickName(o.first)}${o.second ? ` › ${atkPickName(o.second)}` : ''}${hot ? ' ' + hotIcon(hot) : ''} · 🔮 ${g ? LIKE_NAME[playLike(g)] : '예측 안 함'}`;
   for (const el of [serveOvEl, recvOvEl]) {
     el.classList.toggle('folded', ordersFolded);

@@ -1,20 +1,26 @@
 // =====================================================================
 //  감독 능력치 파일 (계산만, 1/2 사용자 설계)
-//  - 능력치 5개를 0~10레벨로: 코칭 · 스카우팅 · 훈련 · 전술 파악 · 선수단 관리
-//  - 지금 효과가 있는 것은 코칭과 전술 파악이에요. 나머지는 숫자만 있고, 스카우트 · 훈련 · 선수 멘탈을 만들 때 이어요.
+//  - 능력치 5개를 0~20레벨로 (선수 능력치처럼 20이 최고): 코칭 · 스카우팅 · 훈련 · 관찰력 · 선수단 관리
+//  - 지금 효과가 있는 것은 코칭과 관찰력이에요. 나머지는 숫자만 있고, 스카우트 · 훈련 · 선수 멘탈을 만들 때 이어요.
 //  - 경험치가 아직 없어서 레벨은 🧢 감독 메뉴(js/view/manager.js)에서 직접 골라요 (시험용).
 //    "제한 없음"(mgr.free)이면 이 파일의 제한과 힌트가 모두 꺼져서 예전과 똑같아요.
 //  - 코칭: 지시할 수 있는 공격을 담는 슬롯 수, 랠리마다 지시를 바꿀 수 있는 행동 수, 만점이면 상대 공격 예측에 코스까지
-//  - 전술 파악: 랠리 전에 상대 감독·선수의 노림수가 보일 확률
+//  - 관찰력: 랠리 전에 상대 감독의 지시를 알아챌 확률. 알아챈 것이 맞는지는 상대 감독의 코칭과 비교해서 정해요 (틀린 예측도 나와요)
 //  - 숫자는 모두 임시값이에요.
 // =====================================================================
 const MANAGER = {
-  MAX: 10,
-  STATS: { coach: '코칭', scout: '스카우팅', train: '훈련', read: '전술 파악', care: '선수단 관리' },
-  slots: (lv) => 1 + Math.floor(lv / 2),                        // 공격 슬롯: 1개에서 2레벨마다 하나씩, 만점이면 6개
-  acts: (lv) => (lv >= 10 ? 4 : lv >= 7 ? 3 : lv >= 4 ? 2 : 1), // 랠리마다 할 수 있는 행동. 작전타임에 바꿀 수 있는 슬롯 수도 같아요
-  COURSE_LV: 10,                                                // 상대 공격 예측에서 코스까지 정할 수 있는 코칭 레벨
-  hint: (lv) => 0.1 + 0.06 * lv,                                // 노림수가 보일 확률: 0레벨 10% → 10레벨 70%
+  MAX: 20,
+  STATS: { coach: '코칭', scout: '스카우팅', train: '훈련', read: '관찰력', care: '선수단 관리' },
+  SLOT_PER: 4,                                                   // 공격 슬롯: 1개에서 이 레벨마다 하나씩, 만점이면 6개
+  slots: (lv) => 1 + Math.floor(lv / MANAGER.SLOT_PER),
+  acts: (lv) => (lv >= 20 ? 4 : lv >= 14 ? 3 : lv >= 8 ? 2 : 1), // 랠리마다 할 수 있는 행동. 작전타임에 바꿀 수 있는 슬롯 수도 같아요
+  COURSE_LV: 20,                                                // 상대 공격 예측에서 코스까지 정할 수 있는 코칭 레벨
+  // 관찰력 (1/2 사용자 결정)
+  hint: (lv) => 0.1 + 0.04 * lv,                                // 상대 감독의 지시를 알아챌 확률: 0레벨 10% → 20레벨 90%
+  sure: (lv, foe) => 0.5 + 0.02 * Math.max(0, lv - foe),        // 알아챈 지시가 맞을 확률: 상대 코칭보다 낮거나 같으면 50%, 1레벨 높을 때마다 +2%
+  // CPU 감독 (임시값)
+  CPU_ORDER: 0.5,                                               // 랠리마다 공격을 지시할 확률 (나머지는 선수 자율)
+  CPU_COACH: { hk: 11, gs: 10, ex: 8, hd: 12, ibk: 12, kgc: 8, soop: 10 }, CPU_COACH_ELSE: 6, // 팀마다 감독의 코칭 레벨
   SLOT_DEFAULT: ['openL', 'quick', 'openR', 'qopen', 'pipe', 'backR'], // 처음 슬롯에 들어 있는 공격 (레벨이 오르면 앞에서부터 열려요)
 };
 // 저장된 감독 { free 제한 없음, lv 능력치마다 레벨, slots 공격 6개 (열린 만큼만 써요) }
@@ -112,19 +118,31 @@ function setGuessCourse(v) {
   ui.coach();
 }
 
-// ---------- 전술 파악: 랠리 전에 상대의 노림수 ----------
-//  match.brief = { at, foe 상대 감독이 막으려는 우리 공격, aim 상대가 먼저 노리는 공격, sawFoe·sawAim 우리 감독이 알아챘는지 }
-//  aim 은 평소 고르는 비율대로 뽑아서, 상대가 하는 공격의 비율은 힌트가 없을 때와 같아요 (js/core/rally.js AIM_FOLLOW)
-function mgrBrief() {
+// ---------- 관찰력: 랠리 전에 상대 감독의 지시를 알아채기 ----------
+//  상대 감독의 지시 = 이번 랠리에 막으려는 우리 공격(foe) · 자기 팀에 시킨 공격(aim). 선수가 스스로 고르는 것은 안 보여요
+//  match.brief = { at, foe, aim (지시를 안 했으면 null), seeFoe·seeAim 우리 감독이 알아챈 것 (못 알아챘으면 null, 틀릴 수도 있어요) }
+//  aim 은 평소 고르는 비율대로 뽑아서, 상대가 하는 공격의 비율은 지시가 없을 때와 같아요 (js/core/rally.js AIM_FOLLOW)
+const foeCoach = () => MANAGER.CPU_COACH[game.teams.opp] ?? MANAGER.CPU_COACH_ELSE;
+function mgrBrief(rand = Math.random) {
   const at = match.flow.length;
   if (mgr.free || game.autoPlay || (match.brief && match.brief.at === at)) return;
-  const can = playChoices('opp').filter((c) => !c.why), p = MANAGER.hint(mgr.lv.read);
-  match.brief = { at, foe: oppGuess(), aim: can.length ? PLAY_RULES.pick(can).id : null, sawFoe: Math.random() < p, sawAim: Math.random() < p };
+  const lv = mgr.lv.read, can = (team) => playChoices(team).filter((c) => !c.why), opp = can('opp');
+  // 지시 id 를 알아챈 것: 못 알아채면 null, 틀리면 할 만한 다른 공격 (wrong 중에서)
+  const see = (id, wrong, pick) => {
+    if (!id || rand() >= MANAGER.hint(lv)) return null;
+    const other = wrong.filter((c) => playLike(c.id) !== playLike(id));
+    return rand() < MANAGER.sure(lv, foeCoach()) || !other.length ? id : pick(other).id;
+  };
+  const foe = oppGuess(rand), aim = opp.length && rand() < MANAGER.CPU_ORDER ? PLAY_RULES.pick(opp, rand).id : null;
+  const our = can('our'), mine = our.filter((c) => slotPlays().some((id) => playLike(id) === playLike(c.id))); // 우리가 지시할 수 있는 공격이라야 그럴듯해요
+  match.brief = { at, foe, aim,
+    seeFoe: see(foe, mine.some((c) => playLike(c.id) !== playLike(foe)) ? mine : our, (l) => l[Math.floor(rand() * l.length)]),
+    seeAim: see(aim, opp, (l) => PLAY_RULES.pick(l, rand)) };
   saveMatch();
 }
 const briefNow = () => (match.brief && match.brief.at === match.flow.length ? match.brief : null);
-// 화면에 보여줄 힌트 { foe, aim } (못 알아챘으면 null)
+// 화면에 보여줄 것 { foe, aim }
 function mgrHints() {
   const b = !mgr.free && briefNow();
-  return { foe: (b && b.sawFoe && b.foe) || null, aim: (b && b.sawAim && b.aim) || null };
+  return { foe: (b && b.seeFoe) || null, aim: (b && b.seeAim) || null };
 }

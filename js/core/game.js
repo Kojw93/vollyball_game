@@ -729,7 +729,7 @@ function nextServe() {
   game.announce = null;
   // 로테이션에 맞춰 자리 잡기. 우리 서버 = 우리 팀 1번 자리 선수
   placeOpp();
-  if (!match.over) mgrBrief(); // 상대의 노림수 (js/core/manager.js)
+  if (!match.over) mgrBrief(); // 상대 감독의 지시와 우리가 알아챈 것 (js/core/manager.js)
   const sv = match.rot.our[0];
   if (sv !== game.serverIdx) {
     game.serverIdx = sv;
