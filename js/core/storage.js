@@ -39,6 +39,7 @@ const SLOT_KEYS = [
   'vb_squadopt_v1',  // 리베로 자동 교대 · 우리 팀도 자동
   'vb_oppknows_v1',  // 상대가 아는 서브
   'vb_mode_v1',      // 강하게 / 안정적으로
+  'vb_coach_v1',     // 감독 능력치와 공격 슬롯 (js/core/manager.js)
 ];
 const SLOT_KEY_SET = new Set(SLOT_KEYS);
 // 그중에서 연습 경기 / 리그 경기가 따로 쓰는 것

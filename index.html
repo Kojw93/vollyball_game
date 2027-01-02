@@ -34,6 +34,7 @@
     <button data-tab="scenario" data-modes="scenario">🎬<span>시나리오</span></button>
     <button data-tab="game" class="on">🏐<span>경기</span></button>
     <button data-tab="squad">👥<span>선수단</span><i class="badge" hidden></i></button>
+    <button data-tab="manager">🧢<span>감독</span></button>
     <button data-tab="rec">📊<span>기록</span></button>
     <button data-tab="stat">⚙️<span>능력치</span></button>
     <button data-tab="send">📤<span>플레이 기록 보내기</span></button>
@@ -261,6 +262,13 @@
       </section>
     </div>
 
+    <div class="tab-page" data-page="manager" hidden>
+      <section class="panel">
+        <h2>🧢 감독 능력치</h2>
+        <div id="mgrBody"></div>
+      </section>
+    </div>
+
     <div class="tab-page" data-page="send" hidden>
       <section id="sendLog" class="panel">
         <h2>📤 플레이 기록 보내기</h2>
@@ -361,6 +369,13 @@
           <li>상대 팀은 알아서 해요: 체력이 30% 아래면 같은 포지션 후보와 교체, 뒷줄 미들은 리베로와 교대, 세트 후반(20점 이후)에 세터가 앞줄이면 <b>더블 스위치</b>(세터·아포짓을 후보 세터·아포짓으로), 서브 차례인 선수 서브가 약하면 <b>원포인트 서버</b>, 3점 연속 내주거나 20점 이후 2점 이상 뒤지면 작전타임.</li>
           <li>숫자(체력 150, 회복량, CPU 규칙)는 전부 임시값이에요.</li>
         </ol>
+        <h3>감독 능력치</h3>
+        <ol>
+          <li>☰ 메뉴의 <b>🧢 감독</b>에서 "레벨대로"를 고르면 감독의 능력치만큼만 지시할 수 있어요. "제한 없음"이면 모든 지시를 할 수 있어요.</li>
+          <li><b>공격 슬롯</b>: 슬롯에 넣은 공격만 지시할 수 있어요. 세트 시작 전과 작전타임에 📋 작전판의 "공격 슬롯"에서 바꿔요. 선수 자율에는 제한이 없어요.</li>
+          <li><b>행동</b>: 랠리마다 공격 지시를 바꾸거나 상대 공격을 예측하면 행동을 하나씩 써요. 지난 지시를 그대로 두는 것은 안 세요.</li>
+          <li><b>💡 노림수</b>: 전술 파악이 높을수록, 상대 감독이 막으려는 공격과 상대가 먼저 노리는 공격이 지시 창에 자주 보여요.</li>
+        </ol>
         <h3>감독 모드 (기본)</h3>
         <ol>
           <li>우리 서브 차례에는 <b>중계 글 옆에 서브 지시 창</b>이 떠요. 여기서 <b>지정</b> 또는 <b>자율</b>을 골라요.</li>
@@ -452,6 +467,7 @@
   <script src="js/core/replay.js"></script>
   <script src="js/core/game.js"></script>
   <script src="js/core/lineup.js"></script>
+  <script src="js/core/manager.js"></script>
   <script src="js/core/autoplay.js"></script>
   <script src="js/core/playlog.js"></script>
   <script src="js/core/playtime.js"></script>
@@ -479,6 +495,7 @@
   <script src="js/view/records.js"></script>
   <script src="js/view/panels.js"></script>
   <script src="js/view/board.js"></script>
+  <script src="js/view/manager.js"></script>
   <script src="js/view/input.js"></script>
   <script src="js/view/ability.js"></script>
   <script src="js/view/hover.js"></script>

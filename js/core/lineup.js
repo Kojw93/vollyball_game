@@ -176,22 +176,20 @@ function changeSystem(sys) {
   return afterSquad('');
 }
 // 우리 공격 지시 (감독, 12/27 사용자 결정): 1순위·2순위 공격 유형. 효과는 js/core/attacks.js PLAY_RULES.byPlan
-//  서브 전마다 바꿀 수 있고 안 바꾸면 계속 써요. rank = 'first' | 'second', id = PLAYS 의 id 또는 null(자율)
+//  서브 전마다 바꿀 수 있고 안 바꾸면 계속 써요. 고를 수 있는 공격과 바꿀 수 있는 횟수는 감독의 코칭 레벨에 따라 달라요 (js/core/manager.js). rank = 'first' | 'second', id = PLAYS 의 id 또는 null(자율)
 function setAtkPick(rank, id) {
   const o = match.atkPlan;
-  if (!guessOpen() || !['first', 'second'].includes(rank) || (id && !PLAYS[id])) return;
-  o[rank] = id;
-  if (!o.first) { o.first = o.second; o.second = null; } // 1순위가 비면 2순위가 올라와요
-  if (o.second === o.first) o.second = null; // 같은 공격을 두 번 고르면 1순위만
-  saveMatch();
-  ui.coach();
+  if (!guessOpen() || !['first', 'second'].includes(rank) || (id && !slotPlays().includes(id))) return;
+  tryAct('atk', () => {
+    o[rank] = id;
+    if (!o.first) { o.first = o.second; o.second = null; } // 1순위가 비면 2순위가 올라와요
+    if (o.second === o.first) o.second = null; // 같은 공격을 두 번 고르면 1순위만
+  });
 }
 // 득점 못 하고 랠리가 이어지면: 'keep' 계속 유지 / 'free' 이번 랠리 끝까지 선수 자율 (12/27 사용자 결정)
 function setAtkOnFail(v) {
   if (!guessOpen() || !['keep', 'free'].includes(v)) return;
-  match.atkPlan.onFail = v;
-  saveMatch();
-  ui.coach();
+  tryAct('atk', () => { match.atkPlan.onFail = v; });
 }
 // 상대 공격 예측 (12/27 사용자 요청): 서브 전에 상대가 할 공격 유형 하나를 골라 두면, 이번 랠리의 모든 상대 공격에 써요 (효과는 js/core/rally.js GUESS)
 //  id = js/core/attacks.js PLAYS 의 id, null = 예측 안 함. 랠리마다 새로 골라요
@@ -199,9 +197,7 @@ const guessNow = () => (match.guess && match.guess.at === match.flow.length ? ma
 const guessOpen = () => !game.autoPlay && (game.phase === 'aim' || (game.phase === 'oppServe' && game.oppWait));
 function setGuess(id) {
   if (!guessOpen() || (id && !PLAYS[id])) return;
-  match.guess = id ? { play: id, at: match.flow.length } : null;
-  saveMatch();
-  ui.coach();
+  tryAct('guess', () => { match.guess = id ? { play: id, at: match.flow.length } : null; });
 }
 // ---------- 상대가 우리 공격을 읽기 (12/27 사용자 결정) ----------
 //  상대는 우리 최근 공격 LAST 개를 기억하고, 감독 지시로 같은 공격이 몰리면 그 공격을 노려요.

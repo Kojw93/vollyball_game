@@ -61,6 +61,8 @@ const RALLY_RULES = {
   DEF_READ: 0.4, DEF_READ_PER: 0.07, DEF_READ_T: 0.25, // 수비수가 공격 코스를 미리 읽을 확률 (수비 센스 - 공격 센스 등급마다), 읽으면 이만큼(초) 먼저 움직여요
   BLOCK_DELAY: 0.5,          // 블록 뛴 선수가 내려와서 수비하러 움직이기까지 추가로 걸리는 시간(초)
 
+  AIM_FOLLOW: 0.6,           // 랠리 전에 먼저 노리기로 한 공격을 할 수 있을 때 정말 할 확률 (나머지는 평소처럼 골라요)
+
   // ---------- 상대 공격 예측 (감독 지시, js/core/lineup.js setGuess) ----------
   //  공격 유형까지 맞으면 상대 세터가 토스하기 전부터 움직이고, 틀리면 토스를 보고도 늦게 움직여요 (블로커와 뒤 수비 자리 모두)
   GUESS: {
@@ -76,6 +78,9 @@ const RALLY_RULES = {
     //   EARLY_FAR(초)부터는 내려왔다가 다시 뜰 수 있어서 0
     SAME_SIDE: 0.5,
     EARLY: 0.75, EARLY_NEAR: 0.2, EARLY_FAR: 0.9,
+    //  코스까지 예측했을 때 (코칭 만점, js/core/manager.js): 블로커가 그 코스 앞에 손을 놓고, 뒷수비도 그쪽을 믿고 움직여요
+    COURSE_READ: 0.3, COURSE_LATE: 0.1, // 코스가 맞으면 뒷수비가 모두 이만큼(초) 먼저, 다른 코스면 늦게
+    COURSE_MISS: 1.3,        // 공격 유형부터 틀리면 늦게 출발하는 시간이 이 배
     // called = 예측한 유형, id = 실제 유형, zone = 공이 온 쪽, flight = 실제 토스 시간
     //  돌려주는 값: k 양수 맞음 / 음수 늦음 (크기 0~1), early 블로커가 먼저 뜰 확률, jump 먼저 뜬다면 토스 뒤 몇 초에 뜨는지
     read(called, id, zone, flight) {
@@ -756,6 +761,10 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     }
     let choice = null, how = '선수 자율', by = false; // by = 감독 지시대로 한 공격 (상대가 읽어요)
     if (plan) ({ choice, how, by = false } = PLAY_RULES.byPlan(avail, plan, rand));
+    else if (teams[A].aim) { // 랠리 전에 먼저 노리기로 한 공격 (js/core/manager.js mgrBrief)
+      const want = avail.find((o) => o.id === teams[A].aim);
+      if (want && rand() < R.AIM_FOLLOW) { choice = want; how = '먼저 노린 공격'; }
+    }
     if (!choice && avail.length) choice = PLAY_RULES.pick(avail, rand);
     if (!choice) { choice = PLAY_RULES.emergency(ctx); if (choice) how = '급하게 높은 공'; }
     const play = choice ? PLAYS[choice.id] : null;
@@ -838,9 +847,10 @@ function rallyBuilder(teams, tl, rand = Math.random) {
     // 블록: 앞줄 3명 중 토스 쪽 선수 + 가운데 선수가 공격수 앞으로 (반대쪽 선수는 그대로)
     //  예측(read): js/core/rally.js GUESS.read. tGo = 수비하는 팀이 움직이기 시작하는 때
     const called = teams[D].guess, read = R.GUESS.read(called, choice && choice.id, attackZone(st.target.x), st.flight);
-    const tGo = tSet - read.k * (read.k > 0 ? R.GUESS.LEAD : R.GUESS.LATE);
+    const calledAt = teams[D].guessCourse; // 코스까지 예측했으면 그 코스
+    const tGo = tSet - read.k * (read.k > 0 ? R.GUESS.LEAD : R.GUESS.LATE * (calledAt ? R.GUESS.COURSE_MISS : 1));
     if (called) log(D, `상대 공격 예측: ${LIKE_NAME[playLike(called)]} → ${read.k > 0 ? '맞음! 먼저 움직임' : `틀림 (${st.label}), ${read.k < 0 ? '늦게 움직임' : '방향은 맞지만 예측보다 느린 공'}`}${read.k && st.flight >= R.GUESS.SLOW ? ' · 높은 공이라 차이는 작음' : ''}`);
-    if (called) bubble('say', `coach:${D}`, tSet - 0.9, tSet + 0.3, `${LIKE_NAME[playLike(called)]} 막아!`);
+    if (called) bubble('say', `coach:${D}`, tSet - 0.9, tSet + 0.3, `${LIKE_NAME[playLike(called)]}${calledAt ? ' ' + (BLOCK_COURSE_NAME[calledAt] || BLOCK_MID_NAME[calledAt]) : ''} 막아!`);
     const blk = moveBlockers(D, A, ai, a, { hitR, tSet, tHit, play, grade, high, read, tGo, lures, tosser: P[st.index], midLate: st.jump && !(read.k > 0) ? TOSS_RULES.JUMP.LATE : 0 });
     blk.called = called;
     // 수비 대형: 블록에 안 뜨는 선수들이 공격이 오는 쪽을 보고 수비 자리로 (js/core/formation.js DEF_TABLE)
@@ -873,6 +883,12 @@ function rallyBuilder(teams, tl, rand = Math.random) {
         const reads = back.filter((k) => rand() < R.DEF_READ + (tierOf(teams[D].players[k].predict) - tierOf(P[ai].atkSense)) * R.DEF_READ_PER);
         // 못 읽은 수비수는 강타를 기다리다가 팁·연타에 늦게 나와요
         blk.reads = Object.fromEntries(back.map((k) => [k, reads.includes(k) ? -R.DEF_READ_T : SOFT_ATTACKS.includes(a.id) ? R.SOFT_LATE : 0]));
+        // 코스까지 예측했으면 뒷수비가 모두 그 코스를 믿고 움직여요 (팁·연타는 코스가 아니라서 그대로)
+        if (calledAt && read.k > 0 && !SOFT_ATTACKS.includes(a.id)) {
+          const real = a.g.wing ? { straight: 'line', cross: 'cross', shortCross: 'short' }[HITTING.courseOf(a.g, a.pick.s.a)] : midSide(a.pick.s.a), hit = real === calledAt;
+          back.forEach((k) => { blk.reads[k] = hit ? -R.GUESS.COURSE_READ : R.GUESS.COURSE_LATE; });
+          log(D, `공격 코스 예측: ${BLOCK_COURSE_NAME[calledAt] || BLOCK_MID_NAME[calledAt]} → ${hit ? '맞음! 수비가 먼저 움직임' : `틀림 (${BLOCK_COURSE_NAME[real] || BLOCK_MID_NAME[real]}), 수비가 늦음`}`);
+        }
         bubble('think', ak, Math.max(tSet + 0.05, tHit - 0.7), tHit + 0.35, `${ATTACKS[a.id].name}!`, sk);
         // 강타인 줄 알고 기다리다 속은 수비수: 공이 떨어질 곳에서 가장 가까운 한 명만
         const fooled = SOFT_ATTACKS.includes(a.id) ? back.slice().sort((p, q) => dist(flip(A, pos(D, p, tHit)), a.land) - dist(flip(A, pos(D, q, tHit)), a.land))[0] : null;
@@ -1146,13 +1162,14 @@ function rallyBuilder(teams, tl, rand = Math.random) {
   const netCross = (from, to) => from.x + (to.x - from.x) * (RULES.NET_Y - from.y) / (to.y - from.y);
 
   // 이 공격수가 때린 것을 막는 팀이 기억해요 (같은 공격수를 볼수록 타이밍과 코스에 적응). 경기 동안 이어져요
+  const midSide = (a) => (a < -HIT_RULES.LINE ? 'left' : a > HIT_RULES.LINE ? 'right' : 'front'); // 정면 공격의 각도 → 막는 쪽 이름
   const seenOf = (D, p) => (teams[D].seen ||= {})[p.num];
   function seenBy(D, p, a) {
     const o = (teams[D].seen ||= {})[p.num] ||= { n: 0 };
     o.n++;
     if (a.g.wing) o[a.id] = (o[a.id] || 0) + 1;
     else if (!SOFT_ATTACKS.includes(a.id)) { // 정면 공격은 어느 쪽으로 때렸는지 (블로커 기준 왼쪽·오른쪽)
-      const M = o.mid ||= { n: 0 }, k = a.pick.s.a < -HIT_RULES.LINE ? 'left' : a.pick.s.a > HIT_RULES.LINE ? 'right' : 'front';
+      const M = o.mid ||= { n: 0 }, k = midSide(a.pick.s.a);
       M.n++; M[k] = (M[k] || 0) + 1;
     }
   }
@@ -1182,8 +1199,10 @@ function rallyBuilder(teams, tl, rand = Math.random) {
       fake = rand() < Math.max(0.1, Math.min(0.95, R.FAKE + edge * R.FAKE_PER));
     }
     // 막을 코스: 먼저 막는 블로커가 손을 놓을 자리, 돕는 블로커는 바로 옆
+    //  이번 랠리에 코스까지 예측한 공격이 왔으면 작전타임에 정한 코스보다 먼저예요
+    const gc = guess > 0 && teams[D].guessCourse, aimed = gc && (central ? B.MID : B.ANGLE)[gc] != null ? gc : null;
     const main = central ? midI : sideI, hitAt = a.hit, d = Math.max(0.3, RULES.NET_Y - hitAt.y);
-    const plan = BLOCKING.angle(DP[main], (orders[central ? 'mid' : 'course'] || {})[hitter.num], seen, wing, rand);
+    const plan = BLOCKING.angle(DP[main], aimed || (orders[central ? 'mid' : 'course'] || {})[hitter.num], seen, wing, rand);
     const clampX = (x) => Math.max(0.35, Math.min(RULES.COURT_W - 0.35, x));
     const scr = (x) => flip(A, { x, y: RULES.NET_Y }).x; // 공격 팀 기준 x → 화면 x
     const wantX = clampX(scr(hitAt.x + HITTING.dx(wing) * Math.tan((plan.a * Math.PI) / 180) * d));
