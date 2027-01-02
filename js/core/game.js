@@ -460,8 +460,8 @@ function landed() {
 // 랠리 계산(js/core/rally.js rallyBuilder)에 넘기는 두 팀의 지금 상태
 function rallyTeams() {
   return {
-    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp, guess: oppGuess(), seen: match.hitSeen.opp },
-    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: match.atkPlan.first ? match.atkPlan : null, defSys: match.defSys.our, guess: guessNow(), seen: match.hitSeen.our, orders: { ...match.blkPlan, atk: match.atkCourse, rest: match.atkRest } },
+    opp: { players: game.opp, front: frontRow(match.rot.opp), def: game.oppDef, setter: game.form.opp.runner, roles: game.form.opp.roles, defSys: match.defSys.opp, guess: briefNow() ? briefNow().foe : oppGuess(), aim: briefNow() && briefNow().aim, seen: match.hitSeen.opp },
+    our: { players: game.our, front: frontRow(match.rot.our), def: game.ourDef, setter: game.form.our.runner, roles: game.form.our.roles, plan: match.atkPlan.first ? match.atkPlan : null, defSys: match.defSys.our, guess: guessNow(), guessCourse: guessCourseNow(), seen: match.hitSeen.our, orders: { ...match.blkPlan, atk: match.atkCourse, rest: match.atkRest } },
   };
 }
 // 랠리 계산: 리시브한 순간(시간 0)부터 공이 죽을 때까지
@@ -729,6 +729,7 @@ function nextServe() {
   game.announce = null;
   // 로테이션에 맞춰 자리 잡기. 우리 서버 = 우리 팀 1번 자리 선수
   placeOpp();
+  if (!match.over) mgrBrief(); // 상대 감독의 지시와 우리가 알아챈 것 (js/core/manager.js)
   const sv = match.rot.our[0];
   if (sv !== game.serverIdx) {
     game.serverIdx = sv;

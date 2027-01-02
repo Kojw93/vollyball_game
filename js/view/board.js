@@ -2,10 +2,10 @@
 //  작전판 파일: 코트 그림 위에서 선수와 자리를 눌러 블록·공격 코스를 지시해요 (1/1 사용자: 버튼 목록 대신 화면 안에서)
 //  - 열기: 작전타임·세트 시작 전에 코트의 📋 버튼 또는 지시 창의 "작전판 열기". 바꿀 수 있는 때가 지나면 저절로 닫혀요
 //  - 누르면 js/core/lineup.js setTactic 으로 가요 (data-tac 단추를 panels.js 가 받아요)
-//  - 세 쪽: block 막을 곳(상대 공격수마다) · move 블로커(진형, 따라가는 방법) · atk 우리 공격
+//  - 쪽: block 막을 곳(상대 공격수마다) · move 블로커(진형, 따라가는 방법) · atk 우리 공격 · slot 지시할 수 있는 공격 (감독 능력치가 켜져 있을 때만, js/core/manager.js)
 // =====================================================================
 const BOARD = {
-  TABS: { block: '막을 곳', move: '블로커', atk: '우리 공격' },
+  TABS: { block: '막을 곳', move: '블로커', atk: '우리 공격', slot: '공격 슬롯' },
   D: 0.9,          // 그림에서 공격하는 곳이 네트에서 얼마나 떨어졌는지 (m)
   SIDE_X: 0.9,     // 사이드 공격은 사이드라인에서 이만큼 안쪽 (m)
   ROW: 92,         // 네트 너머 선수 줄의 높이 (px)
@@ -16,7 +16,7 @@ const BOARD = {
   ATK_SIDE: [['straight', '스트레이트', -8, 15], ['cross', '크로스', 15, 82]],
   ATK_MID: [['cross', '크로스', -75, -15], ['straight', '스트레이트', -15, 15], ['cross', '크로스', 15, 75]],
 };
-const board = { open: false, tab: 'block', foe: null, zone: null, man: null, hitter: null }; // zone = 'side' | 'mid'
+const board = { open: false, tab: 'block', foe: null, zone: null, man: null, hitter: null, slot: 0 }; // zone = 'side' | 'mid'
 const boardEl = document.createElement('div');
 boardEl.id = 'tacBoard';
 boardEl.hidden = true;
@@ -69,15 +69,25 @@ function renderBoard() {
   btn.hidden = !can;
   if (!board.open) return;
   if (!can) { closeBoard(); return; }
+  if (mgr.free && board.tab === 'slot') board.tab = 'block';
   const P = match.blkPlan, { spots, ours, foes } = boardMen(), T = board.tab;
   boardEl.hidden = false;
-  boardEl.innerHTML = `<div class="bd-head">${Object.entries(BOARD.TABS).map(([id, n]) => `<button class="pick${T === id ? ' on' : ''}" data-bd="tab" data-v="${id}">${n}</button>`).join('')}
+  boardEl.innerHTML = `<div class="bd-head">${Object.entries(BOARD.TABS).filter(([id]) => id !== 'slot' || !mgr.free).map(([id, n]) => `<button class="pick${T === id ? ' on' : ''}" data-bd="tab" data-v="${id}">${n}</button>`).join('')}
     <button class="pick bd-done" data-bd="close">✓ 완료</button></div><div class="bd-court"></div><div class="bd-tools"></div>`;
   const courtEl = boardEl.querySelector('.bd-court'), tools = boardEl.querySelector('.bd-tools');
   const row = (k, list, cur, who = '') => `<div class="bd-row">${Object.entries(list).map(([v, t]) => `<button class="pick${cur === v ? ' on' : ''}" ${tacAttr(k, who, v)}>${t}</button>`).join('')}</div>`;
   const name = (p) => `<b>${p.num} ${escapeHtml(p.name)}</b>`;
   let draw = () => '';
 
+  if (T === 'slot') { // 위는 슬롯, 아래는 넣을 공격
+    const now = slotPlays(), at = Math.min(board.slot, now.length - 1), left = slotSwapsLeft();
+    tools.innerHTML = `<p>지시할 수 있는 공격은 슬롯에 넣은 것뿐이에요. 바꿀 슬롯을 누르고 넣을 공격을 고르세요.</p><p>${left === Infinity ? '세트 시작 전이라 마음대로 바꿀 수 있어요.' : `이번 작전타임에 <em>${Math.max(0, left)}개</em> 더 바꿀 수 있어요.`}</p>`;
+    courtEl.classList.add('bd-slots');
+    courtEl.innerHTML = `<div class="pick-grid three">${MANAGER.SLOT_DEFAULT.map((_, i) => (now[i] ? `<button class="pick bd-slot${i === at ? ' on' : ''}" data-bd="slot" data-v="${i}"><small>슬롯 ${i + 1}</small>${PLAYS[now[i]].name}</button>`
+      : `<button class="pick bd-slot" disabled><small>슬롯 ${i + 1}</small>🔒 코칭 ${i * MANAGER.SLOT_PER}</button>`)).join('')}</div>` +
+      Object.values(PLAY_GROUPS).map((G) => `<h4>${G.name}</h4><div class="pick-grid three">${G.ids.map((id) => `<button class="pick${now[at] === id ? ' on' : ''}" data-bd="put" data-v="${id}" ${now.includes(id) ? 'disabled' : ''}>${PLAYS[id].name}</button>`).join('')}</div>`).join('');
+    return;
+  }
   if (T === 'block') {
     const p = foes.find((q) => q.num === board.foe) || foes[0];
     if (!p) return;
@@ -129,6 +139,7 @@ boardEl.addEventListener('click', (ev) => {
   if (k === 'close') { closeBoard(); return; }
   if (k === 'tab') board.tab = v;
   else if (k === 'zone') board.zone = v;
+  else if (k === 'put') { setSlot(Math.min(board.slot, slotPlays().length - 1), v); return; }
   else { board[k] = +v; if (k === 'foe') board.zone = null; }
   renderBoard();
 });
